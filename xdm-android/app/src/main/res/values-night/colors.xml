@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#FF7AA7F5</color>
+    <color name="accent_tint">#297AA7F5</color>
+    <color name="window_background">#FF121316</color>
+    <color name="field_background">#FF2A2C31</color>
+    <color name="popup_background">#FF26282D</color>
+    <color name="divider">#1FFFFFFF</color>
+    <color name="text_primary">#DEFFFFFF</color>
+    <color name="text_secondary">#8AFFFFFF</color>
+    <color name="text_hint">#61FFFFFF</color>
+    <color name="badge_shield_bg">#FF22351F</color>
+    <color name="badge_shield_text">#FFA9D8A2</color>
+    <color name="badge_popup_bg">#FF3D2D12</color>
+    <color name="badge_popup_text">#FFF2C77E</color>
+</resources>

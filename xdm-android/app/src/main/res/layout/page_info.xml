@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingTop="8dp">
+
+        <TextView
+            android:id="@+id/page_info_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:paddingBottom="12dp"
+            android:textColor="@color/text_secondary"
+            android:textIsSelectable="true"
+            android:textSize="14sp" />
+
+        <View style="@style/Xdm.Divider" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingStart="24dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="4dp"
+            android:text="@string/site_settings"
+            android:textColor="@color/accent"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/site_adblock"
+            style="@style/Xdm.MenuRow.Wrapping"
+            android:drawableStart="@drawable/ic_shield"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:text="@string/adblock_on_site" />
+
+        <TextView
+            android:id="@+id/site_javascript"
+            style="@style/Xdm.MenuRow.Wrapping"
+            android:drawableStart="@drawable/ic_settings"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:text="@string/site_javascript" />
+
+        <TextView
+            android:id="@+id/site_desktop"
+            style="@style/Xdm.MenuRow.Wrapping"
+            android:drawableStart="@drawable/ic_desktop"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp"
+            android:text="@string/menu_desktop_site" />
+
+        <TextView
+            android:id="@+id/site_popups"
+            style="@style/Xdm.MenuRow.Wrapping"
+            android:drawableStart="@drawable/ic_popup_blocked"
+            android:paddingStart="24dp"
+            android:paddingEnd="24dp" />
+    </LinearLayout>
+</ScrollView>

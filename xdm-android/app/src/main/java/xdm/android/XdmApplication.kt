@@ -1,0 +1,56 @@
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.android
+
+import android.app.Application
+import xdm.android.adblock.AdBlocker
+import xdm.android.adblock.ElementHiding
+import xdm.android.adblock.FilterUpdateJob
+import xdm.android.browser.BrowserDb
+import xdm.android.browser.BrowserLibrary
+import xdm.android.browser.ObservedRequests
+import xdm.android.browser.SiteSettings
+import xdm.android.browser.TabManager
+
+class XdmApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        AppServices.init(this)
+    }
+}
+
+/** Process-wide services, created on first use so a start without the browser doesn't pay for it. */
+object AppServices {
+    private lateinit var app: XdmApplication
+
+    fun init(application: XdmApplication) {
+        app = application
+    }
+
+    val observedRequests by lazy { ObservedRequests() }
+
+    val browserDb by lazy { BrowserDb(app) }
+
+    val siteSettings by lazy { SiteSettings(browserDb) }
+
+    val library by lazy { BrowserLibrary(browserDb) }
+
+    val adBlocker: AdBlocker by lazy {
+        AdBlocker(app, siteSettings).also {
+            it.start()
+            FilterUpdateJob.schedule(app)
+        }
+    }
+
+    val tabs: TabManager by lazy {
+        TabManager(app).also {
+            it.events = observedRequests
+            it.adBlocker = adBlocker
+            it.elementHiding = ElementHiding(adBlocker)
+            it.sites = siteSettings
+            it.library = library
+        }
+    }
+}

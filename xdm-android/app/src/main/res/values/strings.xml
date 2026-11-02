@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">XDM</string>
+    <string name="tab_browser">Browser</string>
+    <string name="tab_downloads">Downloads</string>
+    <string name="tab_files">Files</string>
+    <string name="placeholder_downloads">No downloads in progress</string>
+    <string name="placeholder_files">No finished downloads</string>
+
+    <!-- Address bar -->
+    <string name="address_hint">Search or type a URL</string>
+    <string name="find_hint">Find in page</string>
+    <string name="action_reload">Reload</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_tabs">Tabs</string>
+    <string name="action_menu">More options</string>
+    <string name="action_previous">Previous match</string>
+    <string name="action_next">Next match</string>
+    <string name="action_close">Close</string>
+    <string name="find_count">%1$d/%2$d</string>
+    <string name="suggest_search">Search for \"%1$s\"</string>
+    <string name="suggest_open">Open %1$s</string>
+    <string name="suggest_fill">Edit this suggestion</string>
+    <string name="security_secure">Secure connection</string>
+    <string name="security_insecure">Not secure</string>
+
+    <!-- New tab page -->
+    <string name="home_title" translatable="false">XDM</string>
+    <string name="home_incognito_title">Private tab</string>
+    <string name="home_incognito_body">Pages you open in private tabs aren\'t kept in history, and their cookies and site data are deleted when you close the last private tab.</string>
+    <string name="home_incognito_limited">This device\'s WebView can\'t keep private tabs fully separate: cookies are shared with normal tabs while private tabs are open.</string>
+
+    <!-- Tab drop-down -->
+    <string name="action_back">Back</string>
+    <string name="action_forward">Forward</string>
+    <string name="action_home">Home</string>
+    <string name="action_new_tab">New tab</string>
+    <string name="action_incognito">Incognito</string>
+    <string name="action_close_tab">Close tab</string>
+    <string name="action_close_all_tabs">Close all tabs</string>
+    <plurals name="tab_count">
+        <item quantity="one">%d tab</item>
+        <item quantity="other">%d tabs</item>
+    </plurals>
+    <string name="tab_untitled">New tab</string>
+    <string name="tab_private">Private</string>
+
+    <!-- Overflow menu -->
+    <string name="menu_new_tab">New tab</string>
+    <string name="menu_new_incognito_tab">New incognito tab</string>
+    <string name="menu_find">Find in page</string>
+    <string name="menu_desktop_site">Desktop site</string>
+    <string name="menu_share">Share</string>
+    <string name="menu_downloads">Downloads</string>
+    <string name="menu_page_info">Page info</string>
+
+    <!-- Page info -->
+    <string name="page_info_secure">The connection to this site is encrypted.</string>
+    <string name="page_info_insecure">The connection to this site isn\'t encrypted. Don\'t enter passwords or payment details.</string>
+    <string name="page_info_certificate">Certificate issued to %1$s by %2$s</string>
+
+    <!-- Long press on a link or image -->
+    <string name="link_open_new_tab">Open in new tab</string>
+    <string name="link_open_incognito">Open in incognito tab</string>
+    <string name="link_copy">Copy link</string>
+    <string name="link_share">Share link</string>
+    <string name="image_open_new_tab">Open image in new tab</string>
+    <string name="image_copy">Copy image link</string>
+    <string name="copied">Copied</string>
+
+    <!-- Ad blocker -->
+    <plurals name="adblock_blocked_count">
+        <item quantity="one">%d request blocked on this page</item>
+        <item quantity="other">%d requests blocked on this page</item>
+    </plurals>
+    <string name="adblock_on_site">Ad blocking on this site</string>
+    <string name="adblock_lists">Filter lists</string>
+    <string name="adblock_update_now">Update now</string>
+    <string name="adblock_add_list">Add list</string>
+    <string name="adblock_add_list_hint">https://example.com/filters.txt</string>
+    <string name="adblock_add_list_invalid">Enter an http or https address</string>
+    <string name="adblock_updating">Updating filter lists…</string>
+    <string name="adblock_updated">Updated %1$d of %2$d filter lists</string>
+    <string name="adblock_update_failed">Couldn\'t update the filter lists. Check your connection and try again.</string>
+    <string name="adblock_page_blocked_title">Page blocked</string>
+    <string name="adblock_page_blocked_body">XDM\'s ad blocker stopped this page because a filter list marks it as an ad or tracking page.</string>
+    <string name="adblock_page_continue">Open it anyway</string>
+    <string name="action_done">Done</string>
+
+    <!-- Popups and redirects held because the user didn't tap for them -->
+    <plurals name="held_count">
+        <item quantity="one">%d popup waiting</item>
+        <item quantity="other">%d popups waiting</item>
+    </plurals>
+    <string name="held_title">Held on %1$s</string>
+    <string name="held_popup">Popup without a tap</string>
+    <string name="held_popup_tapped">New window from your tap</string>
+    <string name="held_sponsored">Sponsored link</string>
+    <string name="held_not_tapped_link">Not the link you tapped</string>
+    <string name="held_redirect">Redirect without a tap</string>
+    <string name="held_app">Link to an app without a tap</string>
+    <string name="held_open">Open</string>
+    <string name="held_block">Block</string>
+    <string name="held_always_allow">Always allow popups on this site</string>
+    <string name="held_always_block">Always block on this site</string>
+    <string name="dialog_stop">Stop dialogs from this page</string>
+
+    <!-- Bookmarks and history -->
+    <string name="menu_bookmark">Bookmark</string>
+    <string name="menu_bookmarked">Remove bookmark</string>
+    <string name="menu_library">Bookmarks and history</string>
+    <string name="library_bookmarks">Bookmarks</string>
+    <string name="library_history">History</string>
+    <string name="library_search">Search</string>
+    <string name="library_empty_bookmarks">Pages you bookmark from the menu appear here.</string>
+    <string name="library_empty_history">Pages you visit appear here. Private tabs aren\'t recorded.</string>
+    <string name="library_remove">Remove</string>
+    <string name="clear_history">Clear history</string>
+    <string name="clear_last_hour">Last hour</string>
+    <string name="clear_last_day">Last 24 hours</string>
+    <string name="clear_last_week">Last 7 days</string>
+    <string name="clear_all_time">All time</string>
+    <string name="bookmark_added">Bookmarked</string>
+    <string name="bookmark_removed">Bookmark removed</string>
+    <string name="shortcut_remove">Remove %1$s from bookmarks?</string>
+
+    <!-- Site settings in page info -->
+    <string name="site_settings">Settings for this site</string>
+    <string name="site_javascript">JavaScript</string>
+    <string name="site_popups">Popups and redirects</string>
+    <string name="popups_ask">Ask</string>
+    <string name="popups_allow">Allow</string>
+    <string name="popups_block">Block</string>
+
+    <!-- Downloads from pages (until the engine is wired in) -->
+    <string name="download_detected">Download: %1$s</string>
+    <string name="page_crashed">The page stopped working and was reloaded</string>
+    <string name="no_app_for_link">No app can open this link</string>
+</resources>

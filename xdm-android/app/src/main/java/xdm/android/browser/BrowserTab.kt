@@ -1,0 +1,70 @@
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.android.browser
+
+import android.os.Bundle
+import android.webkit.WebView
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * One browser tab. Only a few tabs hold a live [webView]; the others keep [savedState] and get a
+ * new WebView when they are shown again (see [TabManager]).
+ */
+class BrowserTab(val id: Long, val incognito: Boolean) {
+    /** Last committed URL; "" for a tab that never loaded anything. */
+    var url = ""
+    var title = ""
+    var webView: WebView? = null
+    var savedState: Bundle? = null
+    var progress = 100
+    var loading = false
+    var desktopMode = false
+
+    /** The new tab page is shown over the WebView (or instead of it, before the first load). */
+    var showingHome = true
+
+    /** The tab that opened this one as a popup; Back on its first page returns there. */
+    var opener: BrowserTab? = null
+
+    var lastUsed = 0L
+
+    /**
+     * Main-frame URL as last seen on the WebView's IO thread; the request hooks need it to tell
+     * third-party requests apart, and [url] is only updated later on the main thread.
+     */
+    @Volatile
+    var pageUrl = ""
+
+    /** Requests the ad blocker stopped on the current page (counted on IO threads). */
+    val blocked = AtomicInteger()
+    internal val blockedUpdatePending = AtomicBoolean()
+
+    /** A popup whose first top-level URL hasn't been seen yet (set and read on different threads). */
+    @Volatile
+    internal var awaitingTarget = false
+
+    /** The user's last tap, as the page script saw it (see [PageScript]). */
+    var lastTap: TapInfo? = null
+
+    /** Popups, redirects and app links the page started without a tap, newest first. */
+    val held = ArrayList<HeldItem>()
+
+    /** Held items dropped because there were already too many, still counted on the badge. */
+    var heldDropped = 0
+
+    /** The current page has finished loading; redirects after that without a tap are suspect. */
+    var pageFinished = false
+
+    /** JavaScript dialogs the current page has shown, and whether the user stopped them. */
+    var dialogCount = 0
+    var dialogsStopped = false
+
+    val canGoBack: Boolean
+        get() = (showingHome && webView?.url != null) || webView?.canGoBack() == true || opener != null
+
+    val canGoForward: Boolean
+        get() = !showingHome && webView?.canGoForward() == true
+}

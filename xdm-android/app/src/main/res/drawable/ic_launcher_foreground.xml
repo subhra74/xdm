@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder launcher artwork (a down arrow onto a tray) until branding/ has the real icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M50,32h8v24l9,-9 5.6,5.6L54,71.2 35.4,52.6 41,47l9,9z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M36,72h36v6H36z" />
+</vector>

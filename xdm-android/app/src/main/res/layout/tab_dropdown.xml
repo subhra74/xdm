@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/popup_bg"
+    android:orientation="vertical"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp">
+
+        <TextView
+            android:id="@+id/action_back"
+            style="@style/Xdm.Action"
+            android:drawableTop="@drawable/ic_back"
+            android:text="@string/action_back" />
+
+        <TextView
+            android:id="@+id/action_home"
+            style="@style/Xdm.Action"
+            android:drawableTop="@drawable/ic_home"
+            android:text="@string/action_home" />
+
+        <TextView
+            android:id="@+id/action_new_tab"
+            style="@style/Xdm.Action"
+            android:drawableTop="@drawable/ic_add"
+            android:text="@string/action_new_tab" />
+
+        <TextView
+            android:id="@+id/action_incognito"
+            style="@style/Xdm.Action"
+            android:drawableTop="@drawable/ic_incognito"
+            android:text="@string/action_incognito" />
+    </LinearLayout>
+
+    <View style="@style/Xdm.Divider" />
+
+    <TextView
+        android:id="@+id/tab_list_label"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="14dp"
+        android:paddingTop="8dp"
+        android:paddingBottom="2dp"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp" />
+
+    <ListView
+        android:id="@+id/tab_list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:divider="@null"
+        android:choiceMode="none" />
+
+    <View style="@style/Xdm.Divider" />
+
+    <TextView
+        android:id="@+id/close_all_tabs"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/menu_row_height"
+        android:background="?android:attr/selectableItemBackground"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:text="@string/action_close_all_tabs"
+        android:textColor="@color/accent"
+        android:textSize="13sp" />
+</LinearLayout>

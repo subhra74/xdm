@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="toolbar_height">54dp</dimen>
+    <dimen name="address_height">38dp</dimen>
+    <dimen name="url_text_size">16sp</dimen>
+    <dimen name="menu_row_height">48dp</dimen>
+    <dimen name="menu_width">248dp</dimen>
+    <dimen name="fab_size">56dp</dimen>
+    <dimen name="toolbar_button">44dp</dimen>
+    <integer name="home_columns">4</integer>
+    <bool name="compact_toolbar">false</bool>
+</resources>

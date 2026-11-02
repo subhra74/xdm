@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remix Icon "global-line" (Apache-2.0), converted from the desktop's remixicon.ttf. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="?android:attr/textColorSecondary"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12 22Q9.96 22 8.1 21.22Q6.32 20.46 4.93 19.07Q3.54 17.68 2.78 15.9Q2 14.04 2 12Q2 9.96 2.78 8.1Q3.54 6.32 4.93 4.93Q6.32 3.54 8.1 2.78Q9.96 2 12 2Q14.04 2 15.9 2.78Q17.68 3.54 19.07 4.93Q20.46 6.32 21.22 8.1Q22 9.96 22 12Q22 14.04 21.22 15.9Q20.46 17.68 19.07 19.07Q17.68 20.46 15.9 21.22Q14.04 22 12 22ZM9.72 19.66Q8.22 16.5 8.02 13H4.06Q4.26 14.56 5.03 15.92Q5.8 17.28 7.01 18.25Q8.22 19.22 9.72 19.66ZM10.04 13Q10.26 16.6 12 19.76Q13.74 16.6 13.96 13ZM19.94 13H15.98Q15.78 16.5 14.3 19.66Q15.78 19.22 16.99 18.25Q18.2 17.28 18.97 15.92Q19.74 14.56 19.94 13ZM4.06 11H8.02Q8.22 7.5 9.72 4.34Q8.22 4.78 7.01 5.75Q5.8 6.72 5.03 8.08Q4.26 9.44 4.06 11ZM10.04 11H13.96Q13.74 7.4 12 4.24Q10.26 7.4 10.04 11ZM14.3 4.34Q15.78 7.5 15.98 11H19.94Q19.74 9.44 18.97 8.08Q18.2 6.72 16.99 5.75Q15.78 4.78 14.3 4.34Z" />
+</vector>
