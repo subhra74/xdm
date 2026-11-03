@@ -30,7 +30,7 @@
         <item name="android:layout_height">match_parent</item>
         <item name="android:layout_weight">1</item>
         <item name="android:gravity">center</item>
-        <item name="android:paddingTop">5dp</item>
+        <item name="android:paddingTop">8dp</item>
         <item name="android:background">?android:attr/selectableItemBackground</item>
         <item name="android:textColor">@color/tab_text</item>
         <item name="android:drawableTint">@color/tab_text</item>

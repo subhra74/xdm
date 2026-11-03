@@ -173,6 +173,7 @@
                 <ImageButton
                     android:id="@+id/menu_button"
                     style="@style/Xdm.ToolbarButton"
+                    android:layout_marginStart="-14dp"
                     android:contentDescription="@string/action_menu"
                     android:src="@drawable/ic_more" />
             </LinearLayout>
