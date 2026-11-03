@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The X a dragged video button is dropped on to close it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#CC202124" />
+    <stroke android:width="1dp" android:color="#66FFFFFF" />
+</shape>

@@ -1,8 +1,10 @@
-package xdm.integration
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.capture
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import xdm.app.AppContext
-import xdm.app.utils.captureDestination
 import xdm.core.*
 import xdm.core.downloaders.DashDownloadTaskInfo
 import xdm.core.downloaders.HlsDownloadTaskInfo
@@ -26,9 +28,7 @@ import xdm.core.util.*
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.nio.*
-import java.nio.file.*
 import java.security.MessageDigest
-import java.time.LocalDateTime
 import java.util.*
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.RejectedExecutionHandler
@@ -56,14 +56,14 @@ object VideoHelper {
      */
     private val httpClient: PoolingHttpClient
         @Synchronized get() {
-            val config = AppContext.config
+            val config = CaptureContext.host.config
             val key = ClientKey(config.toProxy(), config.ignoreCertErrors, config.proxyUser, config.proxyPass)
             cachedClient?.takeIf { key == cachedClientKey }?.let { return it }
             return HttpClientImpl(
                 5, key.proxy, key.ignoreCertErrors,
                 proxyUser = key.proxyUser, proxyPassword = key.proxyPass,
                 // Proxy only: a manifest fetched in the background must not pop up a server login.
-                auth = AppContext.httpAuth,
+                auth = CaptureContext.host.httpAuth,
             ).also {
                 cachedClient = it
                 cachedClientKey = key
@@ -235,7 +235,7 @@ object VideoHelper {
             null -> {}
         }
         size?.let {
-            if (size > 0 && size < AppContext.config.minVideoSize * 1024) {
+            if (size > 0 && size < CaptureContext.host.config.minVideoSize * 1024) {
                 return false
             }
         }
@@ -285,7 +285,7 @@ object VideoHelper {
      * Always true unless "Skip repeated playlist requests" is on in Advanced settings.
      */
     private fun claimManifestFetch(url: String, tabId: String?): Boolean {
-        if (!AppContext.config.skipDuplicateManifests) {
+        if (!CaptureContext.host.config.skipDuplicateManifests) {
             return true
         }
         val now = System.currentTimeMillis()
@@ -321,7 +321,13 @@ object VideoHelper {
         isHLSUrl(url) || isDashUrl(url)
             || (plainMediaExt(url) != null && contentLength != null && contentLength >= minBytes)
 
-    fun processMediaMessage(msg: ExtensionMessage) {
+    /**
+     * Looks at one captured request. [manifestBody] is the HLS/DASH manifest text when the sender
+     * already read it from the player's own response (the Android page script); it is then parsed
+     * as is, so a manifest with a short-lived token is not fetched a second time. Without it the
+     * manifest is fetched here, as for the desktop extension.
+     */
+    fun processMediaMessage(msg: ExtensionMessage, manifestBody: String? = null) {
         val responseHeaders =
             msg.responseHeaders?.map { entry -> entry.key to entry.value.map { it.value } }?.associate { it }
         val contentType = getHeader(CONTENT_TYPE, responseHeaders)
@@ -333,7 +339,7 @@ object VideoHelper {
             return
         }
         // A file a media element loaded itself needs no minimum size; the path extension still has to say media.
-        val untypedMin = if (requestVerdict(msg.url, msg.resourceType, null) == true) 0L else AppContext.config.minVideoSize * 1024
+        val untypedMin = if (requestVerdict(msg.url, msg.resourceType, null) == true) 0L else CaptureContext.host.config.minVideoSize * 1024
         if (contentType == null && !isUntypedMedia(msg.url, contentLength, untypedMin)) {
             return
         }
@@ -343,8 +349,8 @@ object VideoHelper {
             return
         }
         when {
-            dash -> mediaExecutor.execute { processDashVideo(msg) }
-            isHLS(contentType) || isHLSUrl(msg.url) -> mediaExecutor.execute { processHLSVideo(msg) }
+            dash -> mediaExecutor.execute { processDashVideo(msg, manifestBody) }
+            isHLS(contentType) || isHLSUrl(msg.url) -> mediaExecutor.execute { processHLSVideo(msg, manifestBody) }
             isHttpVideo(msg.url, contentType, contentLength, msg.tabId, msg.tabUrl, msg.resourceType) -> processHttpVideo(
                 msg,
                 contentType,
@@ -386,7 +392,7 @@ object VideoHelper {
                         return null
                     }
                 }
-                val bytes = response.inputStream.use { it.readNBytes(want.toInt()) }
+                val bytes = response.inputStream.use { it.readUpTo(want.toInt()) }
                 val info = Mp4InitProbe.parse(bytes) ?: return null
                 if (attempt == 0 && info.needBytes > want && info.needBytes <= MAX_HEAD_BYTES) {
                     want = info.needBytes
@@ -409,7 +415,7 @@ object VideoHelper {
      * capture probe and its first keyframe follows it, so one frame of it takes a single read. Blocking; throws [IOException] (often
      * [Mp4PreviewReader.UnavailableException]).
      */
-    internal fun loadPreview(url: String, headers: HeaderMap?, cookie: String?, frames: Int, timeoutMs: Long): Mp4PreviewReader.Preview {
+    fun loadPreview(url: String, headers: HeaderMap?, cookie: String?, frames: Int, timeoutMs: Long): Mp4PreviewReader.Preview {
         val client = httpClient
         val deadline = System.nanoTime() + timeoutMs * 1_000_000
         return Mp4PreviewReader(head = splitTracks.headOf(url)) { offset, length ->
@@ -432,7 +438,33 @@ object VideoHelper {
                 416 -> return ByteArray(0)
                 else -> throw IOException("HTTP ${response.statusCode}")
             }
-            return response.inputStream.use { it.readNBytes(length) }
+            return response.inputStream.use { it.readUpTo(length) }
+        }
+    }
+
+    /** What a 1-byte probe found: the type and the whole file's size, either possibly unknown. */
+    class RangeProbe(val contentType: String?, val totalSize: Long?)
+
+    /**
+     * Asks for the first byte of [url] with the page's headers and cookie, for a file whose response
+     * headers the caller could not see (a media element's own load in the Android browser). A 206
+     * gives the size in `Content-Range`; a server that ignores `Range` answers 200 with the whole
+     * file, whose `Content-Length` is read before the body is dropped. Null on an error status or a
+     * network failure. Blocking.
+     */
+    fun probeRange(url: String, headers: HeaderMap?, cookie: String?): RangeProbe? {
+        val response = httpClient.getResponse(url, headers, cookie, Range(0, 0)).getOrNull() ?: return null
+        response.use {
+            val total = when (response.statusCode) {
+                206 -> response.getHeader("Content-Range")
+                    ?.let { CONTENT_RANGE_TOTAL.find(it)?.groupValues?.get(1)?.toLongOrNull() }
+                200 -> response.contentLength?.takeIf { it >= 0 }
+                else -> {
+                    Logger.info("XDM", "Range probe got HTTP ${response.statusCode}: $url")
+                    return null
+                }
+            }
+            return RangeProbe(response.getHeader("Content-Type"), total)
         }
     }
 
@@ -441,7 +473,7 @@ object VideoHelper {
         val msg = offer.msg
         val name = fileNameWithExt(msg, "mp4")
         val origin = msg.tabUrl ?: getHeader(REFERER, msg.requestHeaders)
-        val dest = captureDestination(name, offer.video.url, origin)
+        val dest = CaptureContext.host.destination(name, offer.video.url, origin)
         val info = splitTrackTask(
             offer.id, offer.video, offer.audio, name, origin, msg.requestHeaders, msg.cookie, dest.first, dest.second,
         ) ?: return
@@ -449,14 +481,13 @@ object VideoHelper {
         val size = video.totalSize + offer.audio.probe.totalSize
         val quality = listOfNotNull(splitTrackQuality(offer.video), FormatHelper.formatSize(size.toDouble()))
             .joinToString(" ")
-        AppContext.videoTracker.addVideoDash(
+        CaptureContext.tracker.addVideoDash(
             listOf(
                 Pair(
                     info, StreamingVideoDisplayInfo(
                         quality = quality,
                         size = size,
                         duration = video.info.durationSeconds.toLong(),
-                        dateTime = LocalDateTime.now(),
                         tabId = msg.tabId ?: "0",
                         tabUrl = msg.tabUrl,
                     )
@@ -475,14 +506,14 @@ object VideoHelper {
     ): DashDownloadTaskInfo? = DashDownloadTaskInfo(
         id = id,
         fileName = fileName,
-        tempDir = AppContext.config.tempFolder,
+        tempDir = CaptureContext.host.config.tempFolder,
         respectFileName = true,
         cookie = cookie,
         headers = headers,
         origin = origin,
         categoryId = categoryId,
         targetFolder = targetFolder,
-        maxPiece = AppContext.config.maxSegments,
+        maxPiece = CaptureContext.host.config.maxSegments,
         authInfo = null,
         url = video.url,
         audioSegments = splitTrackSegments(audio) ?: return null,
@@ -584,7 +615,7 @@ object VideoHelper {
         val respHeaders =
             msg.responseHeaders?.map { entry -> entry.key to entry.value.map { it.value } }?.associate { it }
         val name = fileNameWithExt(msg, ext)
-        val dest = captureDestination(name, url, getHeader("Referer", msg.requestHeaders) ?: msg.tabUrl)
+        val dest = CaptureContext.host.destination(name, url, getHeader("Referer", msg.requestHeaders) ?: msg.tabUrl)
         val http = HttpDownloadTaskInfo(
             id = CoreUtils.uniqueId(),
             url = url,
@@ -595,18 +626,17 @@ object VideoHelper {
             origin = getHeader("Referer", msg.requestHeaders),
             categoryId = dest.first,
             targetFolder = dest.second,
-            maxPiece = AppContext.config.maxSegments,
+            maxPiece = CaptureContext.host.config.maxSegments,
             authInfo = null,
             knownFileSize = msg.fileSize ?: getFileSize(respHeaders)
         )
 
-        AppContext.videoTracker.addVideoHttp(
+        CaptureContext.tracker.addVideoHttp(
             listOf(
                 Pair(
                     http, StreamingVideoDisplayInfo(
                         quality = "[$ext] " + (if (len > 0) FormatHelper.formatSize(len.toDouble()) else ""),
                         size = len,
-                        dateTime = LocalDateTime.now(),
                         tabId = msg.tabId,
                         tabUrl = msg.tabUrl,
                     )
@@ -642,7 +672,7 @@ object VideoHelper {
         return if (name.endsWith(".$ext", ignoreCase = true)) name else "$name.$ext"
     }
 
-    private fun processDashVideo(msg: ExtensionMessage) {
+    private fun processDashVideo(msg: ExtensionMessage, manifestBody: String?) {
         Logger.info("Processing DASH manifest:  ${msg.url}")
         msg.url ?: return
         msg.tabId?.let { m3u8MpdTabs[it] = msg.tabUrl ?: "" }
@@ -652,7 +682,7 @@ object VideoHelper {
         if (!acceptHeaderAdded) {
             headers["ACCEPT"] = mutableListOf("*/*")
         }
-        val bytes = ManifestUtils.downloadManifestBytes(
+        val bytes = manifestBody?.toByteArray(Charsets.UTF_8) ?: ManifestUtils.downloadManifestBytes(
             httpClient, msg.url, headers, msg.cookie, AtomicBoolean(false)
         ) ?: return
         parseDashManifest(msg, msg.url, bytes, headers)
@@ -675,11 +705,11 @@ object VideoHelper {
             if (video != null && audio != null) {
                 val fileExt = if (video.mimeType.contains("mp4") && audio.mimeType.contains("mp4")) "mp4" else "mkv"
                 val name = fileNameWithExt(msg, fileExt)
-                val dest = captureDestination(name, url, msg.tabUrl ?: getHeader(REFERER, msg.requestHeaders))
+                val dest = CaptureContext.host.destination(name, url, msg.tabUrl ?: getHeader(REFERER, msg.requestHeaders))
                 val dashDownloadTaskInfo = DashDownloadTaskInfo(
                     id = CoreUtils.uniqueId(),
                     fileName = name,
-                    tempDir = AppContext.config.tempFolder,
+                    tempDir = CaptureContext.host.config.tempFolder,
                     respectFileName = true,
                     cookie = msg.cookie,
                     headers = msg.requestHeaders,
@@ -687,7 +717,7 @@ object VideoHelper {
                     origin = msg.tabUrl ?: getHeader(REFERER, msg.requestHeaders),
                     categoryId = dest.first,
                     targetFolder = dest.second,
-                    maxPiece = AppContext.config.maxSegments,
+                    maxPiece = CaptureContext.host.config.maxSegments,
                     authInfo = null,
                     url = url,
                     audioSegments = audio.segments,
@@ -697,12 +727,11 @@ object VideoHelper {
                     subtitles = plc.subtitles,
                 )
 
-                AppContext.videoTracker.addVideoDash(
+                CaptureContext.tracker.addVideoDash(
                     listOf(
                         Pair(
                             dashDownloadTaskInfo, StreamingVideoDisplayInfo(
                                 quality = withSubtitleCount(getDashDisplayInfo(video, audio), plc.subtitles.size),
-                                dateTime = LocalDateTime.now(),
                                 tabId = msg.tabId ?: "0",
                                 tabUrl = msg.tabUrl,
                                 height = video.height.takeIf { it > 0 },
@@ -740,7 +769,7 @@ object VideoHelper {
         return "$res $bwStr $lng"
     }
 
-    private fun processHLSVideo(msg: ExtensionMessage) {
+    private fun processHLSVideo(msg: ExtensionMessage, manifestBody: String?) {
         Logger.info("Downloading HLS manifest:  ${msg.url}")
         msg.url ?: return
         msg.tabId?.let { m3u8MpdTabs[it] = msg.tabUrl ?: "" }
@@ -752,9 +781,9 @@ object VideoHelper {
         }
         // Read whole, once: the old `Files.lines` iterators over a temp file were never closed, which
         // leaked a file handle per parse and, on Windows, blocked the delete.
-        val lines = ManifestUtils.downloadManifestBytes(
+        val lines = (manifestBody ?: ManifestUtils.downloadManifestBytes(
             httpClient, msg.url, headers, msg.cookie, AtomicBoolean(false)
-        )?.toString(Charsets.UTF_8)?.lines() ?: return
+        )?.toString(Charsets.UTF_8))?.lines() ?: return
         if (HlsParser.isMasterPlaylist(lines.iterator())) {
             Logger.info("Master playlist found")
             val playlists: List<HlsMasterPlaylist> =
@@ -773,12 +802,11 @@ object VideoHelper {
                 val hlsSource = toHlsSource(
                     msg, secondaryUrl, primaryUrl, audioOnly, playlist.independent, playlist.subtitles
                 )
-                AppContext.videoTracker.addVideoHls(
+                CaptureContext.tracker.addVideoHls(
                     listOf(
                         Pair(
                             hlsSource, StreamingVideoDisplayInfo(
                                 quality = withSubtitleCount(playlist.getInfoString(), playlist.subtitles.size),
-                                dateTime = LocalDateTime.now(),
                                 tabId = msg.tabId ?: "0",
                                 tabUrl = msg.tabUrl,
                                 height = playlist.attributes["RESOLUTION"]
@@ -805,11 +833,10 @@ object VideoHelper {
                 return
             }
             val hlsSource = toHlsSource(msg, null, msg.url, false, playlist.independent)
-            AppContext.videoTracker.addVideoHls(
+            CaptureContext.tracker.addVideoHls(
                 listOf(
                     Pair(
                         hlsSource, StreamingVideoDisplayInfo(
-                            dateTime = LocalDateTime.now(),
                             tabId = msg.tabId ?: "0",
                             tabUrl = msg.tabUrl,
                         )
@@ -839,11 +866,11 @@ object VideoHelper {
         subtitles: List<SubtitleTrack> = emptyList(),
     ): HlsDownloadTaskInfo {
         val name = fileNameWithExt(msg, "mp4")
-        val dest = captureDestination(name, videoUrl, msg.tabUrl ?: getHeader(REFERER, msg.requestHeaders))
+        val dest = CaptureContext.host.destination(name, videoUrl, msg.tabUrl ?: getHeader(REFERER, msg.requestHeaders))
         return HlsDownloadTaskInfo(
             id = CoreUtils.uniqueId(),
             fileName = name,
-            tempDir = AppContext.config.tempFolder,
+            tempDir = CaptureContext.host.config.tempFolder,
             respectFileName = true,
             cookie = msg.cookie,
             headers = msg.requestHeaders,
@@ -851,7 +878,7 @@ object VideoHelper {
             origin = msg.tabUrl ?: getHeader(REFERER, msg.requestHeaders),
             categoryId = dest.first,
             targetFolder = dest.second,
-            maxPiece = AppContext.config.maxSegments,
+            maxPiece = CaptureContext.host.config.maxSegments,
             authInfo = null,
             url = videoUrl,
             audioUrl = audioUrl,
@@ -860,4 +887,16 @@ object VideoHelper {
             subtitles = subtitles,
         )
     }
+}
+
+/** Up to [max] bytes, fewer at the end of the stream. `InputStream.readNBytes` is Android 13+ only. */
+private fun java.io.InputStream.readUpTo(max: Int): ByteArray {
+    val buf = ByteArray(max)
+    var n = 0
+    while (n < max) {
+        val r = read(buf, n, max - n)
+        if (r < 0) break
+        n += r
+    }
+    return if (n == max) buf else buf.copyOf(n)
 }

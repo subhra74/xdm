@@ -135,6 +135,29 @@
     <string name="popups_allow">Allow</string>
     <string name="popups_block">Block</string>
 
+    <!-- Captured videos: the floating button and its picker -->
+    <plurals name="video_button_description">
+        <item quantity="one">Download video, %d found</item>
+        <item quantity="other">Download video, %d found</item>
+    </plurals>
+    <plurals name="video_picker_title">
+        <item quantity="one">%d video found</item>
+        <item quantity="other">%d videos found</item>
+    </plurals>
+    <string name="video_picker_clear">Clear list</string>
+    <string name="video_picker_previews">Video previews</string>
+    <string name="video_picker_download">Download</string>
+    <plurals name="video_badge_description">
+        <item quantity="one">Show the video button, %d video found</item>
+        <item quantity="other">Show the video button, %d videos found</item>
+    </plurals>
+    <string name="video_close_target">Drop here to move the video button into the address bar</string>
+    <!-- Until the download engine is wired in, picking a video shows what was captured. -->
+    <string name="video_offer_title">%1$s</string>
+    <string name="video_offer_body">%1$s\n\n%2$s\n\nDownloading arrives with the download manager.</string>
+    <string name="video_offer_copy">Copy link</string>
+    <string name="video_size_unknown">Size unknown</string>
+
     <!-- Downloads from pages (until the engine is wired in) -->
     <string name="download_detected">Download: %1$s</string>
     <string name="page_crashed">The page stopped working and was reloaded</string>

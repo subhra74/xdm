@@ -117,6 +117,12 @@
         <item name="android:drawableTint">@color/badge_popup_text</item>
     </style>
 
+    <style name="Xdm.Badge.Video">
+        <item name="android:background">@drawable/badge_video_bg</item>
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:drawableTint">@color/accent</item>
+    </style>
+
     <style name="Xdm.Divider" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">0.5dp</item>

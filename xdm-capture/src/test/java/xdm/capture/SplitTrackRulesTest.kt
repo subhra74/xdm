@@ -1,12 +1,10 @@
-package xdm
+package xdm.capture
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import xdm.integration.BilibiliCdnRule
-import xdm.integration.MetaCdnRule
 import java.util.Base64
 
 /** The URL shapes the rules recognise, on made-up hosts and ids. */

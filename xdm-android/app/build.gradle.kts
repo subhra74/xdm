@@ -48,6 +48,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":capture"))
     implementation(project(":adblock"))
     implementation(libs.androidx.webkit)
 

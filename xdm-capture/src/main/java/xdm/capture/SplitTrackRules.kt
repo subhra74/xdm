@@ -1,4 +1,8 @@
-package xdm.integration
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.capture
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlinx.serialization.json.Json
@@ -7,7 +11,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import java.net.URLDecoder
-import java.util.Base64
+import okio.ByteString.Companion.decodeBase64
 
 /**
  * One audio or video track of a split-track video, recognised from the URL of a CDN request the
@@ -63,9 +67,8 @@ object MetaCdnRule {
 
     private fun decodeEfg(raw: String): JsonObject? {
         val value = runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrNull() ?: return null
-        val bytes = runCatching { Base64.getUrlDecoder().decode(value.trimEnd('=')) }.getOrNull()
-            ?: runCatching { Base64.getDecoder().decode(value) }.getOrNull()
-            ?: return null
+        // okio reads both the URL-safe and the standard alphabet, padded or not (java.util.Base64 is Android 8+).
+        val bytes = value.decodeBase64()?.toByteArray() ?: return null
         return runCatching { json.parseToJsonElement(String(bytes, Charsets.UTF_8)) as? JsonObject }.getOrNull()
     }
 }

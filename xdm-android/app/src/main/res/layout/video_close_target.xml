@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown at the bottom of the page while the video button is dragged; dropping it here closes it. -->
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="56dp"
+    android:layout_height="56dp"
+    android:layout_gravity="bottom|center_horizontal"
+    android:layout_marginBottom="24dp"
+    android:background="@drawable/video_close_target_bg"
+    android:contentDescription="@string/video_close_target"
+    android:scaleType="center"
+    android:src="@drawable/ic_close"
+    android:tint="#FFFFFFFF"
+    android:visibility="gone" />

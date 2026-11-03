@@ -13,4 +13,9 @@
     <color name="badge_shield_text">#FFA9D8A2</color>
     <color name="badge_popup_bg">#FF3D2D12</color>
     <color name="badge_popup_text">#FFF2C77E</color>
+    <color name="thumb_from">#FF353943</color>
+    <color name="thumb_to">#FF2A2D34</color>
+    <color name="fab_icon">#FF0B1A33</color>
+    <color name="fab_badge_bg">#FFF28B82</color>
+    <color name="fab_badge_text">#FF3C0A06</color>
 </resources>

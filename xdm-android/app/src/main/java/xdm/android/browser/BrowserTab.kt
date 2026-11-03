@@ -5,6 +5,7 @@
 package xdm.android.browser
 
 import android.os.Bundle
+import android.webkit.CookieManager
 import android.webkit.WebView
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -16,12 +17,22 @@ import java.util.concurrent.atomic.AtomicInteger
 class BrowserTab(val id: Long, val incognito: Boolean) {
     /** Last committed URL; "" for a tab that never loaded anything. */
     var url = ""
+    /** Read by media capture off the main thread. */
+    @Volatile
     var title = ""
     var webView: WebView? = null
     var savedState: Bundle? = null
     var progress = 100
     var loading = false
     var desktopMode = false
+
+    /** Where this tab's cookies live (the private profile's store for incognito); set with its WebView. */
+    @Volatile
+    var cookies: CookieManager? = null
+
+    /** The user agent its WebView sends, for requests XDM makes on the page's behalf. */
+    @Volatile
+    var userAgent: String? = null
 
     /** The new tab page is shown over the WebView (or instead of it, before the first load). */
     var showingHome = true

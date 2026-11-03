@@ -5,7 +5,7 @@ import org.junit.jupiter.api.BeforeEach
 import xdm.app.AppConfig
 import xdm.app.AppContext
 import xdm.app.AppDB
-import xdm.app.CapturedVideoTracker
+import xdm.capture.CapturedVideoTracker
 import xdm.app.DownloadCategory
 import xdm.app.DownloadManager
 import xdm.app.IAppInstance

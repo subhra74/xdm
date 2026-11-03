@@ -1,13 +1,14 @@
-package xdm.app
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.capture
 
 import xdm.core.downloaders.DashDownloadTaskInfo
 import xdm.core.downloaders.HlsDownloadTaskInfo
 import xdm.core.downloaders.HttpDownloadTaskInfo
 import xdm.core.downloaders.StreamingDownloadTaskInfo
 import xdm.core.util.*
-import xdm.integration.DetectedVideoInfo
-import xdm.integration.EventChannel
-import xdm.integration.StreamingVideoDisplayInfo
 
 interface ICapturedVideoTracker {
     fun addVideoDownload(videoId: Long)
@@ -56,7 +57,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
                 ?: restarts[videoId]?.let { s -> VideoSummary(s.fileName, -1, if (s is DashDownloadTaskInfo) "application/dash+xml" else "application/x-mpegURL") }
         } ?: return
 
-        AppContext.app.addVideoDownload(videoId, summary.fileName, summary.size, summary.contentType)
+        CaptureContext.host.offerVideo(videoId, summary.fileName, summary.size, summary.contentType)
     }
 
 
@@ -66,7 +67,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
                 putLatest(hlsVideoList, item.first.id, item) { "${it.url}|${it.audioUrl}" }
             }
         }
-        EventChannel.notifyChanged()
+        CaptureContext.host.videoListChanged()
     }
 
     override fun addVideoDash(items: List<Pair<DashDownloadTaskInfo, StreamingVideoDisplayInfo>>) {
@@ -77,7 +78,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
                 }
             }
         }
-        EventChannel.notifyChanged()
+        CaptureContext.host.videoListChanged()
     }
 
     override fun addVideoHttp(items: List<Pair<HttpDownloadTaskInfo, StreamingVideoDisplayInfo>>) {
@@ -86,7 +87,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
                 putLatest(httpVideoList, item.first.id, item) { it.url }
             }
         }
-        EventChannel.notifyChanged()
+        CaptureContext.host.videoListChanged()
     }
 
     /**
@@ -164,7 +165,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
                 }
             }
         }
-        EventChannel.notifyChanged()
+        CaptureContext.host.videoListChanged()
     }
 
     override fun getHttpVideo(videoId: Long): HttpDownloadTaskInfo? {
@@ -206,7 +207,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
             dashVideoList.clear()
             httpVideoList.clear()
         }
-        EventChannel.notifyChanged()
+        CaptureContext.host.videoListChanged()
     }
 
     override fun clearTab(tabId: String) {
@@ -219,7 +220,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
                     removeTabEntries(httpVideoList, tabId)
         }
         if (removed) {
-            EventChannel.notifyChanged()
+            CaptureContext.host.videoListChanged()
         }
     }
 

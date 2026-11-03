@@ -32,11 +32,11 @@ import xdm.core.util.FormatHelper
 import xdm.core.util.Logger
 import xdm.core.util.PlatformUtils
 import xdm.core.util.getFileName
-import xdm.integration.AudioChoice
-import xdm.integration.FormatChoice
-import xdm.integration.StreamChoices
-import xdm.integration.StreamPick
-import xdm.integration.VideoHelper
+import xdm.capture.AudioChoice
+import xdm.capture.FormatChoice
+import xdm.capture.StreamChoices
+import xdm.capture.StreamPick
+import xdm.capture.VideoHelper
 import java.io.File
 import java.io.PrintStream
 import java.net.InetSocketAddress

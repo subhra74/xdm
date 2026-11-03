@@ -1,16 +1,14 @@
-package xdm
+package xdm.capture
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import xdm.app.CapturedVideoTracker
 import xdm.core.downloaders.DashDownloadTaskInfo
 import xdm.core.downloaders.HlsDownloadTaskInfo
 import xdm.core.downloaders.HttpDownloadTaskInfo
 import xdm.core.downloaders.web.streaming.manifest.dash.DashSegment
-import xdm.integration.ClearTabFilter
-import xdm.integration.StreamingVideoDisplayInfo
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /**
@@ -18,6 +16,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  * duplicate captures instead, keeping the newest.
  */
 class CaptureDedupeTest {
+    @BeforeEach
+    fun setup() {
+        FakeCaptureHost.install()
+    }
 
     @Test
     fun clearTab_onlyWhenThePageChanges() {

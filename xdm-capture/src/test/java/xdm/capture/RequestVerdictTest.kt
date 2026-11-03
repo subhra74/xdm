@@ -1,9 +1,8 @@
-package xdm
+package xdm.capture
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
-import xdm.integration.VideoHelper
 
 /** What the request alone says about a captured response, before the size and URL heuristics. */
 class RequestVerdictTest {

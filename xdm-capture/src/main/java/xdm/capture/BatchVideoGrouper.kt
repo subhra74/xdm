@@ -1,4 +1,8 @@
-package xdm.integration
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.capture
 
 /**
  * Finds videos played as separate video and audio tracks among the links of a batch (see

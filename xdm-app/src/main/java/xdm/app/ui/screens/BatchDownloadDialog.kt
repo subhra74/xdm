@@ -28,9 +28,9 @@ import xdm.app.utils.windowIconImages
 import xdm.core.downloaders.BatchDownloadTaskInfo
 import xdm.core.downloaders.BatchItem
 import xdm.core.downloaders.HttpDownloadTaskInfo
-import xdm.integration.BatchVideoGrouper
-import xdm.integration.SplitVideo
-import xdm.integration.VideoHelper
+import xdm.capture.BatchVideoGrouper
+import xdm.capture.SplitVideo
+import xdm.capture.VideoHelper
 import xdm.core.util.CoreUtils.uniqueId
 import xdm.core.util.FileUtils
 import xdm.core.util.FormatHelper

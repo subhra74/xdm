@@ -1,18 +1,11 @@
-package xdm
+package xdm.capture
 
 import kotlinx.serialization.json.Json
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import xdm.app.AppConfig
-import xdm.app.AppContext
-import xdm.app.I8N
-import xdm.app.ICapturedVideoTracker
 import xdm.core.downloaders.HttpDownloadTaskInfo
-import xdm.integration.ExtensionMessage
-import xdm.integration.StreamingVideoDisplayInfo
-import xdm.integration.VideoHelper
 import java.io.File
 import java.lang.reflect.Proxy
 import java.nio.file.Files
@@ -25,16 +18,14 @@ class UntypedMediaMessageTest {
 
     @BeforeEach
     fun setup() {
-        I8N.loadTexts("en")
         dir = Files.createTempDirectory("xdm-untyped").toFile()
-        AppContext.config = AppConfig(dir.absolutePath)
-        AppContext.videoTracker = Proxy.newProxyInstance(
+        FakeCaptureHost.install(Proxy.newProxyInstance(
             ICapturedVideoTracker::class.java.classLoader, arrayOf(ICapturedVideoTracker::class.java)
         ) { _, method, args ->
             @Suppress("UNCHECKED_CAST")
             if (method.name == "addVideoHttp") captured += args[0] as List<Pair<HttpDownloadTaskInfo, StreamingVideoDisplayInfo>>
             null
-        } as ICapturedVideoTracker
+        } as ICapturedVideoTracker)
     }
 
     @AfterEach

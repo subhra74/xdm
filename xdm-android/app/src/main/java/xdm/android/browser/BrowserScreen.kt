@@ -47,6 +47,7 @@ import xdm.android.AppServices
 import xdm.android.BarsController
 import xdm.android.R
 import xdm.android.adblock.FilterListsDialog
+import xdm.android.capture.VideoButton
 
 /**
  * The Browser tab: toolbar, address bar, find bar, new tab page and the current tab's WebView.
@@ -74,6 +75,7 @@ class BrowserScreen(
     private val clearButton = root.findViewById<ImageButton>(R.id.clear_button)
     private val shieldBadge = root.findViewById<TextView>(R.id.shield_badge)
     private val popupBadge = root.findViewById<TextView>(R.id.popup_badge)
+    private val videoBadge = root.findViewById<TextView>(R.id.video_badge)
     private val reloadButton = root.findViewById<ImageButton>(R.id.reload_button)
     private val tabsButton = root.findViewById<View>(R.id.tabs_button)
     private val tabCount = root.findViewById<TextView>(R.id.tab_count)
@@ -91,6 +93,7 @@ class BrowserScreen(
     private val library = AppServices.library
     private val libraryScreen by lazy { LibraryScreen(activity, library, ::load, ::refreshShortcuts) }
     private val shortcutAdapter = ShortcutAdapter()
+    private val videoButton = VideoButton(activity, webArea, videoBadge, AppServices.captureHost, AppServices.videoPreviews) { tabs.current }
     private val suggestionAdapter = SuggestionAdapter()
 
     private var shownWebView: WebView? = null
@@ -164,6 +167,7 @@ class BrowserScreen(
         } else if (visible) {
             wv?.onResume()
         }
+        videoButton.setPageShown(visible && !tab.showingHome)
         updateToolbar()
         bars.show()
     }
@@ -218,6 +222,7 @@ class BrowserScreen(
         if (tab !== this.tab) return
         if (!tab.showingHome && home.visibility == View.VISIBLE) showTab(tab)
         val started = tab.loading && progress.visibility != View.VISIBLE
+        videoButton.setPageShown(visible && !tab.showingHome)
         updateToolbar()
         if (started) bars.show()
     }
@@ -254,6 +259,7 @@ class BrowserScreen(
         popupBadge.visibility = if (held > 0 && !editing && !tab.showingHome) View.VISIBLE else View.GONE
         popupBadge.text = if (compact) "" else held.toString()
         popupBadge.contentDescription = activity.resources.getQuantityString(R.plurals.held_count, held, held)
+        videoButton.setBadgeRoom(!editing && !tab.showingHome, compact)
         val showProgress = tab.loading && !tab.showingHome
         progress.visibility = if (showProgress) View.VISIBLE else View.INVISIBLE
         progress.progress = tab.progress
@@ -686,9 +692,14 @@ class BrowserScreen(
         customView = view
         customViewCallback = callback
         view.setBackgroundColor(Color.BLACK)
+        // In a container of our own, so the video button can sit on top of the player's view.
+        val container = FrameLayout(activity).apply {
+            addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
         (activity.window.decorView as FrameLayout).addView(
-            view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+            container, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
         )
+        videoButton.setFullscreen(container)
         bars.enabled = false
         setSystemBarsHidden(true)
     }
@@ -697,7 +708,10 @@ class BrowserScreen(
         val view = customView ?: return
         customView = null
         customViewCallback = null
-        (view.parent as? ViewGroup)?.removeView(view)
+        videoButton.setFullscreen(null)
+        val container = view.parent as? ViewGroup
+        container?.removeView(view)
+        (container?.parent as? ViewGroup)?.removeView(container)
         setSystemBarsHidden(false)
         bars.enabled = true
     }
@@ -802,6 +816,7 @@ class BrowserScreen(
     /** The Browser tab became visible or hidden (the user switched tabs at the bottom). */
     fun setVisible(visible: Boolean) {
         this.visible = visible
+        videoButton.setPageShown(visible && !tab.showingHome)
         val wv = tab.webView ?: return
         if (visible && !tab.showingHome) {
             wv.onResume()
@@ -828,7 +843,7 @@ class BrowserScreen(
         homeShortcuts.numColumns = res.getInteger(R.integer.home_columns)
         // Badges: a small icon, with the count beside it unless the bar is compact.
         val icon = (14 * res.displayMetrics.density).toInt()
-        listOf(shieldBadge to R.drawable.ic_shield, popupBadge to R.drawable.ic_popup_blocked).forEach { (badge, drawable) ->
+        listOf(shieldBadge to R.drawable.ic_shield, popupBadge to R.drawable.ic_popup_blocked, videoBadge to R.drawable.ic_download).forEach { (badge, drawable) ->
             val d = activity.getDrawable(drawable)!!.mutate().apply { setBounds(0, 0, icon, icon) }
             badge.setCompoundDrawablesRelative(d, null, null, null)
             badge.compoundDrawablePadding = if (compact) 0 else (2 * res.displayMetrics.density).toInt()
@@ -846,6 +861,7 @@ class BrowserScreen(
         shield.dismiss()
         heldDropDown.dismiss()
         exitFullscreen()
+        videoButton.destroy()
         tabs.removeListener(this)
         if (tabs.ui === this) tabs.ui = null
         shownWebView?.let { if (it.parent === webArea) webArea.removeView(it) }

@@ -1,6 +1,8 @@
 package xdm.app
 
 import xdm.app.ui.components.SortKey
+import xdm.capture.CaptureConfig
+import xdm.capture.MediaFilter
 import xdm.core.CoreConfig
 import xdm.core.util.AtomicIO
 import xdm.core.util.Logger
@@ -35,7 +37,7 @@ enum class DownloadCompleteNotification(override val id: Int) : StableId {
     NONE(3),
 }
 
-interface IAppConfig : CoreConfig {
+interface IAppConfig : CaptureConfig {
     fun load()
     fun save()
     /**
@@ -55,7 +57,7 @@ interface IAppConfig : CoreConfig {
     var runCommand: Boolean
     var showDownloadProgressWindow: Boolean
     var defaultDownloadFolder: String
-    var tempFolder: String
+    override var tempFolder: String
     var autoRenameOnConflict: Boolean
     var shutdownAfterAllDone: Boolean
     var maxParallelDownloads: Int
@@ -75,7 +77,7 @@ interface IAppConfig : CoreConfig {
     var categories: List<DownloadCategory>
     /** The categories shipped with the app, used by "Restore defaults". */
     val defaultCategories: List<DownloadCategory>
-    var minVideoSize: Long
+    override var minVideoSize: Long
     var lang: String
     /** "dark", "light" or "system" (follow the OS, read at every startup). */
     var theme: String
@@ -97,9 +99,9 @@ interface IAppConfig : CoreConfig {
     var overwriteExistingFiles: Boolean
     var fileExtensions: List<String>
     var defFileExtensions: List<String>
-    var videoExtensions: List<String>
+    override var videoExtensions: List<String>
     var defVideoExtensions: List<String>
-    var blockedHosts: List<String>
+    override var blockedHosts: List<String>
     var defBlockedHosts: List<String>
     var getServerTime: Boolean
     override var maxSegments: Int
@@ -116,14 +118,14 @@ interface IAppConfig : CoreConfig {
     var virusScannerPath: String
     var virusScannerArgs: String
     /** When true, TLS certificate and hostname checks are skipped for downloads (insecure). */
-    var ignoreCertErrors: Boolean
+    override var ignoreCertErrors: Boolean
     /** Seconds without data before a connection's read times out and is retried (Advanced settings). */
     override var readTimeoutSeconds: Int
     /**
      * When true, an HLS/DASH manifest the browser keeps re-requesting is fetched once per tab in a
      * short window instead of on every request (Advanced settings). Off by default.
      */
-    var skipDuplicateManifests: Boolean
+    override var skipDuplicateManifests: Boolean
     /**
      * When true, finished downloads are marked as coming from the internet (Zone.Identifier on
      * Windows, com.apple.quarantine on macOS), as a browser would. On by default. See QUARANTINE.md.
@@ -331,12 +333,9 @@ class AppConfig(private val configDir: String) : IAppConfig {
         "MPG", "MPEG", "MP3", "M4A", "AAC", "FLAC", "WAV", "OGG", "OPUS"
     )
     override var fileExtensions: List<String> = defFileExtensions
-    override var defVideoExtensions: List<String> = listOf(
-        "MP4", "M3U8", "F4M", "WEBM", "OGG", "MP3", "AAC", "FLV", "MKV", "DIVX",
-        "MOV", "MPG", "MPEG", "OPUS", "MPD", "M4V", "M4A", "OGV", "OGA", "WAV", "FLAC", "3GP", "AVI", "WMV"
-    )
+    override var defVideoExtensions: List<String> = MediaFilter.DEFAULT_VIDEO_EXTENSIONS
     override var videoExtensions: List<String> = defVideoExtensions
-    override var defBlockedHosts: List<String> = listOf("update.microsoft.com", "windowsupdate.com", "thwawte.com")
+    override var defBlockedHosts: List<String> = MediaFilter.DEFAULT_BLOCKED_HOSTS
     override var blockedHosts: List<String> = defBlockedHosts
     override var getServerTime: Boolean = false
     override var maxSegments: Int = 8

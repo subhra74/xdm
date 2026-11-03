@@ -1,9 +1,8 @@
-package xdm
+package xdm.capture
 
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import xdm.integration.VideoHelper
 
 /** Media responses that arrive without a Content-Type: taken by path extension, size or manifest URL. */
 class UntypedMediaTest {

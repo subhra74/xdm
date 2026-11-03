@@ -123,6 +123,7 @@ internal class TabWebViewClient(private val manager: TabManager, private val tab
         tab.pageUrl = url
         tab.loading = true
         tab.showingHome = false
+        manager.events.onPageStarted(tab, url)
         manager.notifyTabUpdated(tab)
     }
 
@@ -169,6 +170,7 @@ internal class TabChromeClient(private val manager: TabManager, private val tab:
 
     override fun onReceivedTitle(view: WebView, title: String?) {
         tab.title = title.orEmpty()
+        manager.events.onTitleChanged(tab)
         manager.notifyTabUpdated(tab)
     }
 

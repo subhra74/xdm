@@ -6,14 +6,27 @@ package xdm.android.browser
 
 import android.os.SystemClock
 import android.webkit.WebResourceRequest
+import android.webkit.WebView
 
 /**
- * What the browser reports from its native hooks. Media capture plugs in here once xdm-capture
- * exists; until then the browser only keeps [ObservedRequests].
+ * What the browser reports from its native hooks: [ObservedRequests] keeps recent requests for
+ * downloads, and media capture (`xdm.android.capture`) builds on them.
  */
 interface BrowserEvents {
-    /** Called on a WebView IO thread for every request the page makes; must return quickly. */
+    /** Called on the main thread right after [tab]'s WebView is created, before it loads anything. */
+    fun onWebViewCreated(tab: BrowserTab, webView: WebView) {}
+
+    /** Called on a WebView IO thread for every request the page makes (ad-blocked ones excluded); must return quickly. */
     fun onRequest(tab: BrowserTab, request: WebResourceRequest) {}
+
+    /** Called on the main thread when [tab]'s main frame starts loading [url]. */
+    fun onPageStarted(tab: BrowserTab, url: String) {}
+
+    /** Called on the main thread when [tab]'s title changed. */
+    fun onTitleChanged(tab: BrowserTab) {}
+
+    /** Called on the main thread when [tab] is closed. */
+    fun onTabClosed(tab: BrowserTab) {}
 
     /** Called on the main thread when a page hands over a download. */
     fun onDownloadStart(tab: BrowserTab, url: String, userAgent: String?, contentDisposition: String?, mimeType: String?, contentLength: Long) {}
@@ -51,7 +64,7 @@ class ObservedRequests(private val capacity: Int = 512, private val maxAgeMs: Lo
         }
     }
 
-    fun forgetTab(tabId: Long) = synchronized(entries) {
-        entries.values.removeAll { it.tabId == tabId }
+    override fun onTabClosed(tab: BrowserTab) {
+        synchronized(entries) { entries.values.removeAll { it.tabId == tab.id } }
     }
 }

@@ -1,5 +1,6 @@
 package xdm.app
 
+import xdm.capture.CapturedVideoTracker
 import com.formdev.flatlaf.FlatLaf
 import com.formdev.flatlaf.util.UIScale
 import com.formdev.flatlaf.themes.FlatMacDarkLaf

@@ -14,4 +14,11 @@
     <color name="badge_popup_bg">#FFFBEBD3</color>
     <color name="badge_popup_text">#FF85500B</color>
     <color name="launcher_background">#FF2F6FDE</color>
+    <!-- Floating video button: the accent with white on it, and a contrasting count badge. -->
+    <!-- Video picker thumbnail stand-in: a dim frame, as in the extension's popup. -->
+    <color name="thumb_from">#FFDFE3E9</color>
+    <color name="thumb_to">#FFC9CED6</color>
+    <color name="fab_icon">#FFFFFFFF</color>
+    <color name="fab_badge_bg">#FFD93025</color>
+    <color name="fab_badge_text">#FFFFFFFF</color>
 </resources>

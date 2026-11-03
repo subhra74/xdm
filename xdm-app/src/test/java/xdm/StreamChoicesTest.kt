@@ -7,10 +7,10 @@ import xdm.app.ui.screens.StreamDownloadDialog
 import xdm.core.downloaders.web.streaming.manifest.dash.DashSegment
 import xdm.core.downloaders.web.streaming.manifest.dash.Representation
 import xdm.core.downloaders.web.streaming.manifest.hls.HlsParser
-import xdm.integration.AudioMode
-import xdm.integration.StreamChoices
-import xdm.integration.StreamPick
-import xdm.integration.VideoHelper.LoadedManifest
+import xdm.capture.AudioMode
+import xdm.capture.StreamChoices
+import xdm.capture.StreamPick
+import xdm.capture.VideoHelper.LoadedManifest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 /** The Stream download dialog's choices, built from parsed playlists and manifests. */

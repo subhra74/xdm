@@ -1,12 +1,10 @@
-package xdm
+package xdm.capture
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import xdm.core.media.Mp4InitProbe
-import xdm.integration.ExtensionMessage
-import xdm.integration.SplitTrackDetector
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicLong
 

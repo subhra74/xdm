@@ -174,7 +174,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
         destroyWebView(tab)
         _tabs.removeAt(index)
         _tabs.forEach { if (it.opener === tab) it.opener = null }
-        (events as? ObservedRequests)?.forgetTab(tab.id)
+        events.onTabClosed(tab)
         if (_tabs.isEmpty()) {
             newTab(null, incognito = false)
             return
@@ -237,6 +237,12 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
             if (tab.desktopMode) userAgentString = UserAgents.desktop(WebSettings.getDefaultUserAgent(app))
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+        tab.cookies = if (tab.incognito && privateProfiles) {
+            ProfileStore.getInstance().getOrCreateProfile(INCOGNITO_PROFILE).cookieManager
+        } else {
+            CookieManager.getInstance()
+        }
+        tab.userAgent = wv.settings.userAgentString
         elementHiding?.install(wv) { tab.pageUrl }
         pageScript.install(wv, tab)
         wv.webViewClient = TabWebViewClient(this, tab)
@@ -246,6 +252,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
             ui?.onDownloadRequested(tab, url, contentDisposition, mimeType)
         }
         tab.webView = wv
+        events.onWebViewCreated(tab, wv)
         Log.d(TAG, "WebView ${System.identityHashCode(wv)} created for tab ${tab.id}")
         return wv
     }
