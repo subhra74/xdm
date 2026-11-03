@@ -1,11 +1,10 @@
-package xdm.app
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
 
-import xdm.app.utils.DownloadSource
-import xdm.app.utils.KeepAwake
-import xdm.app.utils.SoundPlayer
-import xdm.app.utils.WorkingSetTrim
-import xdm.app.utils.finishedFile
-import xdm.app.utils.isUsableBatchFolder
+package xdm.manager
+
+import xdm.capture.CaptureContext
 import xdm.core.CoreConfig
 import xdm.core.downloaders.*
 import xdm.core.downloaders.web.batch.BatchDownloaderTask
@@ -23,6 +22,7 @@ import xdm.core.downloaders.web.streaming.downloader.hls.HlsKeyStore
 import xdm.core.media.muxer.impl.TransmuxingMuxer
 import xdm.core.network.http.HeaderMap
 import xdm.core.network.http.impl.HttpClientImpl
+import xdm.core.storage.PlatformFiles
 import xdm.core.storage.StorageFile
 import xdm.core.storage.StorageFolder
 import xdm.core.storage.uniqueFileName
@@ -33,12 +33,8 @@ import xdm.core.util.Logger
 import xdm.core.util.MovePhase
 import xdm.core.util.getFileName
 import xdm.core.util.getHeader
-import java.awt.Desktop
-import java.awt.SystemTray
-import java.awt.TrayIcon
 import java.io.File
 import java.io.FileNotFoundException
-import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 
 /** What Change folder would do for a download (docs/download-categories.md §6.1). */
@@ -107,16 +103,23 @@ interface IDownloadManager {
 /** Builds the engine task for a persisted download, or returns null if its task info is missing. */
 typealias DownloaderTaskFactory = (type: DownloadType, id: Long, host: DownloadHost) -> DownloaderTask?
 
+/**
+ * The download lifecycle shared by the desktop and Android apps: queue, start/stop/resume, publish,
+ * delete, Change folder. The list itself lives in [store]; the app is reached through [EngineContext].
+ */
 class DownloadManager(
-    val appDB: AppDB,
+    val store: DownloadStore,
     val taskInfoDB: TaskInfoDB,
     private val configDir: String,
     taskFactory: DownloaderTaskFactory? = null,
 ) : IDownloadManager {
     private val taskFactory: DownloaderTaskFactory = taskFactory ?: ::createTask
+    private val config: EngineConfig get() = EngineContext.config
+    private val ui: UiSink get() = EngineContext.ui
+    private val hooks: PlatformHooks get() = EngineContext.hooks
 
     /** URL and ETag hashes of the HTTP downloads, for the New Download dialog's duplicate check. */
-    val duplicates = DuplicateIndex(configDir, appDB)
+    val duplicates = DuplicateIndex(configDir, store)
 
     /** Downloads waiting for a free slot. Guarded by its own monitor; only [pumpQueue] starts tasks. */
     private val queue = ArrayDeque<QueueItem>()
@@ -137,19 +140,19 @@ class DownloadManager(
     private val downloadHost = object : DownloadHost {
         override fun onDownloadActivated(id: Long) {
             activeSessions[id]?.let {
-                synchronized(appDB) {
-                    appDB.getById(id)?.let { e ->
+                synchronized(store) {
+                    store.getById(id)?.let { e ->
                         e.status = RecordStatus.DOWNLOADING
                     }
                 }
-                AppContext.app.updateDownloadInView(id)
+                ui.downloadUpdated(id)
             }
         }
 
         override fun onDownloadInit(data: DownloadStatusInfo.InitInfo, downloadType: DownloadType) {
             activeSessions[data.id]?.let {
-                synchronized(appDB) {
-                    appDB.getById(data.id)?.let { e ->
+                synchronized(store) {
+                    store.getById(data.id)?.let { e ->
                         when (downloadType) {
                             DownloadType.Http -> taskInfoDB.getHttpTask(data.id)?.let { t ->
                                 val newFileName = if (data.videoExt != null) {
@@ -175,10 +178,10 @@ class DownloadManager(
                             DownloadType.Batch -> {}
                             DownloadType.Torrent -> TODO()
                         }
-                        appDB.saveActiveRecords()
+                        store.update(e)
                     }
                 }
-                AppContext.app.updateDownloadInView(data.id)
+                ui.downloadUpdated(data.id)
                 warnIfVolumeIsShort(data.id, data.fileSize, downloadType)
             }
         }
@@ -187,8 +190,8 @@ class DownloadManager(
             var size: Long = -1
             var fileName: String? = null
             activeSessions[event.id]?.let {
-                synchronized(appDB) {
-                    appDB.getById(event.id)?.let {
+                synchronized(store) {
+                    store.getById(event.id)?.let {
                         it.downloaded = event.downloaded
                         it.progress = event.progress
                         it.speed = event.speed
@@ -197,8 +200,8 @@ class DownloadManager(
                         fileName = it.fileName
                     }
                 }
-                AppContext.app.updateDownloadInView(event.id)
-                AppContext.app.updateProgressWindow(
+                ui.downloadUpdated(event.id)
+                ui.progress(
                     event.id, fileName, event.downloaded, size, event.speed, event.eta, event.progress, event.segments,
                     if (event.filesTotal > 0) BatchFileCounts(event.filesDone, event.failedFiles, event.filesTotal) else null
                 )
@@ -208,8 +211,8 @@ class DownloadManager(
         override fun onAssembleStart(id: Long) {
             activeSessions[id]?.let {
                 var fileName: String? = null
-                synchronized(appDB) {
-                    appDB.getById(id)?.let { e ->
+                synchronized(store) {
+                    store.getById(id)?.let { e ->
                         e.status = RecordStatus.ASSEMBLING
                         e.progress = 0
                         e.speed = 0.0f
@@ -217,8 +220,8 @@ class DownloadManager(
                         fileName = e.fileName
                     }
                 }
-                AppContext.app.updateDownloadInView(id)
-                AppContext.app.updateProgressWindow(id, fileName, 0, -1, 0.0f, 0, 0, listOf())
+                ui.downloadUpdated(id)
+                ui.progress(id, fileName, 0, -1, 0.0f, 0, 0, listOf())
             }
         }
 
@@ -227,8 +230,8 @@ class DownloadManager(
             var size: Long = -1
             var fileName: String? = null
             activeSessions[event.id]?.let {
-                synchronized(appDB) {
-                    appDB.getById(event.id)?.let { e ->
+                synchronized(store) {
+                    store.getById(event.id)?.let { e ->
                         e.status = RecordStatus.ASSEMBLING
                         e.progress = event.progress
                         e.speed = 0.0f
@@ -238,8 +241,8 @@ class DownloadManager(
                         fileName = e.fileName
                     }
                 }
-                AppContext.app.updateDownloadInView(event.id)
-                AppContext.app.updateProgressWindow(
+                ui.downloadUpdated(event.id)
+                ui.progress(
                     event.id, fileName, downloaded, size, 0.0f, 0, event.progress, listOf()
                 )
             }
@@ -252,30 +255,28 @@ class DownloadManager(
                 deleteTempFolders(event.id)
                 // Before the record turns FINISHED, so nothing (the dialog, "Open", the virus scan,
                 // the custom command) can reach the file unmarked.
-                if (AppContext.config.markDownloadedFiles) markDownloaded(event)
-                synchronized(appDB) {
-                    appDB.getById(event.id)?.let { e ->
+                if (config.markDownloadedFiles) markDownloaded(event)
+                synchronized(store) {
+                    store.getById(event.id)?.let { e ->
                         e.status = RecordStatus.FINISHED
                         e.fileName = event.finalFileName
                         e.size = event.fileSize
                         e.failedFiles = event.failedFiles
-                        appDB.saveActiveRecords()
-                        appDB.saveFinishedRecords()
+                        store.update(e)
                     }
                 }
-                AppContext.app.updateDownloadInView(event.id)
-                AppContext.app.hideProgressWindow(event.id)
-                when (AppContext.config.downloadCompleteNotification) {
-                    DownloadCompleteNotification.DIALOG -> AppContext.app.showDownloadCompleteWindow(
+                ui.downloadUpdated(event.id)
+                ui.hideProgress(event.id)
+                when (config.downloadCompleteNotification) {
+                    DownloadCompleteNotification.DIALOG -> ui.downloadCompleteDialog(
                         event.id, event.finalOutputFolder, event.finalFileName, event.fileSize
                     )
 
                     DownloadCompleteNotification.NOTIFICATION ->
-                        AppContext.app.showDownloadCompleteNotification(event.finalOutputFolder, event.finalFileName)
+                        ui.downloadCompleteNotification(event.finalOutputFolder, event.finalFileName)
 
                     DownloadCompleteNotification.NONE -> {}
                 }
-                SoundPlayer.playIfEnabled(SoundPlayer.Sound.COMPLETE)
                 runPostDownloadActions(event)
                 if (toDelete.remove(event.id)) {
                     // Finished before the stop took effect: keep the file, drop the record as asked.
@@ -288,21 +289,20 @@ class DownloadManager(
 
         override fun onDownloadFailed(id: Long, error: DownloadError) {
             activeSessions.remove(id)?.let {
-                synchronized(appDB) {
-                    appDB.getById(id)?.let { e ->
+                synchronized(store) {
+                    store.getById(id)?.let { e ->
                         e.status = RecordStatus.ERROR
                         e.speed = 0.0f
                         e.eta = 0
-                        appDB.saveActiveRecords()
-                        appDB.savePausedRecords()
+                        store.update(e)
                     }
                 }
-                AppContext.app.updateDownloadInView(id)
+                ui.downloadUpdated(id)
                 if (toDelete.remove(id)) {
                     deleteAfterStopped(id, it)
                 } else {
-                    AppContext.app.showProgressError(id, error)
-                    SoundPlayer.playIfEnabled(SoundPlayer.Sound.FAILED)
+                    ui.downloadFailed(id, error)
+                    hooks.downloadFailed(id)
                 }
                 pumpQueue()
             }
@@ -311,15 +311,14 @@ class DownloadManager(
         override fun onDownloadPaused(id: Long, event: PauseEvent) {
             Logger.info("Download paused $id")
             activeSessions.remove(id)?.let {
-                synchronized(appDB) {
-                    appDB.getById(id)?.let { e ->
+                synchronized(store) {
+                    store.getById(id)?.let { e ->
                         e.status = RecordStatus.PAUSED
-                        appDB.saveActiveRecords()
-                        appDB.savePausedRecords()
+                        store.update(e)
                     }
                 }
-                AppContext.app.updateDownloadInView(id)
-                AppContext.app.hideProgressWindow(id)
+                ui.downloadUpdated(id)
+                ui.hideProgress(id)
                 if (toDelete.remove(id)) {
                     deleteAfterStopped(id, it)
                 }
@@ -328,11 +327,11 @@ class DownloadManager(
         }
 
         override val appDir: String
-            get() = AppContext.configDir
+            get() = configDir
         override val applySpeedLimit: Boolean
-            get() = AppContext.config.speedLimiterEnabled
+            get() = config.speedLimiterEnabled
         override val speedLimit: Int
-            get() = if (AppContext.config.speedLimit > 0) AppContext.config.speedLimit else -1
+            get() = if (config.speedLimit > 0) config.speedLimit else -1
 
         /**
          * Kept in the interface (unused by HTTP, which derives its part file from the task's target folder):
@@ -376,7 +375,6 @@ class DownloadManager(
          */
         private fun resolveConflict(folder: StorageFolder, fileName: String): Pair<String, Boolean>? {
             if (!folder.exists(fileName)) return fileName to false
-            val config = AppContext.config
             return when {
                 config.overwriteExistingFiles -> fileName to true
                 config.autoRenameOnConflict -> uniqueFileName(fileName) { folder.exists(it) } to false
@@ -451,42 +449,42 @@ class DownloadManager(
             DownloadType.Http -> (taskInfoDB.getHttpTask(id)?.targetFolder ?: return) to false
             else -> tempDirFor(id).absolutePath to true
         }
-        val free = runCatching { File(folder).usableSpace }.getOrNull()?.takeIf { it > 0 } ?: return
+        val free = runCatching { hooks.usableSpace(folder) }.getOrNull()?.takeIf { it > 0 } ?: return
         if (free >= size) return
         Logger.error("XDM", "Volume of $folder has $free bytes free, download $id needs $size")
-        AppContext.app.showSpaceWarning(folder, size, free, isTemp)
+        ui.spaceWarning(folder, size, free, isTemp)
     }
 
     /**
      * Shows that the move of [id] entered [phase], and returns whether it may go on. The cancel check
-     * and the switch to [MovePhase.FINALIZING] share the [appDB] lock with [stopDownload]'s check, so a
+     * and the switch to [MovePhase.FINALIZING] share the [store] lock with [stopDownload]'s check, so a
      * cancel either stops the move or is refused: it can never land after the point of no return.
      */
     private fun enterMovePhase(id: Long, phase: MovePhase): Boolean {
         val progress = if (phase == MovePhase.FINALIZING) 100 else 0
-        val shown = synchronized(appDB) {
+        val shown = synchronized(store) {
             if (moveCancelled.contains(id)) return false
             if (!moving.contains(id)) return@synchronized false
-            appDB.getById(id)?.let {
+            store.getById(id)?.let {
                 it.status = RecordStatus.MOVING
                 it.movePhase = phase
                 it.progress = progress
                 it.speed = 0.0f
                 it.eta = 0
-                if (phase == MovePhase.PREPARING) appDB.saveActiveRecords()
+                if (phase == MovePhase.PREPARING) store.update(it)
                 true
             } ?: false
         }
         if (shown) {
-            AppContext.app.updateDownloadInView(id)
-            AppContext.app.updateMoveProgress(id, phase, progress)
+            ui.downloadUpdated(id)
+            ui.moveProgress(id, phase, progress)
         }
         return true
     }
 
     private fun updateMoveProgress(id: Long, percent: Int) {
-        val changed = synchronized(appDB) {
-            appDB.getById(id)?.let {
+        val changed = synchronized(store) {
+            store.getById(id)?.let {
                 if (it.status != RecordStatus.MOVING || it.progress == percent) false else {
                     it.progress = percent
                     true
@@ -494,13 +492,13 @@ class DownloadManager(
             } ?: false
         }
         if (changed) {
-            AppContext.app.updateDownloadInView(id)
-            AppContext.app.updateMoveProgress(id, MovePhase.COPYING, percent)
+            ui.downloadUpdated(id)
+            ui.moveProgress(id, MovePhase.COPYING, percent)
         }
     }
 
     /** The per-download working folder, created on demand. */
-    private fun tempDirFor(id: Long) = File(AppContext.config.tempFolder, id.toString()).apply { mkdirs() }
+    private fun tempDirFor(id: Long) = File(config.tempFolder, id.toString()).apply { mkdirs() }
 
     /**
      * Deletes a download's HLS/DASH segment folder: the one its task info recorded at creation, and the
@@ -509,7 +507,7 @@ class DownloadManager(
      */
     private fun deleteTempFolders(id: Long) {
         val recorded = (taskInfoDB.getHlsTask(id)?.tempDir ?: taskInfoDB.getDashTask(id)?.tempDir)
-        listOfNotNull(recorded, File(AppContext.config.tempFolder, id.toString()).absolutePath).distinct().forEach {
+        listOfNotNull(recorded, File(config.tempFolder, id.toString()).absolutePath).distinct().forEach {
             val folder = File(it)
             if (folder.name == id.toString() && folder.exists()) FileUtils.deleteFolder(folder.absolutePath)
         }
@@ -518,8 +516,8 @@ class DownloadManager(
     override fun stopDownload(id: Long) {
         // Also cancels a Change folder move; the part file stays where it was. Once the move is
         // finalizing it can no longer be undone, so the stop is refused and it finishes.
-        val finalizing = synchronized(appDB) {
-            val rec = appDB.getById(id)
+        val finalizing = synchronized(store) {
+            val rec = store.getById(id)
             (rec?.status == RecordStatus.MOVING && rec.movePhase == MovePhase.FINALIZING).also {
                 if (!it) moveCancelled.add(id)
             }
@@ -535,9 +533,9 @@ class DownloadManager(
         }
         val removed = synchronized(queue) { queue.removeAll { it.id == id } }
         if (removed) {
-            appDB.getById(id)?.let {
+            store.getById(id)?.let {
                 it.status = RecordStatus.PAUSED
-                AppContext.app.updateDownloadInView(id)
+                ui.downloadUpdated(id)
             }
         }
     }
@@ -552,13 +550,12 @@ class DownloadManager(
             Logger.info("Download $id is being moved and cannot be resumed yet")
             return
         }
-        appDB.getById(id)?.let {
+        store.getById(id)?.let {
             synchronized(queue) {
                 if (queue.any { q -> q.id == id }) return
                 it.status = RecordStatus.READY
-                appDB.saveActiveRecords()
-                appDB.savePausedRecords()
-                AppContext.app.updateDownloadInView(id)
+                store.update(it)
+                ui.downloadUpdated(id)
                 queue.add(QueueItem(id, true))
             }
             pumpQueue()
@@ -568,26 +565,26 @@ class DownloadManager(
     /** The real engine task for [type], built from its persisted task info. */
     private fun createTask(type: DownloadType, id: Long, host: DownloadHost): DownloaderTask? = when (type) {
         DownloadType.Http -> taskInfoDB.getHttpTask(id)?.let {
-            HttpDownloaderTask(it, host, newHttpClient(), configDir, AppContext.config)
+            HttpDownloaderTask(it, host, newHttpClient(), configDir, config)
         }
 
         DownloadType.Hls -> taskInfoDB.getHlsTask(id)?.let {
             HlsDownloaderTask(
-                taskInfo = it, http = newHttpClient(), muxer = TransmuxingMuxer(AppContext.configDir),
-                host = host, configDir = AppContext.configDir, config = AppContext.config
+                taskInfo = it, http = newHttpClient(), muxer = TransmuxingMuxer(configDir),
+                host = host, configDir = configDir, config = config
             )
         }
 
         DownloadType.Dash -> taskInfoDB.getDashTask(id)?.let {
             DashDownloaderTask(
-                taskInfo = it, http = newHttpClient(), muxer = TransmuxingMuxer(AppContext.configDir),
-                host = host, configDir = AppContext.configDir, config = AppContext.config
+                taskInfo = it, http = newHttpClient(), muxer = TransmuxingMuxer(configDir),
+                host = host, configDir = configDir, config = config
             )
         }
 
         DownloadType.Batch -> taskInfoDB.getBatchTask(id)?.let {
-            BatchDownloaderTask(it, newHttpClient(), host, configDir, AppContext.config) {
-                TransmuxingMuxer(AppContext.configDir)
+            BatchDownloaderTask(it, newHttpClient(), host, configDir, config) {
+                TransmuxingMuxer(configDir)
             }
         }
 
@@ -605,7 +602,7 @@ class DownloadManager(
         // Starting again clears any earlier cancel, so a republish is not stopped before it begins.
         moveCancelled.remove(id)
         return try {
-            val rec = appDB.getById(id) ?: return false
+            val rec = store.getById(id) ?: return false
             val controller = taskFactory(rec.downloadType, id, downloadHost) ?: run {
                 Logger.error("XDM", "Task info missing for download $id")
                 return false
@@ -613,11 +610,10 @@ class DownloadManager(
             activeSessions[id] = controller
             syncKeepAwake()
             rec.status = RecordStatus.DOWNLOADING
-            appDB.saveActiveRecords()
-            appDB.savePausedRecords()
-            AppContext.app.updateDownloadInView(id)
-            if (AppContext.config.showDownloadProgressWindow) {
-                AppContext.app.showProgressWindow(id, rec.fileName)
+            store.update(rec)
+            ui.downloadUpdated(id)
+            if (config.showDownloadProgressWindow) {
+                ui.showProgress(id, rec.fileName)
             }
             if (item.resume) controller.resume() else controller.start()
             true
@@ -631,11 +627,10 @@ class DownloadManager(
 
     /** A queued download that could not start: show it as paused instead of leaving it READY. */
     private fun markNotStarted(id: Long) {
-        appDB.getById(id)?.let {
+        store.getById(id)?.let {
             it.status = RecordStatus.PAUSED
-            appDB.saveActiveRecords()
-            appDB.savePausedRecords()
-            AppContext.app.updateDownloadInView(id)
+            store.update(it)
+            ui.downloadUpdated(id)
         }
     }
 
@@ -646,11 +641,7 @@ class DownloadManager(
     }
 
     private fun deleteRecord(id: Long) {
-        val index = appDB.indexById(id)
-        if (index != null) {
-            appDB.removeItem(id)
-            AppContext.app.deleteDownloadInView(index)
-        }
+        store.remove(id)?.let { ui.downloadRemoved(id, it) }
     }
 
     override fun deleteDownload(id: Long, fromDisk: Boolean) = deleteDownloads(listOf(id), fromDisk)
@@ -666,7 +657,7 @@ class DownloadManager(
         // Under the queue lock so a queued download cannot be launched while it is deleted.
         val (removed, running) = synchronized(queue) {
             queue.removeAll { it.id in wanted && !activeSessions.containsKey(it.id) }
-            appDB.removeWhere { it.id in wanted && !activeSessions.containsKey(it.id) } to
+            store.removeWhere { it.id in wanted && !activeSessions.containsKey(it.id) } to
                     wanted.filter { activeSessions.containsKey(it) }
         }
         // Downloading or assembling: stop first, purge in onDownloadPaused/Failed.
@@ -687,7 +678,7 @@ class DownloadManager(
     fun clearInactive(fromDisk: Boolean = false, filter: (DbRecord) -> Boolean = { true }): Int {
         val removed = synchronized(queue) {
             val queued = queue.map { it.id }.toSet()
-            appDB.removeWhere { rec ->
+            store.removeWhere { rec ->
                 !activeSessions.containsKey(rec.id) && rec.id !in queued && rec.id !in toDelete
                         && rec.status != RecordStatus.DOWNLOADING
                         && rec.status != RecordStatus.ASSEMBLING
@@ -700,7 +691,7 @@ class DownloadManager(
         return removed.size
     }
 
-    /** Purges records already taken out of [appDB], then refreshes the list view once. */
+    /** Purges records already taken out of [store], then refreshes the list view once. */
     private fun purgeRemoved(removed: List<DbRecord>, fromDisk: Boolean) {
         if (removed.isEmpty()) return
         removed.forEach { rec ->
@@ -714,7 +705,7 @@ class DownloadManager(
                 Logger.error("XDM", "Error while deleting ${rec.id}", error)
             }
         }
-        AppContext.app.downloadsRemovedInView()
+        ui.downloadsRemoved()
     }
 
     /** The `.srt` a finished HLS/DASH download saved beside its video, if it picked a subtitle. */
@@ -771,7 +762,7 @@ class DownloadManager(
         val fa = File(a)
         val fb = File(b)
         if (fa.absolutePath == fb.absolutePath) return true
-        return runCatching { Files.isSameFile(fa.toPath(), fb.toPath()) }.getOrDefault(false)
+        return runCatching { PlatformFiles.ops.isSameFile(fa, fb) }.getOrDefault(false)
     }
 
     /** The partial files a download may have in its target folder (and a Change folder scratch file). */
@@ -792,9 +783,7 @@ class DownloadManager(
         taskInfoDB.deleteRecord(id)
         listOf("$id.state", "$id.state.bak1", "$id.state.bak2").forEach { File(configDir, it).delete() }
         HlsKeyStore.delete(id, configDir)
-        if (AppContext.hasScheduler && AppContext.scheduler.contains(id)) {
-            AppContext.scheduler.removeEntry(id)
-        }
+        hooks.downloadDeleted(id)
     }
 
     /**
@@ -802,7 +791,7 @@ class DownloadManager(
      * unique. Returns [id] if no record uses it yet, otherwise a fresh id (logged).
      */
     private fun uniqueDownloadId(id: Long): Long {
-        if (appDB.getById(id) == null) return id
+        if (store.getById(id) == null) return id
         val fresh = CoreUtils.uniqueId()
         Logger.info("XDM", "Download id $id is already in use; using $fresh")
         return fresh
@@ -814,7 +803,7 @@ class DownloadManager(
         Logger.info("Adding new download: ${task.id} ${task.url}")
         taskInfoDB.saveHttpTask(task)
         duplicates.add(task.id, task.url, task.etag)
-        appDB.addActive(
+        store.add(
             DbRecord(
                 id = task.id,
                 size = 0,
@@ -830,12 +819,7 @@ class DownloadManager(
                 categoryId = task.categoryId,
             )
         )
-        if (runNow) {
-            appDB.saveActiveRecords()
-        } else {
-            appDB.savePausedRecords()
-        }
-        AppContext.app.addDownloadInView(task.id)
+        ui.downloadAdded(task.id)
         if (runNow) {
             enqueue(task.id, resume = false)
         }
@@ -848,7 +832,7 @@ class DownloadManager(
         // Each download of a detected video is a new download: copy the tracker's entry with a fresh
         // id instead of reusing (and mutating) it, so downloading the same video twice cannot share
         // records, task info, state or temp files.
-        val tracker = AppContext.videoTracker
+        val tracker = CaptureContext.tracker
         tracker.getHttpVideo(videoId)?.let { source ->
             startHttpDownload(
                 source.copy(
@@ -888,12 +872,12 @@ class DownloadManager(
     override fun startHlsDownload(task: HlsDownloadTaskInfo) {
         val id = uniqueDownloadId(task.id)
         // Copy rather than set tempDir on the caller's object.
-        return startHls(task.copy(id = id, tempDir = AppContext.config.tempFolder + File.separator + id))
+        return startHls(task.copy(id = id, tempDir = config.tempFolder + File.separator + id))
     }
 
     private fun startHls(task: HlsDownloadTaskInfo) {
         taskInfoDB.saveHlsTask(task)
-        appDB.addActive(
+        store.add(
             DbRecord(
                 id = task.id,
                 size = 0,
@@ -909,20 +893,19 @@ class DownloadManager(
                 categoryId = task.categoryId,
             )
         )
-        appDB.saveActiveRecords()
-        AppContext.app.addDownloadInView(task.id)
+        ui.downloadAdded(task.id)
         enqueue(task.id, resume = false)
     }
 
     override fun startDashDownload(task: DashDownloadTaskInfo) {
         val id = uniqueDownloadId(task.id)
         // Copy rather than set tempDir on the caller's object.
-        return startDash(task.copy(id = id, tempDir = AppContext.config.tempFolder + File.separator + id))
+        return startDash(task.copy(id = id, tempDir = config.tempFolder + File.separator + id))
     }
 
     private fun startDash(task: DashDownloadTaskInfo) {
         taskInfoDB.saveDashTask(task)
-        appDB.addActive(
+        store.add(
             DbRecord(
                 id = task.id,
                 size = 0,
@@ -938,8 +921,7 @@ class DownloadManager(
                 categoryId = task.categoryId,
             )
         )
-        appDB.saveActiveRecords()
-        AppContext.app.addDownloadInView(task.id)
+        ui.downloadAdded(task.id)
         enqueue(task.id, resume = false)
     }
 
@@ -954,7 +936,7 @@ class DownloadManager(
         }
         Logger.info("Adding batch download: ${task.id} ${task.items.size} files -> $folder")
         taskInfoDB.saveBatchTask(task)
-        appDB.addActive(
+        store.add(
             DbRecord(
                 id = task.id,
                 size = task.items.sumOf { it.knownSize ?: 0 },
@@ -969,8 +951,7 @@ class DownloadManager(
                 downloadType = DownloadType.Batch
             )
         )
-        appDB.saveActiveRecords()
-        AppContext.app.addDownloadInView(task.id)
+        ui.downloadAdded(task.id)
         enqueue(task.id, resume = false)
         return true
     }
@@ -978,14 +959,13 @@ class DownloadManager(
     override fun retryFailedFiles(id: Long) {
         synchronized(queue) {
             if (activeSessions.containsKey(id) || queue.any { it.id == id }) return
-            val rec = appDB.getById(id) ?: return
+            val rec = store.getById(id) ?: return
             if (rec.downloadType != DownloadType.Batch || rec.status != RecordStatus.FINISHED || rec.failedFiles == 0) return
             // The task retries every file that is not finished, which here is exactly the failed ones.
             rec.status = RecordStatus.READY
             rec.failedFiles = 0
-            appDB.saveActiveRecords()
-            appDB.saveFinishedRecords()
-            AppContext.app.updateDownloadInView(id)
+            store.update(rec)
+            ui.downloadUpdated(id)
             queue.add(QueueItem(id, true))
         }
         pumpQueue()
@@ -1040,7 +1020,7 @@ class DownloadManager(
     override fun isMoving(id: Long): Boolean = id in moving
 
     override fun changeFolderPlan(id: Long, folder: String): ChangeFolderPlan {
-        val rec = appDB.getById(id) ?: return ChangeFolderPlan.NOT_ALLOWED
+        val rec = store.getById(id) ?: return ChangeFolderPlan.NOT_ALLOWED
         if (!rec.status.isStopped || id in moving || activeSessions.containsKey(id)) return ChangeFolderPlan.NOT_ALLOWED
         if (synchronized(queue) { queue.any { it.id == id } }) return ChangeFolderPlan.NOT_ALLOWED
         val newFolder = File(folder).absolutePath
@@ -1068,8 +1048,8 @@ class DownloadManager(
         // Claimed under both locks, so a resume, delete or queue start cannot slip in meanwhile.
         val previous = synchronized(queue) {
             if (activeSessions.containsKey(id) || queue.any { it.id == id }) return done(ChangeFolderResult.FAILED)
-            synchronized(appDB) {
-                val rec = appDB.getById(id)
+            synchronized(store) {
+                val rec = store.getById(id)
                 if (rec == null || !rec.status.isStopped || !moving.add(id)) return done(ChangeFolderResult.FAILED)
                 rec.status
             }
@@ -1079,18 +1059,17 @@ class DownloadManager(
             val result = runCatching { moveTo(id, newFolder) }
                 .onFailure { Logger.error("XDM", "Change folder failed for $id", it) }
                 .getOrDefault(ChangeFolderResult.FAILED)
-            synchronized(appDB) {
+            synchronized(store) {
                 moving.remove(id)
                 moveCancelled.remove(id)
-                appDB.getById(id)?.let {
+                store.getById(id)?.let {
                     it.status = if (result == ChangeFolderResult.DONE) RecordStatus.PAUSED else previous
                     it.movePhase = null
                     it.progress = if (it.size > 0) (it.downloaded * 100 / it.size).toInt() else 0
-                    appDB.saveActiveRecords()
-                    appDB.savePausedRecords()
+                    store.update(it)
                 }
             }
-            AppContext.app.updateDownloadInView(id)
+            ui.downloadUpdated(id)
             done(result)
         }.apply { name = "change-folder-$id" }.start()
     }
@@ -1162,9 +1141,9 @@ class DownloadManager(
 
     private fun newHttpClient() =
         HttpClientImpl(
-            CoreConfig.MAX_SEGMENTS, AppContext.config.toProxy(), AppContext.config.ignoreCertErrors, AppContext.config.readTimeoutSeconds,
-            AppContext.config.proxyUser, AppContext.config.proxyPass,
-            auth = AppContext.httpAuth, serverAuth = true,
+            CoreConfig.MAX_SEGMENTS, config.toProxy(), config.ignoreCertErrors, config.readTimeoutSeconds,
+            config.proxyUser, config.proxyPass,
+            auth = hooks.httpAuth, serverAuth = true,
         )
 
     private fun deleteAfterStopped(id: Long, task: DownloaderTask) {
@@ -1185,11 +1164,7 @@ class DownloadManager(
      * after every transition that adds or removes a session. Idempotent and gated by config.
      */
     private fun syncKeepAwake() {
-        if (AppContext.config.keepAwake && activeSessions.isNotEmpty()) {
-            KeepAwake.acquire()
-        } else {
-            KeepAwake.release()
-        }
+        hooks.keepAwake(config.keepAwake && activeSessions.isNotEmpty())
     }
 
     /**
@@ -1197,25 +1172,21 @@ class DownloadManager(
      * `maxParallelDownloads` are active. Called after enqueueing and whenever a session actually
      * ends (inside the `activeSessions.remove(id)?.let {}` guards), so duplicate engine callbacks
      * cannot start extra downloads. A download that cannot start is marked paused and skipped.
-     * Lock order is queue -> appDB; callers must not hold the appDB lock.
+     * Lock order is queue -> store; callers must not hold the store lock.
      */
     /** True while a download is running or waiting in the queue. Takes the queue lock only. */
     fun hasPendingDownloads(): Boolean = synchronized(queue) { queue.isNotEmpty() || activeSessions.isNotEmpty() }
 
     private fun pumpQueue() {
         synchronized(queue) {
-            while (activeSessions.size < AppContext.config.maxParallelDownloads && queue.isNotEmpty()) {
+            while (activeSessions.size < config.maxParallelDownloads && queue.isNotEmpty()) {
                 val item = queue.removeFirst()
                 if (!launch(item)) markNotStarted(item.id)
             }
             syncKeepAwake()
             if (queue.isEmpty() && activeSessions.isEmpty()) {
                 Logger.info("No pending download")
-                WorkingSetTrim.request("all downloads finished")
-                if (AppContext.config.haltAfterDownload) {
-                    Logger.info("Attempting shutdown after all downloads")
-                    AppContext.platform.shutdownPC()
-                }
+                hooks.allDownloadsDone()
             }
         }
     }
@@ -1223,7 +1194,7 @@ class DownloadManager(
     /** Marks a freshly completed file as downloaded from the internet. A failure is only logged. */
     private fun markDownloaded(event: DownloadStatusInfo.FinalInfo) {
         val file = File(event.finalOutputFolder, event.finalFileName)
-        val type = synchronized(appDB) { appDB.getById(event.id)?.downloadType }
+        val type = synchronized(store) { store.getById(event.id)?.downloadType }
         if (type == DownloadType.Batch) return markBatchDownloaded(event.id)
         val source = when (type) {
             DownloadType.Http -> taskInfoDB.getHttpTask(event.id)?.let { DownloadSource(it.url, it.origin) }
@@ -1232,7 +1203,7 @@ class DownloadManager(
             else -> null
         } ?: DownloadSource(null, null)
         try {
-            if (!AppContext.platform.markDownloadedFile(file, source)) {
+            if (!hooks.markDownloadedFile(file, source)) {
                 Logger.info("Download ${event.id} finished but could not be marked as downloaded: $file")
             }
         } catch (e: Exception) {
@@ -1249,23 +1220,18 @@ class DownloadManager(
             if (f.status.get() != ChunkStatus.Finished) continue
             val file = File(state.batchFolder, name)
             try {
-                AppContext.platform.markDownloadedFile(file, DownloadSource(task.items[f.index].url, task.origin))
+                hooks.markDownloadedFile(file, DownloadSource(task.items[f.index].url, task.origin))
             } catch (e: Exception) {
                 Logger.error("Error marking $file as downloaded", e)
             }
         }
     }
 
-    /** Runs the configured antivirus scan / custom command against a freshly completed file. */
+    /** The app's own reaction to a freshly completed file: sound, antivirus scan, custom command. */
     private fun runPostDownloadActions(event: DownloadStatusInfo.FinalInfo) {
         val filePath = File(event.finalOutputFolder, event.finalFileName).absolutePath
         try {
-            if (AppContext.config.runVirusScan) {
-                AppContext.platform.runVirusScan(filePath)
-            }
-            if (AppContext.config.runCommand) {
-                AppContext.platform.runCustomCommand(filePath)
-            }
+            hooks.downloadFinished(filePath)
         } catch (error: Exception) {
             Logger.error("XDM", "Error running post-download actions", error)
         }

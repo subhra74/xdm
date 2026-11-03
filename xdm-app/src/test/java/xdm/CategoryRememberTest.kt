@@ -9,13 +9,13 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import xdm.app.AppConfig
 import xdm.app.AppContext
-import xdm.app.DownloadCategory
 import xdm.app.utils.captureDestination
 import xdm.app.utils.rememberCategoryPick
 import xdm.app.utils.rememberHandPickedFolder
 import xdm.core.downloaders.HttpDownloadTaskInfo
 import xdm.capture.CaptureHandler
 import xdm.capture.ExtensionMessage
+import xdm.manager.DownloadCategory
 import java.io.File
 import java.nio.file.Files
 

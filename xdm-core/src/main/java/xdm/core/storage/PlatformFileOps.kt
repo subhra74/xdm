@@ -53,6 +53,12 @@ interface PlatformFileOps {
     fun deleteTree(dir: File): Result<Unit>
 
     /**
+     * Whether [a] and [b] are the same existing file or folder, also when spelled differently (letter
+     * case, a symbolic link). The default compares canonical paths; [NioFileOps] asks the file system.
+     */
+    fun isSameFile(a: File, b: File): Boolean = a.canonicalPath == b.canonicalPath
+
+    /**
      * Opens the existing [file] for writes from many threads at once ([PositionalOutput]), first sizing it
      * to [length] if that is given. Growing must not write the gap (see [createSparse]). The default lets
      * the writes take turns on a [RandomAccessFile]; [NioFileOps] writes in parallel.

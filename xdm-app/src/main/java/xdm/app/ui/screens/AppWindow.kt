@@ -2,7 +2,6 @@ package xdm.app.ui.screens
 
 import xdm.app.AppContext
 import xdm.app.AppContext.app
-import xdm.app.DbRecord
 import xdm.app.I8N.text
 import xdm.app.ListSelectionMode
 import xdm.app.OS
@@ -27,6 +26,7 @@ import xdm.app.utils.px
 import xdm.app.utils.showTrayNotification
 import xdm.app.utils.windowIconImages
 import xdm.core.util.Logger
+import xdm.manager.DbRecord
 import java.awt.*
 import java.awt.event.ActionEvent
 import java.awt.event.ActionListener

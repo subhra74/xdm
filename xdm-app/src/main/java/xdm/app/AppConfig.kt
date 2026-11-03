@@ -1,7 +1,6 @@
 package xdm.app
 
 import xdm.app.ui.components.SortKey
-import xdm.capture.CaptureConfig
 import xdm.capture.MediaFilter
 import xdm.core.CoreConfig
 import xdm.core.util.AtomicIO
@@ -12,6 +11,9 @@ import xdm.core.util.TagReader
 import xdm.core.util.TagWriter
 import xdm.core.util.TaggedFile
 import xdm.core.util.byStableId
+import xdm.manager.DownloadCategory
+import xdm.manager.DownloadCompleteNotification
+import xdm.manager.EngineConfig
 import java.io.File
 import java.net.Authenticator
 import java.net.Proxy
@@ -25,19 +27,7 @@ enum class ListSelectionMode(override val id: Int) : StableId {
     CLASSIC(2),
 }
 
-/** What the app does when a download finishes. */
-enum class DownloadCompleteNotification(override val id: Int) : StableId {
-    /** The full [xdm.app.ui.screens.DownloadCompleteWindow] dialog. */
-    DIALOG(1),
-
-    /** A system tray balloon/notification; clicking it opens the main window. */
-    NOTIFICATION(2),
-
-    /** Nothing at all. */
-    NONE(3),
-}
-
-interface IAppConfig : CaptureConfig {
+interface IAppConfig : EngineConfig {
     fun load()
     fun save()
     /**
@@ -47,7 +37,7 @@ interface IAppConfig : CaptureConfig {
      */
     fun adoptSystemTheme(): Boolean
     /** What to show when a download finishes. */
-    var downloadCompleteNotification: DownloadCompleteNotification
+    override var downloadCompleteNotification: DownloadCompleteNotification
     /**
      * Legacy view of [downloadCompleteNotification]: true iff the mode is [DownloadCompleteNotification.DIALOG].
      * Not saved; kept for the "don't show again" check box of the dialog.
@@ -55,12 +45,12 @@ interface IAppConfig : CaptureConfig {
     var showDownloadCompleteWindow: Boolean
     var runVirusScan: Boolean
     var runCommand: Boolean
-    var showDownloadProgressWindow: Boolean
+    override var showDownloadProgressWindow: Boolean
     var defaultDownloadFolder: String
     override var tempFolder: String
-    var autoRenameOnConflict: Boolean
+    override var autoRenameOnConflict: Boolean
     var shutdownAfterAllDone: Boolean
-    var maxParallelDownloads: Int
+    override var maxParallelDownloads: Int
     /**
      * The only remembered category choice: true after the user hand-picked None, so rules preselect
      * nothing for later browser captures; hand-picking a category clears it. Settings shows it inverted
@@ -74,7 +64,7 @@ interface IAppConfig : CaptureConfig {
     var sortKey: SortKey
     var sortAscending: Boolean
     /** User-editable categories. Replaced as a whole on every change, never mutated in place. */
-    var categories: List<DownloadCategory>
+    override var categories: List<DownloadCategory>
     /** The categories shipped with the app, used by "Restore defaults". */
     val defaultCategories: List<DownloadCategory>
     override var minVideoSize: Long
@@ -96,7 +86,7 @@ interface IAppConfig : CaptureConfig {
     override var speedLimiterEnabled: Boolean
     override var speedLimit: Int
     var startDownloadAutomatically: Boolean
-    var overwriteExistingFiles: Boolean
+    override var overwriteExistingFiles: Boolean
     var fileExtensions: List<String>
     var defFileExtensions: List<String>
     override var videoExtensions: List<String>
@@ -112,7 +102,7 @@ interface IAppConfig : CaptureConfig {
     override var proxyUser: String
     override var proxyPass: String
     var haltAfterDownload: Boolean
-    var keepAwake: Boolean
+    override var keepAwake: Boolean
     var runOnStartup: Boolean
     var customCommand: String
     var virusScannerPath: String
@@ -130,7 +120,7 @@ interface IAppConfig : CaptureConfig {
      * When true, finished downloads are marked as coming from the internet (Zone.Identifier on
      * Windows, com.apple.quarantine on macOS), as a browser would. On by default. See QUARANTINE.md.
      */
-    var markDownloadedFiles: Boolean
+    override var markDownloadedFiles: Boolean
     /** Batch dialog mode last chosen when opened from the browser's "Download all": true = one batch. */
     var batchAsOneFromBrowser: Boolean
     /** Batch dialog mode last chosen when opened from the clipboard menu: true = one batch. */

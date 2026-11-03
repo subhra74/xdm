@@ -11,6 +11,8 @@ import xdm.core.downloaders.TaskInfoDB
 import xdm.core.network.http.HttpAuth
 import xdm.core.util.Logger
 import xdm.integration.BrowserIntegration
+import xdm.manager.DownloadManager
+import xdm.manager.EngineContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -18,8 +20,10 @@ import kotlin.system.exitProcess
 
 object AppContext {
     init {
-        // Media detection reaches the app through this host; installed as soon as anything uses AppContext.
+        // Media detection and the download lifecycle reach the app through these hosts; installed as
+        // soon as anything uses AppContext.
         CaptureContext.host = DesktopCaptureHost
+        EngineContext.host = DesktopEngineHost
     }
 
     lateinit var db: AppDB

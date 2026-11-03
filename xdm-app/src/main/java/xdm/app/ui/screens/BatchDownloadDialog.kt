@@ -7,10 +7,8 @@ import xdm.app.BatchRequestItem
 import xdm.app.I8N.text
 import xdm.app.ui.components.CappedComboBox
 import xdm.app.ui.components.MessageBox
-import xdm.app.utils.BatchFolderState
 import xdm.app.utils.RemixIcon
 import xdm.app.utils.ScaledEmptyBorder
-import xdm.app.utils.batchFolderState
 import xdm.app.utils.chooseFile
 import xdm.app.utils.rememberHandPickedFolder
 import xdm.app.resolvedNoneFolder
@@ -35,6 +33,8 @@ import xdm.core.util.CoreUtils.uniqueId
 import xdm.core.util.FileUtils
 import xdm.core.util.FormatHelper
 import xdm.core.util.getFileNameWithoutExtension
+import xdm.manager.BatchFolderState
+import xdm.manager.batchFolderState
 import java.awt.*
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent

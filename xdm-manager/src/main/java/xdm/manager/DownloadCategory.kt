@@ -1,4 +1,8 @@
-package xdm.app
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.manager
 
 import java.io.File
 
@@ -36,23 +40,18 @@ data class DownloadCategory(
     val predefined: Boolean = false,
     /**
      * The category's color as `0xRRGGBB`, picked by the user; null keeps the theme's default for it
-     * (see [xdm.app.ui.components.AppTheme.categoryColor]). Categories have no icon: a download's glyph
+     * (the desktop's `AppTheme.categoryColor`). Categories have no icon: a download's glyph
      * comes from its file type.
      */
     val color: Int? = null,
 ) {
     /**
-     * Translated name for an untouched built-in, the plain [name] otherwise. The language key
-     * is derived from [id] rather than stored, so renaming a built-in drops the translation
-     * (the typed name wins) and renaming it back restores it.
+     * True for a built-in whose name is still the shipped one. Each UI shows such a category under its
+     * translated name, keyed by [id]; a renamed built-in shows the typed [name], and renaming it back
+     * restores the translation.
      */
-    val displayName: String
-        get() {
-            if (defaultNameOf(id) != name) return name
-            // I8N.text returns the id itself when no language file has it.
-            val translated = I8N.text(id)
-            return if (translated == id || translated.isBlank()) name else translated
-        }
+    val hasDefaultName: Boolean
+        get() = defaultNameOf(id) == name
 
     /** Whether [fileName] has one of [extensions]. Used for row icons; download matching is [CategoryRules]. */
     fun matches(fileName: String): Boolean =

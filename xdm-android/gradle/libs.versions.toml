@@ -1,4 +1,4 @@
-# Versions shared with the Maven build must match the poms (xdm-core, xdm-capture, xdm-app):
+# Versions shared with the Maven build must match the poms (xdm-core, xdm-capture, xdm-manager, xdm-app):
 # kotlin, kotlinx-serialization, okhttp, junit, conscrypt.
 [versions]
 agp = "9.5.0"

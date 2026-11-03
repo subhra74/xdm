@@ -1,4 +1,8 @@
-package xdm.app
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.manager
 
 import java.util.Locale
 
@@ -35,7 +39,7 @@ object CategoryRules {
         fileName: String?,
         url: String?,
         pageUrl: String?,
-        categories: List<DownloadCategory> = AppContext.config.categories,
+        categories: List<DownloadCategory> = EngineContext.config.categories,
     ): DownloadCategory? {
         var best: Pair<Tier, DownloadCategory>? = null
         for (c in compiled(categories)) {

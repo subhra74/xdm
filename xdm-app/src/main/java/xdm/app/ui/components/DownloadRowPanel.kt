@@ -1,9 +1,6 @@
 package xdm.app.ui.components
 
-import xdm.app.DbRecord
-import xdm.app.DownloadCategory
 import xdm.app.I8N.text
-import xdm.app.RecordStatus
 import xdm.app.ui.screens.moveText
 import xdm.app.utils.RemixIcon
 import xdm.app.utils.categoryById
@@ -18,6 +15,9 @@ import xdm.core.util.FormatHelper.formatSize
 import xdm.core.util.FormatHelper.toLongEta
 import xdm.core.util.Logger
 import xdm.core.util.MovePhase
+import xdm.manager.DbRecord
+import xdm.manager.DownloadCategory
+import xdm.manager.RecordStatus
 import java.awt.*
 import java.awt.event.ActionListener
 import javax.swing.*

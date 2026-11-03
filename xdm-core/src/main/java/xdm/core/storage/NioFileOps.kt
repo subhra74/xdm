@@ -164,6 +164,8 @@ object NioFileOps : PlatformFileOps {
         }
     }
 
+    override fun isSameFile(a: File, b: File): Boolean = Files.isSameFile(a.toPath(), b.toPath())
+
     override fun deleteTree(dir: File): Result<Unit> = runCatching {
         // Files.walk does not follow symbolic links, so a linked folder is unlinked, not emptied.
         Files.walk(dir.toPath()).sorted(Comparator.reverseOrder()).use { files ->

@@ -20,6 +20,7 @@ import xdm.app.utils.windowIconImages
 import xdm.core.downloaders.TaskInfoDB
 import xdm.core.util.FileUtils
 import xdm.core.util.Logger
+import xdm.manager.DownloadManager
 import java.awt.Insets
 import java.awt.RenderingHints
 import java.io.File
@@ -81,7 +82,7 @@ object AppMain {
             config = AppConfig(configDir)
             queue = QueueManager()
             platform = PlatformInvoke()
-            downloader = DownloadManager(appDB = appDB, taskInfoDB = taskDB, configDir = configDir)
+            downloader = DownloadManager(store = appDB, taskInfoDB = taskDB, configDir = configDir)
             videoTracker = CapturedVideoTracker()
             taskInfoDB = taskDB
             scheduler = DownloadScheduler(appDB, configDir)

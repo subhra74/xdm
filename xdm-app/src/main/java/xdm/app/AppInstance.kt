@@ -34,6 +34,8 @@ import xdm.core.downloaders.web.SegmentProgress
 import xdm.core.util.FormatHelper.formatSize
 import xdm.core.util.Logger
 import xdm.core.util.MovePhase
+import xdm.manager.BatchFileCounts
+import xdm.manager.DbRecord
 import java.awt.Desktop
 import java.awt.MenuItem
 import java.awt.PopupMenu

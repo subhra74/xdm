@@ -1,7 +1,11 @@
-package xdm.app
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.manager
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import xdm.app.utils.finishedFileExists
+import xdm.core.storage.PlatformFiles
 import xdm.core.util.Logger
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -14,9 +18,6 @@ import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.net.URI
 import java.nio.ByteBuffer
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -28,10 +29,10 @@ data class DuplicateMatch(val record: DbRecord, val kind: DuplicateKind)
 /**
  * Remembers a hash of every HTTP download's URL and of its ETag (when the browser reported one), so
  * the New Download dialog can spot a duplicate without reading every `task-<id>.info`. Name and
- * size need no index: [AppDB] already holds them in memory.
+ * size need no index: the [DownloadStore] already holds them.
  *
  * Nothing is kept in memory: `download-index.log` is append-only and [find] streams through it, so
- * the check costs a few milliseconds per click and no heap in between. [AppDB] decides which
+ * the check costs a few milliseconds per click and no heap in between. The store decides which
  * entries are alive, so a deleted download needs no write at all; its entries are skipped until a
  * [find] sees that most of the file is dead and rewrites it without them.
  *
@@ -43,7 +44,7 @@ data class DuplicateMatch(val record: DbRecord, val kind: DuplicateKind)
  */
 class DuplicateIndex(
     configDir: String,
-    private val appDB: AppDB,
+    private val store: DownloadStore,
     private val fileExists: (DbRecord) -> Boolean = ::finishedFileExists,
 ) {
     private val file = File(configDir, FILE_NAME)
@@ -66,11 +67,11 @@ class DuplicateIndex(
     fun find(url: String, fileName: String?, size: Long?, etag: String?): DuplicateMatch? {
         val (byUrl, byEtag) = scan(urlHash(url), etagHash(url, etag))
         fun onDisk(rec: DbRecord) = rec.status != RecordStatus.FINISHED || fileExists(rec)
-        fun newest(ids: Collection<Long>) = ids.mapNotNull { appDB.getById(it) }.filter(::onDisk).maxByOrNull { it.date }
+        fun newest(ids: Collection<Long>) = ids.mapNotNull { store.getById(it) }.filter(::onDisk).maxByOrNull { it.date }
 
         newest(byUrl)?.let { return DuplicateMatch(it, DuplicateKind.SAME_URL) }
         if (!fileName.isNullOrBlank() && size != null && size > 0) {
-            appDB.findAll { it.size == size && it.fileName.equals(fileName, ignoreCase = true) }
+            store.filter { it.size == size && it.fileName.equals(fileName, ignoreCase = true) }
                 .filter(::onDisk)
                 .maxByOrNull { it.date }
                 ?.let { return DuplicateMatch(it, DuplicateKind.SAME_NAME_AND_SIZE) }
@@ -91,7 +92,7 @@ class DuplicateIndex(
         var total = 0
         forEachRecord { id, kind, u, e ->
             total++
-            if (appDB.getById(id) == null) dead++
+            if (store.getById(id) == null) dead++
             if (u == url) byUrl.add(id) else byUrl.remove(id)
             if (kind == KIND_ADD && etag != null) {
                 if (e == etag) byEtag.add(id) else byEtag.remove(id)
@@ -151,16 +152,13 @@ class DuplicateIndex(
             DataOutputStream(BufferedOutputStream(FileOutputStream(tmp), 16 * 1024)).use { w ->
                 w.writeLong(MAGIC)
                 forEachRecord { id, kind, u, e ->
-                    if (appDB.getById(id) != null) {
+                    if (store.getById(id) != null) {
                         w.writeLong(id); w.writeByte(kind.toInt()); w.writeLong(u); w.writeLong(e)
                     }
                 }
             }
-            try {
-                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            // Atomic where the file system can; through PlatformFiles, as Android 7 has no java.nio.file.
+            PlatformFiles.ops.rename(tmp, file, replace = true)
             Logger.info("XDM", "Compacted $FILE_NAME to ${file.length()} bytes")
         } catch (e: Exception) {
             tmp.delete()
