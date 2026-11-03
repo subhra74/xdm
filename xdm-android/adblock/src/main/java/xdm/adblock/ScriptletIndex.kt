@@ -4,9 +4,10 @@
 
 package xdm.adblock
 
-/** `nowoif` scriptlet rules by site, with the exceptions that cancel them. */
+/** Scriptlet rules by site, with the exceptions that cancel them. `/regex/` sites are checked one by one. */
 internal class ScriptletIndex(filters: List<ScriptletFilter>) {
     private val rules = HashMap<String, ArrayList<ScriptletFilter>>()
+    private val regexRules = ArrayList<Pair<String, ScriptletFilter>>()
     private val exceptions = HashMap<String, ArrayList<ScriptletFilter>>()
     private val genericExceptions = ArrayList<ScriptletFilter>()
 
@@ -16,22 +17,29 @@ internal class ScriptletIndex(filters: List<ScriptletFilter>) {
             when {
                 f.isException && domains == null -> genericExceptions += f
                 f.isException -> domains!!.forEach { exceptions.getOrPut(it) { ArrayList(1) } += f }
-                else -> domains!!.forEach { rules.getOrPut(it) { ArrayList(1) } += f }
+                else -> domains!!.forEach { d ->
+                    if (Domains.isRegex(d)) regexRules += d to f else rules.getOrPut(d) { ArrayList(1) } += f
+                }
             }
         }
     }
 
-    fun rules(host: String): List<List<String>> {
-        if (rules.isEmpty()) return emptyList()
+    fun rules(host: String): List<ScriptletFilter> {
+        if (rules.isEmpty() && regexRules.isEmpty()) return emptyList()
         val cancel = ArrayList<ScriptletFilter>(genericExceptions)
         forEachKey(host) { key -> exceptions[key]?.let { list -> list.filterTo(cancel) { !excluded(it, host) } } }
         // `site#@#+js()` (no arguments) switches every scriptlet off on the site.
         if (cancel.any { it.args.isEmpty() && it.includeDomains != null }) return emptyList()
-        val out = LinkedHashSet<List<String>>()
-        forEachKey(host) { key ->
-            rules[key]?.forEach { f -> if (!excluded(f, host) && cancel.none { it.args == f.args }) out += f.args }
+        // One rule per distinct call; trusted if any list giving it is.
+        val out = LinkedHashMap<List<String>, ScriptletFilter>()
+        fun add(f: ScriptletFilter) {
+            if (excluded(f, host) || cancel.any { it.args == f.args }) return
+            val seen = out[f.args]
+            if (seen == null || (!seen.trusted && f.trusted)) out[f.args] = f
         }
-        return out.toList()
+        forEachKey(host) { key -> rules[key]?.forEach(::add) }
+        for ((domain, f) in regexRules) if (Domains.matches(host, domain)) add(f)
+        return out.values.toList()
     }
 
     private fun excluded(filter: ScriptletFilter, host: String): Boolean =

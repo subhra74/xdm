@@ -250,7 +250,7 @@ class BrowserScreen(
         shieldBadge.visibility = if (blocked > 0 && !editing && !tab.showingHome) View.VISIBLE else View.GONE
         shieldBadge.text = if (compact) "" else blocked.toString()
         shieldBadge.contentDescription = activity.resources.getQuantityString(R.plurals.adblock_blocked_count, blocked, blocked)
-        val held = tab.held.size + tab.heldDropped
+        val held = tab.held.size
         popupBadge.visibility = if (held > 0 && !editing && !tab.showingHome) View.VISIBLE else View.GONE
         popupBadge.text = if (compact) "" else held.toString()
         popupBadge.contentDescription = activity.resources.getQuantityString(R.plurals.held_count, held, held)
@@ -748,7 +748,7 @@ class BrowserScreen(
     override fun openExternal(tab: BrowserTab, uri: Uri, userGesture: Boolean): Boolean {
         // A page sending the user to an app without a tap waits behind the popup badge.
         if (!userGesture) {
-            tabs.popupGuard.hold(tab, HeldItem(HeldItem.APP, uri.toString(), null))
+            tabs.popupGuard.hold(tab, HeldItem(HeldItem.APP, uri.toString()))
             return false
         }
         val intent = if (uri.scheme.equals("intent", ignoreCase = true)) {

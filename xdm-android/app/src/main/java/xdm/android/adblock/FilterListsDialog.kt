@@ -19,7 +19,7 @@ import kotlin.concurrent.thread
 /** The filter lists: switch lists on or off, add one by URL, update now. */
 object FilterListsDialog {
     fun show(activity: Activity, adBlocker: AdBlocker) {
-        val lists = adBlocker.lists()
+        val lists = adBlocker.lists().filter { !it.automatic }
         val checked = BooleanArray(lists.size) { lists[it].enabled }
         var changed = false
         AlertDialog.Builder(activity)

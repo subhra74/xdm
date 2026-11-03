@@ -146,8 +146,22 @@ object Domains {
         }
     }
 
-    /** Whether [host] is [domain] or a subdomain of it; "name.*" matches any public suffix. */
+    private val regexes = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
+    /** A `/regex/` domain entry as a regex (cached); one that doesn't compile matches nothing. */
+    fun regex(domain: String): Regex = regexes.getOrPut(domain) {
+        try {
+            Regex(domain.substring(1, domain.length - 1))
+        } catch (e: Exception) {
+            Regex("(?!)")
+        }
+    }
+
+    fun isRegex(domain: String) = domain.length > 2 && domain[0] == '/' && domain.last() == '/'
+
+    /** Whether [host] is [domain] or a subdomain of it; "name.*" matches any public suffix, "/re/" is a regex. */
     fun matches(host: String, domain: String): Boolean {
+        if (isRegex(domain)) return regex(domain).containsMatchIn(host)
         if (domain.endsWith(".*")) return base(host).startsWith(domain.substring(0, domain.length - 1))
         return host == domain || (host.length > domain.length && host.endsWith(domain) && host[host.length - domain.length - 1] == '.')
     }

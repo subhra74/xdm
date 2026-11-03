@@ -12,36 +12,43 @@ import android.os.SystemClock
 import android.webkit.WebView
 import xdm.adblock.Domains
 
-/** Something a page tried to open, held until the user decides. */
-class HeldItem(val kind: Int, val url: String, var popup: BrowserTab?, val reason: Int = NO_TAP) {
+/**
+ * Something a page tried to open, offered behind the popup badge for [PopupGuard.HOLD_MS].
+ * A held real popup keeps its [popup] tab (off-screen) meanwhile, so Open keeps `window.opener`.
+ */
+class HeldItem(val kind: Int, val url: String, var popup: BrowserTab? = null, val reason: Int = NO_TAP) {
     companion object {
         const val POPUP = 0
         const val REDIRECT = 1
         const val APP = 2
 
-        // Why a popup was held, shown in the list.
+        // Why it was held, shown in the list.
         const val NO_TAP = 0
         const val TAPPED = 1
         const val SPONSORED = 2
         const val NOT_THE_TAPPED_LINK = 3
+        const val SCRIPT_CLICK = 4
+        const val TAB_UNDER = 5
     }
 }
 
 /**
- * Popups, redirects and app links. Every popup gets a real WebView, kept off-screen until its
- * target is known (its first request, usually within milliseconds), so one the user opens keeps
- * its `window.opener` (sign-in and payment pages need it). Then:
+ * Popups, redirects and app links.
  *
- * - a `$popup` filter rule match is dropped and counted on the shield;
+ * Script `window.open` calls get a decoy from the page script and are offered here.
+ * Real windows (links with `target=_blank`, allowed `window.open` calls) get a WebView kept
+ * off-screen until its first request names the target, then:
+ *
+ * - a listed host is dropped and counted on the shield;
  * - a tap on a link marked `rel="sponsored"` is held, even on a site whose popups are allowed;
- * - a site whose popups the user allowed gets the popup as a tab;
- * - a tapped popup to one of a short, fixed list of sign-in and payment pages opens as a tab,
- *   so "Sign in with ..." buttons keep working;
- * - everything else is held behind the popup badge. A tap alone isn't trusted: ad scripts open
- *   a window on any tap anywhere on the page, and sites dress ads up as ordinary links.
+ * - a site whose popups the user allowed gets it as a tab;
+ * - after a tap, a sign-in or payment page from a short fixed list opens as a tab;
+ * - everything else is held, labelled "not the link you tapped" when the window goes to
+ *   another site than the tapped link. A tap alone isn't trusted: ad scripts ride on taps and
+ *   sites dress ads up as ordinary links.
  *
- * Held popups stay live for [HOLD_MS], then only their URL is kept. Main thread only, apart
- * from [onPopupTarget], which posts.
+ * A page jumping to another site after loading without a tap, an app link without a tap, a
+ * tab-under and clicks the page made itself are held the same way.
  */
 internal class PopupGuard(private val manager: TabManager) {
     private class Pending(val opener: BrowserTab, val userGesture: Boolean, val tap: TapInfo?)
@@ -57,6 +64,8 @@ internal class PopupGuard(private val manager: TabManager) {
         // The page script reported the tap at pointerdown, well before the click opened this.
         val tap = opener.lastTap?.takeIf { userGesture && SystemClock.elapsedRealtime() - it.time < TAP_WINDOW_MS }
         pending[popup] = Pending(opener, userGesture, tap)
+        // Its target is only known later, but the opener may jump to the ad before that (tab-under).
+        if (userGesture) opener.popupStoppedAt = SystemClock.elapsedRealtime()
         transport.webView = popup.webView
         resultMsg.sendToTarget()
         // A popup the opener writes into itself never loads a URL; decide on it anyway.
@@ -73,28 +82,57 @@ internal class PopupGuard(private val manager: TabManager) {
         val p = pending.remove(popup) ?: return
         popup.awaitingTarget = false
         val opener = p.opener
-        if (manager.adBlocker?.isBlockedPopup(url, opener.pageUrl) == true) {
+        if (isListed(opener, url)) {
             manager.close(popup)
-            opener.blocked.incrementAndGet()
-            manager.notifyTabUpdated(opener)
+            stopped(opener, p.userGesture)
             return
         }
         val popups = sitePopups(opener)
-        val sponsored = p.tap?.sponsored == true
+        val reason = reason(p, url)
         when {
-            sponsored -> hold(opener, HeldItem(HeldItem.POPUP, url, popup, HeldItem.SPONSORED), fromTap = true)
-            popups == SiteSettings.POPUPS_ALLOW -> manager.adoptPopupTab(popup)
-            p.userGesture && popups != SiteSettings.POPUPS_BLOCK && isSignIn(url) -> manager.adoptPopupTab(popup)
-            else -> hold(opener, HeldItem(HeldItem.POPUP, url, popup, reason(p, url)), fromTap = p.userGesture)
+            p.tap?.sponsored == true -> hold(opener, HeldItem(HeldItem.POPUP, url, popup, HeldItem.SPONSORED), fromTap = true)
+            popups == SiteSettings.POPUPS_ALLOW -> adopt(opener, popup)
+            p.userGesture && isSignIn(url) -> adopt(opener, popup)
+            else -> hold(opener, HeldItem(HeldItem.POPUP, url, popup, reason), fromTap = p.userGesture)
         }
     }
 
-    private fun reason(p: Pending, url: String): Int {
-        if (!p.userGesture) return HeldItem.NO_TAP
-        val tapped = p.tap?.href.orEmpty()
+    private fun adopt(opener: BrowserTab, popup: BrowserTab) {
+        // It opened, so it wasn't a stopped popup: no tab-under check follows.
+        opener.popupStoppedAt = 0L
+        manager.adoptPopupTab(popup)
+    }
+
+    private fun reason(p: Pending, url: String): Int = if (!p.userGesture) HeldItem.NO_TAP else reason(p.tap, url)
+
+    private fun reason(tap: TapInfo?, url: String): Int {
+        val tapped = tap?.href.orEmpty()
         // The tap was on a link, but what opened is somewhere else: a script rode on the tap.
         return if (tapped.isNotEmpty() && site(tapped) != site(url)) HeldItem.NOT_THE_TAPPED_LINK else HeldItem.TAPPED
     }
+
+    /** A window.open the page script answered with a decoy. */
+    fun onDecoyOpen(opener: BrowserTab, url: String, userGesture: Boolean) {
+        if (url.isNotEmpty() && isListed(opener, url)) {
+            stopped(opener, userGesture)
+            return
+        }
+        if (userGesture) opener.popupStoppedAt = SystemClock.elapsedRealtime()
+        val reason = if (!userGesture) HeldItem.NO_TAP else reason(opener.lastTap, url)
+        hold(opener, HeldItem(HeldItem.POPUP, url.ifEmpty { "about:blank" }, null, reason), userGesture)
+    }
+
+    private fun isListed(opener: BrowserTab, url: String) =
+        manager.adBlocker?.isBlockedPopup(url, opener.pageUrl.ifEmpty { opener.url }) == true
+
+    /** A popup dropped for its listed host: counted on the shield, and a tab-under may follow. */
+    private fun stopped(opener: BrowserTab, userGesture: Boolean) {
+        if (userGesture) opener.popupStoppedAt = SystemClock.elapsedRealtime()
+        opener.blocked.incrementAndGet()
+        manager.notifyTabUpdated(opener)
+    }
+
+    fun popupsAllowed(tab: BrowserTab): Boolean = sitePopups(tab) == SiteSettings.POPUPS_ALLOW
 
     private fun isSignIn(url: String): Boolean {
         val host = Uri.parse(url).host?.lowercase() ?: return false
@@ -111,25 +149,44 @@ internal class PopupGuard(private val manager: TabManager) {
         return Domains.base(from.lowercase()) != Domains.base(to.lowercase())
     }
 
+    /**
+     * A tab-under: the user tapped, a popup was stopped, and the page now jumps to another
+     * site that isn't the link they tapped (the script meant the popup for the real page and this
+     * tab for the ad). The page script catches most of these itself; this is the fallback.
+     */
+    fun isTabUnder(tab: BrowserTab, url: Uri): Boolean {
+        if (SystemClock.elapsedRealtime() - tab.popupStoppedAt > TAB_UNDER_MS) return false
+        if (sitePopups(tab) == SiteSettings.POPUPS_ALLOW) return false
+        val from = Uri.parse(tab.url).host?.lowercase() ?: return false
+        val to = url.host?.lowercase() ?: return false
+        if (Domains.base(from) == Domains.base(to)) return false
+        val tapped = tab.lastTap?.href.orEmpty()
+        return tapped.isEmpty() || site(tapped) != Domains.base(to)
+    }
+
     fun hold(opener: BrowserTab, item: HeldItem, fromTap: Boolean = false) {
-        if (sitePopups(opener) == SiteSettings.POPUPS_BLOCK || opener.held.size >= MAX_HELD) {
+        if (sitePopups(opener) == SiteSettings.POPUPS_BLOCK) {
             item.popup?.let { manager.close(it) }
-            opener.heldDropped++
-        } else {
-            opener.held.add(0, item)
-            item.popup?.webView?.onPause()
-            main.postDelayed({
-                // After a while keep only the address: the page behind it may be running ads.
-                val popup = item.popup
-                if (popup != null && item in opener.held) {
-                    item.popup = null
-                    manager.close(popup)
-                }
-            }, HOLD_MS)
+            return
         }
+        // Newest first; a page flooding popups pushes out its oldest ones.
+        opener.held.add(0, item)
+        item.popup?.webView?.onPause()
+        while (opener.held.size > MAX_HELD) discard(opener.held.removeAt(opener.held.size - 1))
+        main.postDelayed({
+            if (opener.held.remove(item)) {
+                discard(item)
+                manager.notifyTabUpdated(opener)
+            }
+        }, HOLD_MS)
         manager.notifyTabUpdated(opener)
         // The user tapped and seemingly nothing happened: point them at the badge.
         if (fromTap) manager.ui?.onPopupHeld(opener)
+    }
+
+    private fun discard(item: HeldItem) {
+        item.popup?.let { manager.close(it) }
+        item.popup = null
     }
 
     fun open(opener: BrowserTab, item: HeldItem) {
@@ -147,16 +204,15 @@ internal class PopupGuard(private val manager: TabManager) {
 
     fun block(opener: BrowserTab, item: HeldItem) {
         opener.held.remove(item)
-        item.popup?.let { manager.close(it) }
+        discard(item)
         manager.notifyTabUpdated(opener)
     }
 
     /** The opener moved to another page: what its old page tried to open no longer applies. */
     fun clear(opener: BrowserTab) {
-        if (opener.held.isEmpty() && opener.heldDropped == 0) return
-        opener.held.toList().forEach { item -> item.popup?.let { manager.close(it) } }
+        if (opener.held.isEmpty()) return
+        opener.held.toList().forEach(::discard)
         opener.held.clear()
-        opener.heldDropped = 0
         manager.notifyTabUpdated(opener)
     }
 
@@ -165,23 +221,24 @@ internal class PopupGuard(private val manager: TabManager) {
     }
 
     private fun sitePopups(tab: BrowserTab): Int {
-        val host = Uri.parse(tab.url).host ?: return SiteSettings.POPUPS_ASK
+        val host = Uri.parse(tab.pageUrl.ifEmpty { tab.url }).host ?: return SiteSettings.POPUPS_ASK
         return manager.sites?.get(host)?.popups ?: SiteSettings.POPUPS_ASK
     }
 
-    private companion object {
+    companion object {
         /**
          * Sign-in and payment pages that open in a popup from a button, often on another site.
-         * Kept short and fixed: these alone open on a tap without asking.
+         * Kept short and fixed: these get a real window (they need `window.opener`).
          */
         val SIGN_IN_HOSTS = setOf(
             "accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "login.live.com",
             "facebook.com", "github.com", "x.com", "twitter.com", "discord.com", "linkedin.com",
             "paypal.com", "checkout.stripe.com", "auth0.com", "okta.com",
         )
-        const val MAX_HELD = 3
-        const val HOLD_MS = 30_000L
-        const val TARGET_WAIT_MS = 2_000L
-        const val TAP_WINDOW_MS = 2_000L
+        const val HOLD_MS = 15_000L
+        private const val MAX_HELD = 3
+        private const val TAB_UNDER_MS = 2_000L
+        private const val TARGET_WAIT_MS = 2_000L
+        private const val TAP_WINDOW_MS = 2_000L
     }
 }

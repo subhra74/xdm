@@ -16,6 +16,8 @@ class NetworkFilter internal constructor(
     internal val types: Int,
     internal val includeDomains: Array<String>?,
     internal val excludeDomains: Array<String>?,
+    /** `$redirect=` / `$redirect-rule=`: the stand-in resource a blocked request gets instead. */
+    internal val redirect: String? = null,
 ) {
     val isException: Boolean get() = flags and EXCEPTION != 0
     val isImportant: Boolean get() = flags and IMPORTANT != 0
@@ -84,6 +86,9 @@ class NetworkFilter internal constructor(
         const val PAGE_ELEMHIDE = 512
         const val PAGE_GENERICHIDE = 1024
         const val PAGE_MASK = PAGE_DOCUMENT or PAGE_ELEMHIDE or PAGE_GENERICHIDE
+
+        /** `$redirect-rule=`: names a stand-in for requests something else blocks; doesn't block itself. */
+        const val REDIRECT_ONLY = 2048
 
         /** `^`: anything but a letter, digit or one of `_-.%`. The end of the URL is handled by [match]. */
         fun isSeparator(c: Char) = !(c in 'a'..'z' || c in '0'..'9' || c in 'A'..'Z' || c == '_' || c == '-' || c == '.' || c == '%')

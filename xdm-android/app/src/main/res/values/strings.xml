@@ -98,7 +98,9 @@
     <string name="held_popup_tapped">New window from your tap</string>
     <string name="held_sponsored">Sponsored link</string>
     <string name="held_not_tapped_link">Not the link you tapped</string>
+    <string name="held_script_click">Click the page made itself</string>
     <string name="held_redirect">Redirect without a tap</string>
+    <string name="held_tab_under">Redirect after a blocked popup</string>
     <string name="held_app">Link to an app without a tap</string>
     <string name="held_open">Open</string>
     <string name="held_block">Block</string>

@@ -39,7 +39,18 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
      * A filter list. [bundled] lists ship in the APK as a snapshot; the others are downloaded
      * when switched on. [defaultOn] is the state until the user changes it.
      */
-    class FilterList(val id: String, val title: String, val url: String, val enabled: Boolean, val bundled: Boolean, val defaultOn: Boolean = true)
+    class FilterList(
+        val id: String,
+        val title: String,
+        val url: String,
+        val enabled: Boolean,
+        val bundled: Boolean,
+        val defaultOn: Boolean = true,
+        /** Only the list's scriptlet rules are used (uBO filters: its fixes for ad-block detectors). */
+        val scriptletsOnly: Boolean = false,
+        /** Switched on and off by the app (the HaGeZi fallback), so not offered to the user. */
+        val automatic: Boolean = false,
+    )
 
     @Volatile
     private var engine: FilterEngine? = null
@@ -59,6 +70,9 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         thread(name = "adblock-load", priority = Thread.NORM_PRIORITY - 1) {
             try {
                 engine = loadCompiled() ?: compile()
+                generation++
+                // Parse the scriptlet libraries now, not on the main thread as the first page starts.
+                scriptlets
             } catch (e: Exception) {
                 Log.e(TAG, "Couldn't load filter lists", e)
             } finally {
@@ -92,8 +106,27 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         if (pageSwitches(engine, page) and FilterEngine.PAGE_DISABLED != 0) return null
         val type = typeOf(request)
         if (type == RequestType.DOCUMENT && url.toString() in allowedPages) return null
-        engine.shouldBlock(xdm.adblock.Request(url.toString(), type, page)) ?: return null
+        val shim = if (type == RequestType.DOCUMENT) null else Shims.find(url.toString())
+        // Ad-block detector scripts are swapped for a stand-in even when no list blocks them.
+        if (shim != null && shim.always) return shimResponse(request, shim)
+        val req = xdm.adblock.Request(url.toString(), type, page)
+        engine.shouldBlock(req) ?: return null
+        // A list rule naming a stand-in ($redirect / $redirect-rule) comes first.
+        if (type != RequestType.DOCUMENT) {
+            engine.redirectFor(req)?.let(Shims::resourceFile)?.let { return resourceResponse(request, it) }
+        }
+        if (shim != null) return shimResponse(request, shim)
         return if (type == RequestType.DOCUMENT) blockedPage(url.toString()) else blockedResponse(request, type)
+    }
+
+    private val shimCache = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
+    /** A blocked ad library answered with its stand-in, so pages that check for it keep working. */
+    private fun shimResponse(request: WebResourceRequest, shim: Shims.Shim): WebResourceResponse = resourceResponse(request, shim.file)
+
+    private fun resourceResponse(request: WebResourceRequest, file: String): WebResourceResponse {
+        val body = shimCache.getOrPut(file) { context.assets.open("adblock/shims/$file").use { it.readBytes() } }
+        return WebResourceResponse(Shims.mimeOf(file), "utf-8", 200, "OK", corsHeaders(request), ByteArrayInputStream(body))
     }
 
     /** Pages the user chose to open anyway from the blocked page, for this session. */
@@ -131,26 +164,38 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         return engine.shouldBlock(xdm.adblock.Request(url, RequestType.POPUP, pageUrl)) != null
     }
 
+    /** Bumped whenever the rules change, so per-site scripts registered from older rules are redone. */
+    @Volatile
+    var generation = 0
+        private set
+
     /**
-     * The `nowoif` rules for a frame on [frameHost] in [pageUrl]. Never waits for the engine:
-     * this is asked on the main thread as each frame starts, and a late answer only means the
-     * page's first window.open calls go through the popup holding instead.
+     * The scriptlets for a frame on [frameHost] in [pageUrl] (short name, then arguments), or
+     * null while the engine is still loading. Never waits: asked as a page starts loading.
      */
-    fun windowOpenRules(pageUrl: String, frameHost: String): List<List<String>> {
+    fun scriptletRules(pageUrl: String, frameHost: String): List<xdm.adblock.ScriptletFilter>? {
         if (!siteEnabled(pageUrl)) return emptyList()
-        val engine = engine ?: return emptyList()
+        val engine = engine ?: return null
         if (pageSwitches(engine, pageUrl) and FilterEngine.PAGE_DISABLED != 0) return emptyList()
-        return engine.windowOpenRules(frameHost)
+        return engine.scriptletRules(frameHost)
     }
 
-    /** Element hiding CSS for a frame of [pageUrl]; generic rules go to the top frame only. */
+    /** The scriptlet code the rules switch on (uBO's and AdGuard's libraries). */
+    val scriptlets: ScriptletLibrary by lazy { ScriptletLibrary(context) }
+
+    /** uBO's and AdGuard's own lists may use `trusted-*` scriptlets; others (EasyList, custom) may not. */
+    private fun trustedList(list: FilterList) = list.id.startsWith("ubo-") || list.id.startsWith("adguard-")
+
+    /**
+     * Element hiding CSS for a frame of [pageUrl]. Only rules written for the site: generic ones
+     * would add ~200 KB to every page and hide the bait boxes ad-block detectors look for.
+     */
     fun elementHidingCss(pageUrl: String, frameHost: String, mainFrame: Boolean): String {
         if (!siteEnabled(pageUrl)) return ""
         val engine = engineOrWait() ?: return ""
         val switches = pageSwitches(engine, pageUrl)
         if (switches and (FilterEngine.PAGE_DISABLED or FilterEngine.PAGE_NO_ELEMHIDE) != 0) return ""
-        val generic = mainFrame && switches and FilterEngine.PAGE_NO_GENERIC_ELEMHIDE == 0
-        return engine.elementHidingCss(frameHost, generic)
+        return engine.elementHidingCss(frameHost, generic = false)
     }
 
     // One page's switches are asked for on every request it makes; remember the last few.
@@ -171,7 +216,11 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         val disabled = prefs.getStringSet(KEY_DISABLED, emptySet())!!
         val enabled = prefs.getStringSet(KEY_ENABLED_LISTS, emptySet())!!
         fun on(list: FilterList) = if (list.defaultOn) list.id !in disabled else list.id in enabled
-        val known = KNOWN.map { FilterList(it.id, it.title, it.url, on(it), it.bundled, it.defaultOn) }
+        val fallback = prefs.getBoolean(KEY_FALLBACK, false)
+        val known = KNOWN.map {
+            val enabled = if (it.id == FALLBACK_LIST) fallback else on(it)
+            FilterList(it.id, it.title, it.url, enabled, it.bundled, it.defaultOn, it.scriptletsOnly, it.automatic)
+        }
         val custom = JSONArray(prefs.getString(KEY_CUSTOM, "[]")).let { array ->
             (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
@@ -203,9 +252,9 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
     /** Whether a list is switched on that isn't in the APK and hasn't been downloaded yet. */
     fun needsDownload(): Boolean = lists().any { it.enabled && !it.bundled && !File(dir, "${it.id}.txt").isFile }
 
-    /** Whether the lists are old enough for the weekly job to download them again. */
+    /** Whether the lists are old enough for the daily job to download them again. */
     fun isUpdateDue(): Boolean =
-        System.currentTimeMillis() - prefs.getLong(KEY_UPDATED, 0) > TimeUnit.DAYS.toMillis(6)
+        System.currentTimeMillis() - prefs.getLong(KEY_UPDATED, 0) > TimeUnit.HOURS.toMillis(20)
 
     /**
      * Downloads the enabled lists ([missingOnly]: just those not on disk yet) and recompiles.
@@ -227,10 +276,51 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
                 Log.w(TAG, "Updating ${list.url} failed: $e")
             }
         }
+        if (!missingOnly) updated += checkFallback(client)
         client.connectionPool.evictAll()
         if (updated > 0 && !missingOnly) prefs.edit().putLong(KEY_UPDATED, System.currentTimeMillis()).apply()
         recompile()
         return updated
+    }
+
+    /**
+     * HaGeZi is one person's project. If its lists stop changing (the project ended, the URL
+     * moved), switch on a long-running host list in their place; switch it off again once
+     * HaGeZi is fresh. Returns 1 if the fallback list was downloaded.
+     */
+    private fun checkFallback(client: OkHttpClient): Int {
+        val newest = HAGEZI_LISTS.mapNotNull { id -> lastModified(id) }.maxOrNull()
+        val stale = newest == null || System.currentTimeMillis() - newest > TimeUnit.DAYS.toMillis(STALE_DAYS)
+        prefs.edit().putBoolean(KEY_FALLBACK, stale).apply()
+        if (!stale) return 0
+        Log.w(TAG, "HaGeZi lists look stale; using $FALLBACK_LIST too")
+        return try {
+            val list = KNOWN.first { it.id == FALLBACK_LIST }
+            val tmp = File(dir, "${list.id}.download")
+            tmp.writeText(download(client, list.url))
+            if (tmp.renameTo(File(dir, "${list.id}.txt"))) 1 else 0
+        } catch (e: Exception) {
+            Log.w(TAG, "Fallback list download failed: $e")
+            0
+        }
+    }
+
+    /** The "! Last modified:" date in a list's header (downloaded copy, else the bundled one). */
+    private fun lastModified(id: String): Long? {
+        val file = File(dir, "$id.txt")
+        val header = try {
+            (if (file.isFile) file.inputStream() else context.assets.open("adblock/$id.txt")).bufferedReader().useLines { lines ->
+                lines.take(30).firstOrNull { it.startsWith("! Last modified:") }
+            }
+        } catch (e: IOException) {
+            null
+        } ?: return null
+        val text = header.substringAfter(":").trim()
+        return try {
+            java.text.SimpleDateFormat("dd MMM yyyy HH:mm z", java.util.Locale.US).parse(text)?.time
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun download(client: OkHttpClient, url: String): String =
@@ -262,6 +352,7 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
     /** Rebuilds the engine from the current lists (after an update or a list switched on or off). */
     fun recompile() {
         engine = compile()
+        generation++
         synchronized(switchCache) { switchCache.clear() }
     }
 
@@ -275,8 +366,8 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         for (list in lists().filter { it.enabled }) {
             val downloaded = File(dir, "${list.id}.txt")
             when {
-                downloaded.isFile -> downloaded.bufferedReader().useLines { builder.addList(it) }
-                list.bundled -> context.assets.open("adblock/${list.id}.txt").bufferedReader().useLines { builder.addList(it) }
+                downloaded.isFile -> downloaded.bufferedReader().useLines { builder.addList(it, list.scriptletsOnly, trustedList(list)) }
+                list.bundled -> context.assets.open("adblock/${list.id}.txt").bufferedReader().useLines { builder.addList(it, list.scriptletsOnly, trustedList(list)) }
             }
         }
         val built = builder.build()
@@ -322,6 +413,12 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         private const val KEY_CUSTOM = "custom_lists"
         private const val KEY_STAMP = "compiled_stamp"
         private const val KEY_UPDATED = "lists_updated"
+        private const val KEY_FALLBACK = "hagezi_fallback"
+        private const val STALE_DAYS = 7L
+        private val HAGEZI_LISTS = listOf("hagezi-light", "hagezi-popupads")
+
+        /** Used instead when HaGeZi goes stale: maintained since 2012, MIT, hosts-file format. */
+        private const val FALLBACK_LIST = "stevenblack"
 
         private const val UBO = "https://ublockorigin.github.io/uAssets/filters/"
 
@@ -329,13 +426,34 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
          * The lists XDM offers. The bundled ones are on by default; AdGuard Base already contains
          * EasyList and doubles the matching cost, so it is offered but off until switched on.
          */
+        /** AdGuard's lists in their own syntax ("chromium" flavour), so AdGuard's scriptlets run. */
+        private const val ADGUARD = "https://filters.adtidy.org/extension/chromium/filters/"
+        private const val EASYLIST = "https://raw.githubusercontent.com/easylist/easylist/master/"
+        private const val HAGEZI = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/"
+
+        /**
+         * The lists XDM offers: HaGeZi host lists for blocking; uBO's quick fixes and the
+         * scriptlet rules of uBO filters against ad-block detectors and broken players;
+         * EasyList's site-specific sections for ad paths and tidying pages; AdGuard Mobile Ads.
+         * StevenBlack only stands in when HaGeZi goes stale (see [checkFallback]).
+         */
         private val KNOWN = listOf(
-            FilterList("easylist", "EasyList", "https://easylist.to/easylist/easylist.txt", true, bundled = true),
-            FilterList("easyprivacy", "EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", true, bundled = true),
-            FilterList("ubo-filters", "uBlock filters", UBO + "filters.txt", true, bundled = true),
-            FilterList("ubo-badware", "uBlock filters – Badware risks", UBO + "badware.txt", true, bundled = true),
-            FilterList("ubo-privacy", "uBlock filters – Privacy", UBO + "privacy.txt", true, bundled = true),
-            FilterList("adguard-base", "AdGuard Base", "https://filters.adtidy.org/extension/ublock/filters/2.txt", false, bundled = false, defaultOn = false),
+            FilterList("hagezi-light", "HaGeZi Multi Light", HAGEZI + "light.txt", true, bundled = true),
+            FilterList("hagezi-popupads", "HaGeZi Pop-Up Ads", HAGEZI + "popupads.txt", true, bundled = true),
+            FilterList("ubo-quick-fixes", "uBlock filters – Quick fixes", UBO + "quick-fixes.txt", true, bundled = true),
+            FilterList("ubo-scriptlets", "uBlock filters – detector fixes", UBO + "filters.txt", true, bundled = true, scriptletsOnly = true),
+            FilterList(
+                "easylist-site-hide", "EasyList – site tidy-up",
+                EASYLIST + "easylist/easylist_specific_hide.txt", true, bundled = true,
+            ),
+            FilterList("easylist-site-block", "EasyList – site ad paths", EASYLIST + "easylist/easylist_specific_block.txt", true, bundled = true),
+            FilterList("easylist-adult-block", "EasyList – adult site ad paths", EASYLIST + "easylist_adult/adult_specific_block.txt", true, bundled = true),
+            FilterList("easylist-adult-hide", "EasyList – adult site tidy-up", EASYLIST + "easylist_adult/adult_specific_hide.txt", true, bundled = true),
+            FilterList("adguard-mobile", "AdGuard Mobile Ads", ADGUARD + "11_optimized.txt", true, bundled = true),
+            FilterList("adguard-base", "AdGuard Base", ADGUARD + "2_optimized.txt", false, bundled = false, defaultOn = false),
+            FilterList("hagezi-pro-mini", "HaGeZi Multi Pro mini", HAGEZI + "pro.mini.txt", false, bundled = false, defaultOn = false),
+            FilterList("hagezi-pro-plus-mini", "HaGeZi Multi Pro++ mini", HAGEZI + "pro.plus.mini.txt", false, bundled = false, defaultOn = false),
+            FilterList(FALLBACK_LIST, "StevenBlack hosts (fallback)", "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts", false, bundled = false, defaultOn = false, automatic = true),
         )
 
         private val IMAGE = Regex("\\.(png|jpe?g|gif|webp|svg|ico|avif|bmp)$")
@@ -371,7 +489,37 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
          * A blocked request gets an empty 200 that the page may read (CORS headers included), so
          * a page's fetch() to a tracker fails quietly instead of throwing.
          */
+        /** Ad-description requests of video players: VAST/VMAP documents, Google's ad server. */
+        private val AD_XML = Regex("vast|vmap|/gampad/ads|preroll", RegexOption.IGNORE_CASE)
+
+        /** Valid documents that say "no ads", so a player skips straight to the video (as uBO's noop-vast). */
+        private const val EMPTY_VAST = "<VAST version=\"4.0\"></VAST>"
+        private const val EMPTY_VMAP = "<vmap:VMAP xmlns:vmap=\"http://www.iab.net/videosuite/vmap\" version=\"1.0\"></vmap:VMAP>"
+
         private fun blockedResponse(request: WebResourceRequest, type: Int): WebResourceResponse {
+            val headers = corsHeaders(request)
+            val url = request.url.toString()
+            // A video player asking what ad to play gets "none"; an empty 200 can leave it waiting
+            // at the ad's countdown forever.
+            if (type and (RequestType.XHR or RequestType.OTHER or RequestType.UNKNOWN) != 0 && AD_XML.containsMatchIn(url)) {
+                val doc = if (url.contains("vmap", ignoreCase = true)) EMPTY_VMAP else EMPTY_VAST
+                return WebResourceResponse("application/xml", "utf-8", 200, "OK", headers, ByteArrayInputStream(doc.toByteArray()))
+            }
+            // The ad's video or audio fails outright, so the player's error handling skips the ad.
+            if (type == RequestType.MEDIA) {
+                return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", headers, ByteArrayInputStream(ByteArray(0)))
+            }
+            val (mime, body) = when (type) {
+                RequestType.IMAGE -> "image/gif" to PIXEL
+                RequestType.SUBDOCUMENT -> "text/html" to ByteArray(0)
+                RequestType.SCRIPT -> "text/javascript" to ByteArray(0)
+                RequestType.STYLESHEET -> "text/css" to ByteArray(0)
+                else -> "text/plain" to ByteArray(0)
+            }
+            return WebResourceResponse(mime, "utf-8", 200, "OK", headers, ByteArrayInputStream(body))
+        }
+
+        private fun corsHeaders(request: WebResourceRequest): HashMap<String, String> {
             val origin = request.requestHeaders?.entries?.firstOrNull { it.key.equals("Origin", true) }?.value
             val headers = HashMap<String, String>()
             if (!TextUtils.isEmpty(origin)) {
@@ -381,14 +529,7 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
                 headers["Access-Control-Allow-Origin"] = "*"
             }
             headers["Cache-Control"] = "no-store"
-            val (mime, body) = when (type) {
-                RequestType.IMAGE -> "image/gif" to PIXEL
-                RequestType.SUBDOCUMENT -> "text/html" to ByteArray(0)
-                RequestType.SCRIPT -> "text/javascript" to ByteArray(0)
-                RequestType.STYLESHEET -> "text/css" to ByteArray(0)
-                else -> "text/plain" to ByteArray(0)
-            }
-            return WebResourceResponse(mime, "utf-8", 200, "OK", headers, ByteArrayInputStream(body))
+            return headers
         }
     }
 }

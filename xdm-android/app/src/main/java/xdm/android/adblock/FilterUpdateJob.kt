@@ -45,9 +45,10 @@ class FilterUpdateJob : JobService() {
 
         fun schedule(context: Context) {
             val scheduler = context.getSystemService(JobScheduler::class.java) ?: return
-            if (scheduler.getPendingJob(JOB_ID) != null) return
+            // Keep a job already scheduled with this period; one from an older period is replaced.
+            if (scheduler.getPendingJob(JOB_ID)?.intervalMillis == TimeUnit.DAYS.toMillis(1)) return
             val job = JobInfo.Builder(JOB_ID, ComponentName(context, FilterUpdateJob::class.java))
-                .setPeriodic(TimeUnit.DAYS.toMillis(7))
+                .setPeriodic(TimeUnit.DAYS.toMillis(1))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
             if (Build.VERSION.SDK_INT >= 26) job.setRequiresBatteryNotLow(true)
             // Updates are a convenience; a refused schedule must never stop the app from starting.

@@ -21,6 +21,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import xdm.adblock.RequestType
+import xdm.android.adblock.AdBlocker
 
 /** What the WebView clients need from the screen that shows the browser. */
 interface BrowserUi {
@@ -50,8 +52,21 @@ internal class TabWebViewClient(private val manager: TabManager, private val tab
         if (scheme == "http" || scheme == "https") {
             // A cross-site jump the user didn't tap for, after the page had loaded: hold it.
             if (request.isForMainFrame && !request.hasGesture() && !request.isRedirect && manager.popupGuard.shouldHoldRedirect(tab, request.url)) {
-                manager.popupGuard.hold(tab, HeldItem(HeldItem.REDIRECT, request.url.toString(), null))
+                manager.popupGuard.hold(tab, HeldItem(HeldItem.REDIRECT, request.url.toString()))
                 return true
+            }
+            // A tab-under: right after a popup from the tap was stopped, the page jumps elsewhere.
+            if (request.isForMainFrame && request.hasGesture() && manager.popupGuard.isTabUnder(tab, request.url)) {
+                tab.popupStoppedAt = 0L
+                manager.popupGuard.hold(tab, HeldItem(HeldItem.REDIRECT, request.url.toString(), reason = HeldItem.TAB_UNDER), fromTap = true)
+                return true
+            }
+            // Click-tracking redirect pages and tracking parameters: go to the tidy address instead.
+            if (request.isForMainFrame && !request.isRedirect && request.method == "GET") {
+                UrlTidy.clean(request.url.toString())?.let { clean ->
+                    view.loadUrl(clean)
+                    return true
+                }
             }
             if (request.isForMainFrame) manager.applySiteSettings(tab, request.url.toString())
             return false
@@ -71,6 +86,12 @@ internal class TabWebViewClient(private val manager: TabManager, private val tab
     }
 
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+        // A page or frame about to load: register its site's scriptlets before it commits.
+        if (request.isForMainFrame || AdBlocker.typeOf(request) == RequestType.SUBDOCUMENT) {
+            val url = request.url
+            val page = if (request.isForMainFrame) url.toString() else tab.pageUrl
+            if (url.scheme == "http" || url.scheme == "https") view.post { manager.pageScript.registerSite(view, page, url) }
+        }
         if (request.isForMainFrame) {
             tab.pageUrl = request.url.toString()
             if (tab.awaitingTarget) {

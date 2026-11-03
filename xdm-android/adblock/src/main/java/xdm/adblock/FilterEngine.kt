@@ -13,7 +13,7 @@ import java.io.OutputStream
 /**
  * Matches requests against compiled filter lists and builds element hiding CSS.
  *
- * Lookup: rules that are just `||host^` live in hash sets (most of EasyPrivacy); every other rule
+ * Lookup: rules that are just `||host^` live in hash sets (host lists); every other rule
  * is filed under its rarest token, so a request only checks the rules whose token occurs in its
  * URL. Immutable and thread-safe once built.
  */
@@ -26,12 +26,18 @@ class FilterEngine private constructor(
     private val pageExceptions: List<NetworkFilter>,
     private val cosmetic: CosmeticIndex,
     private val scriptlets: ScriptletIndex,
+    private val redirects: TokenIndex,
     private val compiled: Compiled,
 ) {
+    /** The stand-in resource named by a `$redirect` / `$redirect-rule` rule for [request], if any. */
+    fun redirectFor(request: Request): String? = redirects.find(request)?.redirect
+
     /** The rule that blocks [request], or null if it may load. */
     fun shouldBlock(request: Request): NetworkFilter? {
         important.find(request)?.let { return it }
-        val hostRule = request.type and RequestType.DEFAULT != 0
+        // Plain `||host^` rules come from host (DNS) lists: a listed host is blocked for every
+        // request, whole pages and popups included.
+        val hostRule = request.type and RequestType.ALL != 0
         val blocked = (if (hostRule) hostMatch(blockHosts, request.host)?.let(::hostFilter) else null) ?: block.find(request) ?: return null
         if (hostRule && hostMatch(allowHosts, request.host) != null) return null
         if (allow.find(request) != null) return null
@@ -57,11 +63,8 @@ class FilterEngine private constructor(
     /** Element hiding CSS for a page on [host]; [generic] adds the rules that apply to every site. */
     fun elementHidingCss(host: String, generic: Boolean): String = cosmetic.css(host.lowercase(), generic)
 
-    /**
-     * The `nowoif` rules for a page on [host]: each is the scriptlet's argument list, whose
-     * first entry is the URL pattern ("" for any, `!` to negate, `/re/` for a regex).
-     */
-    fun windowOpenRules(host: String): List<List<String>> = scriptlets.rules(host.lowercase())
+    /** The scriptlets to run in a frame on [host]: each rule's args start with the scriptlet's name. */
+    fun scriptletRules(host: String): List<ScriptletFilter> = scriptlets.rules(host.lowercase())
 
     val networkRuleCount: Int get() = compiled.network.size + compiled.blockHosts.size + compiled.allowHosts.size
     val cosmeticRuleCount: Int get() = compiled.cosmetic.size
@@ -85,9 +88,15 @@ class FilterEngine private constructor(
         private val scriptlets = ArrayList<ScriptletFilter>()
         private val badFilters = HashSet<String>()
 
-        fun addList(lines: Sequence<String>): Builder {
-            for (line in Preprocessor.filter(lines)) {
-                when (val rule = FilterParser.parse(line)) {
+        /**
+         * Adds a list; [scriptletsOnly] keeps just its scriptlet rules, [trusted] lets them use
+         * `trusted-*` scriptlets. Hosts-file lines count as `||host^`.
+         */
+        fun addList(lines: Sequence<String>, scriptletsOnly: Boolean = false, trusted: Boolean = false): Builder {
+            for (raw in Preprocessor.filter(lines)) {
+                if (scriptletsOnly && !raw.contains("#+js(") && !raw.contains("#%#//scriptlet(")) continue
+                val line = FilterParser.hostsLine(raw) ?: raw
+                when (val rule = FilterParser.parse(line, trusted)) {
                     is NetworkFilter -> if (rule.text.startsWith(BadFilterMarker.PREFIX)) {
                         badFilters += rule.text.substring(BadFilterMarker.PREFIX.length)
                     } else {
@@ -120,7 +129,7 @@ class FilterEngine private constructor(
         /** The host of a plain `||host^` rule with no options, or null. */
         private fun pureHost(filter: NetworkFilter): String? {
             if (filter.flags and NetworkFilter.EXCEPTION.inv() != NetworkFilter.HOST_ANCHOR) return null
-            if (filter.types != RequestType.DEFAULT || filter.includeDomains != null || filter.excludeDomains != null) return null
+            if (filter.types != RequestType.DEFAULT || filter.includeDomains != null || filter.excludeDomains != null || filter.redirect != null) return null
             val p = filter.pattern
             if (p.length < 3 || p.last() != '^') return null
             for (i in 0 until p.length - 1) {
@@ -186,6 +195,7 @@ class FilterEngine private constructor(
                 out.writeStrings(f.includeDomains)
                 out.writeStrings(f.excludeDomains)
                 out.writeString(tokens[i] ?: "")
+                out.writeString(f.redirect ?: "")
             }
             out.writeInt(cosmetic.size)
             cosmetic.forEach { c ->
@@ -200,6 +210,7 @@ class FilterEngine private constructor(
                 out.writeStrings(sc.includeDomains)
                 out.writeStrings(sc.excludeDomains)
                 out.writeBoolean(sc.isException)
+                out.writeBoolean(sc.trusted)
             }
             out.flush()
         }
@@ -211,7 +222,7 @@ class FilterEngine private constructor(
         const val PAGE_NO_GENERIC_ELEMHIDE = 4
 
         private const val MAGIC = 0x58414442 // "XADB"
-        private const val FORMAT = 3
+        private const val FORMAT = 5
 
         /** Loads what [write] wrote. Throws [IOException] for a file of another format. */
         fun read(input: InputStream): FilterEngine {
@@ -226,14 +237,16 @@ class FilterEngine private constructor(
                 val pattern = din.readString()
                 val flags = din.readInt()
                 val types = din.readInt()
-                network += NetworkFilter(pattern, pattern, flags, types, din.readStrings(), din.readStrings())
+                val include = din.readStrings()
+                val exclude = din.readStrings()
                 tokens[i] = din.readString().ifEmpty { null }
+                network += NetworkFilter(pattern, pattern, flags, types, include, exclude, din.readString().ifEmpty { null })
             }
             val cosmetic = List(din.readInt()) {
                 CosmeticFilter(din.readString(), din.readStrings(), din.readStrings(), din.readBoolean())
             }
             val scriptlets = List(din.readInt()) {
-                ScriptletFilter(din.readStrings()!!.toList(), din.readStrings(), din.readStrings(), din.readBoolean())
+                ScriptletFilter(din.readStrings()!!.toList(), din.readStrings(), din.readStrings(), din.readBoolean(), din.readBoolean())
             }
             return from(Compiled(blockHosts, allowHosts, network, tokens, cosmetic, scriptlets))
         }
@@ -254,9 +267,12 @@ class FilterEngine private constructor(
             val block = ArrayList<Pair<String?, NetworkFilter>>()
             val allow = ArrayList<Pair<String?, NetworkFilter>>()
             val page = ArrayList<NetworkFilter>()
+            val redirects = ArrayList<Pair<String?, NetworkFilter>>()
             compiled.network.forEachIndexed { i, f ->
                 val entry = compiled.tokens[i] to f
+                if (f.redirect != null) redirects += entry
                 when {
+                    f.flags and NetworkFilter.REDIRECT_ONLY != 0 -> Unit
                     f.flags and NetworkFilter.PAGE_MASK != 0 -> page += f
                     f.isException -> allow += entry
                     f.isImportant -> important += entry
@@ -272,6 +288,7 @@ class FilterEngine private constructor(
                 page,
                 CosmeticIndex(compiled.cosmetic),
                 ScriptletIndex(compiled.scriptlets),
+                TokenIndex.of(redirects),
                 compiled,
             )
         }

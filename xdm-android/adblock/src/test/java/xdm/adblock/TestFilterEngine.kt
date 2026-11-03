@@ -71,11 +71,42 @@ class TestFilterEngine {
 
     @Test
     fun documentAndPopupRulesOnlyApplyToTheirTypes() {
-        val e = engine("||malware.example^\$document", "||ads.example^", "||popads.example^\$popup")
+        val e = engine("||malware.example^\$document", "||ads.example/pages/*", "||popads.example^\$popup")
         assertTrue(blocked(e, "https://malware.example/", RequestType.DOCUMENT, "https://malware.example/"))
-        assertFalse(blocked(e, "https://ads.example/", RequestType.DOCUMENT, "https://ads.example/"), "plain rules never block pages")
+        assertFalse(blocked(e, "https://ads.example/pages/1", RequestType.DOCUMENT, "https://ads.example/"), "pattern rules don't block pages")
         assertTrue(blocked(e, "https://popads.example/lp", RequestType.POPUP))
         assertFalse(blocked(e, "https://popads.example/lp.js"))
+    }
+
+    @Test
+    fun plainHostRulesBlockEverythingOnTheHost() {
+        // Host (DNS) lists mean "nothing from this host": pages and popups included.
+        val e = engine("||ads.example^", "0.0.0.0 tracker.example", "@@||ok.ads.example^")
+        assertTrue(blocked(e, "https://ads.example/", RequestType.DOCUMENT, "https://ads.example/"))
+        assertTrue(blocked(e, "https://cdn.ads.example/lp", RequestType.POPUP))
+        assertTrue(blocked(e, "https://tracker.example/p.gif", RequestType.IMAGE), "hosts-file line")
+        assertFalse(blocked(e, "https://ok.ads.example/a.js"), "allowed host")
+    }
+
+    @Test
+    fun redirectRules() {
+        val e = engine(
+            "||ads.example^\$script,redirect=noopjs",
+            "*\$media,redirect-rule=noopmp4-1s:5,domain=video.example",
+            "||cdn.example^\$media",
+            "@@||ads.example^\$redirect=noopjs",
+            "||none.example^\$redirect=none",
+        )
+        val js = Request("https://ads.example/a.js", RequestType.SCRIPT, "https://site.example/")
+        assertNotNull(e.shouldBlock(js))
+        assertEquals("noopjs", e.redirectFor(js))
+        val mp4 = Request("https://cdn.example/ad.mp4", RequestType.MEDIA, "https://video.example/watch")
+        assertNotNull(e.shouldBlock(mp4))
+        assertEquals("noopmp4-1s", e.redirectFor(mp4), "redirect-rule names a stand-in for what another rule blocks")
+        assertNull(e.shouldBlock(Request("https://other.example/x.mp4", RequestType.MEDIA, "https://video.example/watch")), "redirect-rule alone doesn't block")
+        assertNull(e.shouldBlock(Request("https://none.example/x.js", RequestType.SCRIPT, "https://site.example/")), "redirect=none is dropped")
+        val bytes = ByteArrayOutputStream().also { e.write(it) }.toByteArray()
+        assertEquals("noopmp4-1s", FilterEngine.read(ByteArrayInputStream(bytes)).redirectFor(mp4), "kept in the compiled file")
     }
 
     @Test
@@ -155,24 +186,38 @@ class TestFilterEngine {
     }
 
     @Test
-    fun windowOpenScriptletRules() {
-        val e = engine(
-            "videos.example,~safe.videos.example##+js(nowoif)",
-            "news.example##+js(nowoif, /casino|bet/, 10)",
-            "shop.example##+js(prevent-window-open, !shop.example)",
-            "*##+js(nowoif)",
-            "news.example##+js(set-constant, foo, true)",
-            "videos.example#@#+js(nowoif, '')",
-            "other.example##+js(nowoif.js, ads\\, more)",
-            "other.example#@#+js()",
-        )
-        assertEquals(listOf(listOf<String>()), e.windowOpenRules("www.videos.example"))
-        assertEquals(emptyList<List<String>>(), e.windowOpenRules("safe.videos.example"), "excluded subdomain")
-        assertEquals(listOf(listOf("/casino|bet/", "10")), e.windowOpenRules("news.example"), "other scriptlets are skipped")
-        assertEquals(listOf(listOf("!shop.example")), e.windowOpenRules("shop.example"))
-        assertEquals(emptyList<List<String>>(), e.windowOpenRules("unrelated.example"), "no rule runs on every site")
-        assertEquals(emptyList<List<String>>(), e.windowOpenRules("other.example"), "#@#+js() switches all off")
+    fun scriptletRules() {
+        val e = FilterEngine.Builder()
+            .addList(
+                sequenceOf(
+                    "videos.example,~safe.videos.example##+js(nowoif)",
+                    "news.example##+js(nowoif, /casino|bet/, 10)",
+                    "shop.example##+js(prevent-window-open, !shop.example)",
+                    "*##+js(nowoif)",
+                    "news.example##+js(set-constant.js, foo, true)",
+                    "other.example##+js(nowoif.js, ads\\, more)",
+                    "other.example#@#+js()",
+                    "/^filemoon-[a-z0-9-]+\\.com\$/,film.example##+js(acs, Math.random, x)",
+                    "adg.example#%#//scriptlet('set-constant', 'y', 'false')",
+                    "adg.example#%#//scriptlet-not-a-scriptlet",
+                ),
+            )
+            .addList(sequenceOf("trusted.example##+js(trusted-set, x, 1)"), trusted = true)
+            .build()
+        fun args(host: String) = e.scriptletRules(host).map { it.args }
+        assertEquals(listOf(listOf("nowoif")), args("www.videos.example"))
+        assertEquals(emptyList<List<String>>(), args("safe.videos.example"), "excluded subdomain")
+        assertEquals(listOf(listOf("nowoif", "/casino|bet/", "10"), listOf("set-constant", "foo", "true")), args("news.example"))
+        assertEquals(listOf(listOf("prevent-window-open", "!shop.example")), args("shop.example"))
+        assertEquals(emptyList<List<String>>(), args("unrelated.example"), "no rule runs on every site")
+        assertEquals(emptyList<List<String>>(), args("other.example"), "#@#+js() switches all off")
+        assertEquals(listOf(listOf("acs", "Math.random", "x")), args("filemoon-abc-1.com"), "regex site")
+        assertEquals(listOf(listOf(FilterParser.ADGUARD + "set-constant", "y", "false")), args("adg.example"), "AdGuard syntax")
+        assertTrue(e.scriptletRules("trusted.example").single().trusted)
+        assertFalse(e.scriptletRules("news.example").first().trusted)
         val bytes = ByteArrayOutputStream().also { e.write(it) }.toByteArray()
-        assertEquals(e.windowOpenRules("news.example"), FilterEngine.read(ByteArrayInputStream(bytes)).windowOpenRules("news.example"))
+        val read = FilterEngine.read(ByteArrayInputStream(bytes))
+        assertEquals(args("news.example"), read.scriptletRules("news.example").map { it.args })
+        assertTrue(read.scriptletRules("trusted.example").single().trusted, "trust kept in the compiled file")
     }
 }

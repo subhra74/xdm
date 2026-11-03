@@ -59,7 +59,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
     var sites: SiteSettings? = null
     var library: BrowserLibrary? = null
     internal val popupGuard = PopupGuard(this)
-    private val pageScript = PageScript(this)
+    internal val pageScript = PageScript(this)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val listeners = ArrayList<Listener>()
@@ -113,7 +113,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
         _tabs.add(at, tab)
         if (!url.isNullOrEmpty()) {
             tab.showingHome = false
-            tab.url = url
+            tab.url = UrlTidy.clean(url) ?: url
         }
         // Selecting creates the WebView, which loads tab.url; a background tab loads when first shown.
         if (select || _tabs.size == 1) setCurrent(tab)

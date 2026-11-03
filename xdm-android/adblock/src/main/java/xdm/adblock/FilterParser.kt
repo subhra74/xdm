@@ -5,14 +5,17 @@
 package xdm.adblock
 
 /**
- * A scriptlet rule, `domains##+js(name, args...)` (or `#@#+js(...)` to cancel one). Only
- * `nowoif` is supported: the page's `window.open` refuses URLs matching its first argument.
+ * A scriptlet rule: uBO's `domains##+js(name, args...)` or AdGuard's
+ * `domains#%#//scriptlet('name', args...)` (`#@#` / `#@%#` cancel one). [args] starts with the
+ * name as written (AdGuard's prefixed with [FilterParser.ADGUARD]); the app resolves it against
+ * the bundled scriptlet libraries. [trusted]: from a list allowed to use `trusted-*` scriptlets.
  */
 class ScriptletFilter internal constructor(
     val args: List<String>,
     val includeDomains: Array<String>?,
     val excludeDomains: Array<String>?,
     val isException: Boolean,
+    val trusted: Boolean = false,
 )
 
 /** An element hiding rule: `domains##selector`, or `domains#@#selector` to cancel one. */
@@ -24,15 +27,16 @@ class CosmeticFilter internal constructor(
 )
 
 /**
- * Reads Adblock Plus / uBlock Origin list lines. Rules this engine can't honour are skipped
- * rather than approximated in a way that could block more than the author meant: regex rules,
- * scriptlets and procedural cosmetic filters, and options such as `$csp` or `$removeparam`.
+ * Reads Adblock Plus / uBlock Origin / AdGuard list lines and hosts-file lines. Rules this engine
+ * can't honour are skipped rather than approximated in a way that could block more than the
+ * author meant: regex rules, procedural cosmetic filters, raw `#%#` scripts, and options such as
+ * `$csp` or `$removeparam`.
  */
 object FilterParser {
     /** Options that change what a rule does beyond block/allow; such rules are skipped. */
     private val UNSUPPORTED_OPTIONS = setOf(
         "csp", "removeparam", "queryprune", "rewrite", "replace", "header", "permissions", "urltransform",
-        "uritransform", "redirect-rule", "cookie", "hls", "jsonprune", "inline-script", "inline-font",
+        "uritransform", "cookie", "hls", "jsonprune", "inline-script", "inline-font",
         "to", "denyallow", "method", "webrtc", "genericblock", "popunder", "empty", "mp4", "urlskip",
         "network", "app", "stealth", "content", "extension", "jsinject", "specifichide", "shide",
     )
@@ -45,11 +49,11 @@ object FilterParser {
     )
 
     /** A parsed line: a [NetworkFilter], a [CosmeticFilter], or null for comments and skipped rules. */
-    fun parse(rawLine: String): Any? {
+    fun parse(rawLine: String, trusted: Boolean = false): Any? {
         val line = rawLine.trim()
         if (line.isEmpty() || line[0] == '!' || line[0] == '[') return null
         val hash = cosmeticSeparator(line)
-        if (hash >= 0) return parseCosmetic(line, hash)
+        if (hash >= 0) return parseCosmetic(line, hash, trusted)
         return parseNetwork(line)
     }
 
@@ -66,18 +70,38 @@ object FilterParser {
         return -1
     }
 
-    /** Names uBO and AdGuard lists use for the window.open scriptlet. */
-    private val NOWOIF = setOf("nowoif", "no-window-open-if", "prevent-window-open", "window.open-defuser")
+    /** Prefix of AdGuard-syntax scriptlet names, which resolve against AdGuard's library. */
+    const val ADGUARD = "adg:"
 
-    private fun parseCosmetic(line: String, hash: Int): Any? {
+    /** A hosts-file line (`0.0.0.0 host`) as the `||host^` rule it means, or null. */
+    fun hostsLine(line: String): String? {
+        val t = line.trim()
+        val ip = when {
+            t.startsWith("0.0.0.0") -> 7
+            t.startsWith("127.0.0.1") -> 9
+            else -> return null
+        }
+        if (t.length <= ip || !t[ip].isWhitespace()) return null
+        val host = t.substring(ip).trim().substringBefore('#').trim().substringBefore(' ').lowercase()
+        if (host.isEmpty() || host == "localhost" || host == "0.0.0.0" || host.endsWith(".localdomain") || !host.contains('.')) return null
+        return "||$host^"
+    }
+
+    private fun parseCosmetic(line: String, hash: Int, trusted: Boolean): Any? {
         val marker = line.substring(hash, line.indexOf('#', hash + 1) + 1)
+        // AdGuard's scriptlet syntax; other #%# rules are raw scripts and aren't run.
+        if (marker == "#%#" || marker == "#@%#") {
+            val body = line.substring(hash + marker.length).trim()
+            if (!body.startsWith("//scriptlet(") || !body.endsWith(")")) return null
+            return parseAdGuardScriptlet(line.substring(0, hash), body.substring(12, body.length - 1), marker == "#@%#", trusted)
+        }
         val exception = when (marker) {
             "##" -> false
             "#@#" -> true
-            else -> return null // #?#, #$#, #%#: procedural, CSS injection or scripts
+            else -> return null // #?#, #$#: procedural or CSS injection
         }
         val selector = line.substring(hash + marker.length).trim()
-        if (selector.startsWith("+js(") && selector.endsWith(")")) return parseScriptlet(line.substring(0, hash), selector, exception)
+        if (selector.startsWith("+js(") && selector.endsWith(")")) return parseScriptlet(line.substring(0, hash), selector, exception, trusted)
         if (selector.isEmpty() || selector[0] == '+' || selector[0] == '^') return null // other scriptlets, ##^ HTML filters
         if (PROCEDURAL.any { selector.contains(it) }) return null
         if (selector.contains('{') || selector.contains('}')) return null
@@ -85,15 +109,23 @@ object FilterParser {
         return CosmeticFilter(selector, include, exclude, exception)
     }
 
-    private fun parseScriptlet(domainSpec: String, selector: String, exception: Boolean): ScriptletFilter? {
+    private fun parseScriptlet(domainSpec: String, selector: String, exception: Boolean, trusted: Boolean): ScriptletFilter? {
         val parts = splitArgs(selector.substring(4, selector.length - 1))
         val (include, exclude) = domains(domainSpec, ',')
         // `site#@#+js()` cancels every scriptlet on the site.
         if (parts.isEmpty() || parts[0].isEmpty()) return if (exception) ScriptletFilter(emptyList(), include, exclude, true) else null
-        if (parts[0].removeSuffix(".js") !in NOWOIF) return null
         // Rules for every site must be exceptions; a list can't run a scriptlet everywhere.
         if (include == null && !exception) return null
-        return ScriptletFilter(parts.drop(1), include, exclude, exception)
+        return ScriptletFilter(listOf(parts[0].removeSuffix(".js")) + parts.drop(1), include, exclude, exception, trusted)
+    }
+
+    /** `'name', 'arg', "arg"`: AdGuard quotes every argument. */
+    private fun parseAdGuardScriptlet(domainSpec: String, argText: String, exception: Boolean, trusted: Boolean): ScriptletFilter? {
+        val parts = splitArgs(argText)
+        val (include, exclude) = domains(domainSpec, ',')
+        if (parts.isEmpty() || parts[0].isEmpty()) return if (exception) ScriptletFilter(emptyList(), include, exclude, true) else null
+        if (include == null && !exception) return null
+        return ScriptletFilter(listOf(ADGUARD + parts[0]) + parts.drop(1), include, exclude, exception, trusted)
     }
 
     /** Arguments separated by commas; `\,` is a literal comma, and surrounding quotes go. */
@@ -134,6 +166,7 @@ object FilterParser {
         var notTypes = 0
         var include: Array<String>? = null
         var exclude: Array<String>? = null
+        var redirect: String? = null
         val dollar = optionsStart(body)
         if (dollar >= 0) {
             for (raw in body.substring(dollar + 1).split(',')) {
@@ -150,7 +183,11 @@ object FilterParser {
                     "important" -> flags = flags or NetworkFilter.IMPORTANT
                     "match-case" -> flags = flags or NetworkFilter.MATCH_CASE
                     "badfilter" -> return BadFilterMarker.wrap(line, body.substring(0, dollar), option)
-                    "redirect" -> Unit // blocks; the replacement resource isn't served
+                    "redirect", "redirect-rule" -> {
+                        // "name:priority"; priorities aren't ranked, the first matching rule wins.
+                        redirect = value.substringBefore(':').trim()
+                        if (name == "redirect-rule") flags = flags or NetworkFilter.REDIRECT_ONLY
+                    }
                     "elemhide", "ehide" -> flags = flags or NetworkFilter.PAGE_ELEMHIDE
                     "generichide", "ghide" -> flags = flags or NetworkFilter.PAGE_GENERICHIDE
                     else -> {
@@ -165,6 +202,9 @@ object FilterParser {
             body = body.substring(0, dollar)
         }
         val exception = flags and NetworkFilter.EXCEPTION != 0
+        // Exceptions that cancel a redirect, and `redirect=none`, aren't kept: the request is then
+        // answered the default way, which is what cancelling means anyway.
+        if (redirect != null && (exception || redirect.isEmpty() || redirect == "none")) return null
         // Page switches only mean something on exceptions (@@||site^$generichide); $document on a
         // block rule just means "block the page itself".
         if (!exception && flags and (NetworkFilter.PAGE_ELEMHIDE or NetworkFilter.PAGE_GENERICHIDE) != 0) return null
@@ -192,7 +232,7 @@ object FilterParser {
         if (flags and NetworkFilter.END_ANCHOR == 0) body = body.trimEnd('*')
         if (body.isEmpty() && include == null && flags and NetworkFilter.PAGE_MASK == 0) return null
         if (flags and NetworkFilter.MATCH_CASE == 0) body = body.lowercase()
-        return NetworkFilter(line, body, flags, typeMask, include, exclude)
+        return NetworkFilter(line, body, flags, typeMask, include, exclude, redirect)
     }
 
     /** Index of the `$` that starts the options, or -1. A `$` inside a URL path isn't one. */
@@ -208,12 +248,30 @@ object FilterParser {
         if (spec.isBlank()) return null to null
         val include = ArrayList<String>()
         val exclude = ArrayList<String>()
-        for (raw in spec.split(separator)) {
+        for (raw in splitDomains(spec, separator)) {
             val d = raw.trim().lowercase()
             if (d.isEmpty()) continue
             if (d.startsWith('~')) exclude += d.substring(1) else include += d
         }
         return include.takeIf { it.isNotEmpty() }?.toTypedArray() to exclude.takeIf { it.isNotEmpty() }?.toTypedArray()
+    }
+
+    /** Splits a domain list; a `/regex/` entry may contain the separator itself. */
+    private fun splitDomains(spec: String, separator: Char): List<String> {
+        val out = ArrayList<String>()
+        var start = 0
+        var inRegex = false
+        for (i in spec.indices) {
+            val c = spec[i]
+            if (c == '/' && (i == start || (i == start + 1 && spec[start] == '~'))) inRegex = true
+            else if (c == '/' && inRegex && (i + 1 == spec.length || spec[i + 1] == separator)) inRegex = false
+            else if (c == separator && !inRegex) {
+                out += spec.substring(start, i)
+                start = i + 1
+            }
+        }
+        out += spec.substring(start)
+        return out
     }
 }
 

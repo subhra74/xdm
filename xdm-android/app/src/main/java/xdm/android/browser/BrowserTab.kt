@@ -49,11 +49,11 @@ class BrowserTab(val id: Long, val incognito: Boolean) {
     /** The user's last tap, as the page script saw it (see [PageScript]). */
     var lastTap: TapInfo? = null
 
+    /** When a popup from the user's tap was last stopped; a cross-site jump right after it is a tab-under. */
+    var popupStoppedAt = 0L
+
     /** Popups, redirects and app links the page started without a tap, newest first. */
     val held = ArrayList<HeldItem>()
-
-    /** Held items dropped because there were already too many, still counted on the badge. */
-    var heldDropped = 0
 
     /** The current page has finished loading; redirects after that without a tap are suspect. */
     var pageFinished = false

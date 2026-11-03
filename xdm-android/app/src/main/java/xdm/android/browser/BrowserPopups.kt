@@ -281,10 +281,12 @@ internal class HeldDropDown(private val activity: Activity, private val tabs: Ta
                 val item = opener.held[position]
                 row.findViewById<TextView>(R.id.held_kind).setText(
                     when {
+                        item.reason == HeldItem.TAB_UNDER -> R.string.held_tab_under
                         item.kind == HeldItem.REDIRECT -> R.string.held_redirect
                         item.kind == HeldItem.APP -> R.string.held_app
                         item.reason == HeldItem.SPONSORED -> R.string.held_sponsored
                         item.reason == HeldItem.NOT_THE_TAPPED_LINK -> R.string.held_not_tapped_link
+                        item.reason == HeldItem.SCRIPT_CLICK -> R.string.held_script_click
                         item.reason == HeldItem.TAPPED -> R.string.held_popup_tapped
                         else -> R.string.held_popup
                     },
