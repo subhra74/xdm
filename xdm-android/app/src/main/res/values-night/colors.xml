@@ -18,4 +18,6 @@
     <color name="fab_icon">#FF0B1A33</color>
     <color name="fab_badge_bg">#FFF28B82</color>
     <color name="fab_badge_text">#FF3C0A06</color>
+    <!-- Failed downloads and low-space warnings. -->
+    <color name="danger">#FFF28B82</color>
 </resources>

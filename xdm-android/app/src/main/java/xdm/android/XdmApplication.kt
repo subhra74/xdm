@@ -16,12 +16,17 @@ import xdm.android.browser.TabManager
 import xdm.android.capture.AndroidCaptureHost
 import xdm.android.capture.MediaCapture
 import xdm.android.capture.VideoPreviews
+import xdm.android.download.Downloads
+import xdm.android.storage.AndroidFileOps
 import xdm.capture.CaptureContext
 import xdm.capture.CapturedVideoTracker
+import xdm.core.storage.PlatformFiles
 
 class XdmApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Before any xdm-core call: Android 7 has no java.nio.file.
+        PlatformFiles.install(AndroidFileOps)
         AppServices.init(this)
     }
 }
@@ -34,11 +39,14 @@ object AppServices {
         app = application
     }
 
+    /** The download engine; created with the capture host, since both share its settings. */
+    val downloads: Downloads by lazy { Downloads.init(app) }
+
     val observedRequests by lazy { ObservedRequests() }
 
     /** The capture module's host; creating it sets up [CaptureContext] for the whole process. */
     val captureHost: AndroidCaptureHost by lazy {
-        AndroidCaptureHost(app).also {
+        AndroidCaptureHost(downloads).also {
             CaptureContext.host = it
             CaptureContext.tracker = CapturedVideoTracker()
         }

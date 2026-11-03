@@ -1,0 +1,216 @@
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.android.download
+
+import android.app.Activity
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
+import xdm.android.BottomSheet
+import xdm.android.MainActivity
+import xdm.android.R
+import xdm.core.util.FormatHelper
+import xdm.manager.RecordStatus
+
+/**
+ * One download's progress, like the desktop's progress window: name, status, segments, downloaded,
+ * speed and time left, with Pause/Resume, Hide, and Show in Downloads. Opens right after Download, and
+ * from a tap on an unfinished download. When the download ends it shows only the size, with Open folder,
+ * Open file and a close button at the top, or says why it failed.
+ */
+class ProgressSheet private constructor(private val activity: Activity, private val id: Long) : AndroidUiSink.Listener {
+    private val downloads = Downloads.instance
+    private val density = activity.resources.displayMetrics.density
+    private val name = text(16f, R.color.text_primary).apply {
+        paint.isFakeBoldText = true
+        maxLines = 2
+    }
+    private val status = text(13f, R.color.text_secondary).apply { setPadding(0, dp(4), 0, dp(14)) }
+    private val close = ImageButton(activity, null, 0, R.style.Xdm_ToolbarButton).apply {
+        setImageResource(R.drawable.ic_close)
+        imageTintList = activity.getColorStateList(R.color.text_secondary)
+        contentDescription = activity.getString(R.string.action_close)
+        setOnClickListener { sheet.dismiss() }
+    }
+    private val bar = SegmentBar(activity)
+    private val downloadedLabel = text(14f, R.color.text_secondary)
+    private val downloaded = value()
+    private val speed = value()
+    private val timeLeft = value()
+    private val speedRow = stat(R.string.progress_speed, speed)
+    private val timeLeftRow = stat(R.string.progress_time_left, timeLeft)
+    private val error = text(14f, R.color.danger).apply { setPadding(0, dp(10), 0, 0) }
+    private val sheet = BottomSheet(activity, null)
+    private val show: Button
+    private val hide: Button
+    private val action: Button
+
+    init {
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(18), 0, dp(4))
+            // The close button sits at the top right, beside the name; the name's first line lines up with it.
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { topMargin = dp(2) })
+                val size = activity.resources.getDimensionPixelSize(R.dimen.toolbar_button)
+                addView(close, LinearLayout.LayoutParams(size, size).apply {
+                    topMargin = -dp(12)
+                    marginEnd = -dp(12)
+                })
+            })
+            addView(status)
+            addView(bar, ViewGroup.LayoutParams.MATCH_PARENT, dp(8))
+            addView(stat(downloadedLabel, downloaded))
+            addView(speedRow)
+            addView(timeLeftRow)
+            addView(error)
+        }
+        sheet.add(content)
+        show = sheet.neutralView(R.string.action_show_in_downloads) {
+            val rec = downloads.store.getById(id)
+            if (rec?.status == RecordStatus.FINISHED) {
+                // No app shows folders: the file in XDM's Files tab instead.
+                FileActions.openFolder(activity, rec) { (activity as? MainActivity)?.showDownload(id) }
+            } else {
+                (activity as? MainActivity)?.showDownload(id)
+            }
+            true
+        }
+        hide = sheet.buttonView(R.string.action_hide) { true }
+        action = sheet.buttonView(R.string.action_pause) { onAction() }
+        sheet.setOnDismissListener {
+            downloads.host.ui.removeListener(this)
+            if (open[id] === this) open.remove(id)
+        }
+        downloads.host.ui.addListener(this)
+        bind()
+    }
+
+    override fun onUpdated(id: Long) {
+        if (id == this.id) bind()
+    }
+
+    /** Deleted from the list: nothing left to show. */
+    override fun onListChanged() {
+        if (downloads.store.getById(id) == null) sheet.dismiss() else bind()
+    }
+
+    /** Pause what runs or waits, resume what stopped, open what finished; true closes the sheet. */
+    private fun onAction(): Boolean {
+        val rec = downloads.store.getById(id) ?: return true
+        when (rec.status) {
+            RecordStatus.DOWNLOADING, RecordStatus.READY -> downloads.manager.stopDownload(id)
+            RecordStatus.PAUSED, RecordStatus.ERROR -> {
+                val folder = downloads.targetFolderOf(id)
+                if (folder != null && downloads.storage.needsGrant(folder)) (activity as? MainActivity)?.grantFolderFor(id)
+                else downloads.manager.resumeDownload(id)
+            }
+            RecordStatus.FINISHED -> {
+                FileActions.open(activity, rec)
+                return true
+            }
+            else -> {}
+        }
+        return false
+    }
+
+    private fun bind() {
+        val rec = downloads.store.getById(id) ?: return
+        name.text = rec.fileName
+        val running = rec.status == RecordStatus.DOWNLOADING
+        val total = rec.size.takeIf { it > 0 }
+        status.text = when (rec.status) {
+            RecordStatus.DOWNLOADING ->
+                if (total == null && rec.downloaded <= 0) activity.getString(R.string.progress_starting)
+                else activity.getString(R.string.progress_downloading, rec.progress)
+            RecordStatus.READY -> activity.getString(R.string.status_queued)
+            RecordStatus.PAUSED -> activity.getString(R.string.status_paused)
+            RecordStatus.ERROR -> activity.getString(R.string.status_failed)
+            RecordStatus.ASSEMBLING -> activity.getString(R.string.status_assembling, rec.progress)
+            RecordStatus.MOVING -> activity.getString(R.string.status_moving, rec.progress)
+            RecordStatus.FINISHED -> activity.getString(R.string.progress_complete)
+        }
+        val finished = rec.status == RecordStatus.FINISHED
+        bar.visibility = if (finished) View.GONE else View.VISIBLE
+        speedRow.visibility = bar.visibility
+        timeLeftRow.visibility = bar.visibility
+        close.visibility = if (finished) View.VISIBLE else View.GONE
+        downloadedLabel.setText(if (finished) R.string.field_size else R.string.progress_downloaded)
+        bar.set(
+            downloads.host.ui.segments(id), rec.progress,
+            indeterminate = running && total == null && rec.downloaded <= 0,
+            active = running || rec.status == RecordStatus.ASSEMBLING,
+        )
+        val done = FormatHelper.formatSize(rec.downloaded.toDouble())
+        downloaded.text = when {
+            finished -> total?.let { FormatHelper.formatSize(it.toDouble()) } ?: done
+            total != null -> "$done / ${FormatHelper.formatSize(total.toDouble())}"
+            else -> done
+        }
+        speed.text = if (running && rec.speed > 0) {
+            activity.getString(R.string.progress_speed_value, FormatHelper.formatSize(rec.speed.toDouble()))
+        } else "---"
+        timeLeft.text = if (running && rec.eta > 0) FormatHelper.toLongEta(rec.eta) else "---"
+
+        if (rec.status == RecordStatus.ERROR) {
+            val folder = downloads.targetFolderOf(id)
+            error.text = Notifications.errorText(activity, downloads.host.ui.error(id), folder != null && downloads.storage.needsGrant(folder))
+            error.visibility = View.VISIBLE
+        } else {
+            error.visibility = View.GONE
+        }
+
+        show.setText(if (finished) R.string.action_open_folder else R.string.action_show_in_downloads)
+        // Finished: the close button at the top takes Hide's place.
+        hide.visibility = if (finished) View.GONE else View.VISIBLE
+        val label = when (rec.status) {
+            RecordStatus.DOWNLOADING, RecordStatus.READY -> R.string.action_pause
+            RecordStatus.PAUSED -> R.string.action_resume
+            RecordStatus.ERROR -> R.string.action_retry
+            RecordStatus.FINISHED -> R.string.action_open_file
+            else -> 0
+        }
+        // Joining or moving can't be paused from here.
+        action.visibility = if (label == 0) View.GONE else View.VISIBLE
+        if (label != 0) action.setText(label)
+    }
+
+    private fun stat(label: Int, value: TextView) = stat(text(14f, R.color.text_secondary).apply { setText(label) }, value)
+
+    /** A label on the left and its value against the right edge. */
+    private fun stat(label: TextView, value: TextView) = LinearLayout(activity).apply {
+        orientation = LinearLayout.HORIZONTAL
+        setPadding(0, dp(10), 0, 0)
+        addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(value, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun value() = text(14f, R.color.text_primary).apply { gravity = Gravity.END }
+
+    private fun text(sp: Float, color: Int) = TextView(activity).apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+        setTextColor(activity.getColor(color))
+    }
+
+    private fun dp(v: Int) = (v * density).toInt()
+
+    companion object {
+        /** At most one sheet per download: showing it again while it is open does nothing. */
+        private val open = HashMap<Long, ProgressSheet>()
+
+        /** Main thread. */
+        fun show(activity: Activity, id: Long) {
+            // One left from an activity that is gone doesn't count.
+            if (open[id]?.activity === activity) return
+            open[id] = ProgressSheet(activity, id).also { it.sheet.show() }
+        }
+    }
+}

@@ -9,6 +9,8 @@ import xdm.core.downloaders.DownloadError
 import xdm.core.downloaders.TaskInfoDB
 import xdm.core.downloaders.web.SegmentProgress
 import xdm.core.network.http.HttpAuth
+import xdm.core.storage.LocalStorage
+import xdm.core.storage.Storage
 import xdm.core.util.MovePhase
 import java.io.File
 
@@ -150,6 +152,19 @@ interface EngineHost {
     val ui: UiSink
     val hooks: PlatformHooks
     val taskInfoDB: TaskInfoDB
+
+    /**
+     * Resolves target folders to the place bytes are written: plain paths on the desktop; on Android
+     * paths or Storage Access Framework documents.
+     */
+    val storage: Storage get() = LocalStorage
+
+    /**
+     * The folder under which a new HLS/DASH download keeps its segments, for a download into
+     * [targetFolder]. Recorded in the task info, so a resume finds them after the setting changes.
+     * Android may pick the target's own volume; the desktop always uses the configured temp folder.
+     */
+    fun streamingTempFolder(targetFolder: String): String = config.tempFolder
 }
 
 /**
@@ -163,4 +178,5 @@ object EngineContext {
     val ui: UiSink get() = host.ui
     val hooks: PlatformHooks get() = host.hooks
     val taskInfoDB: TaskInfoDB get() = host.taskInfoDB
+    val storage: Storage get() = host.storage
 }

@@ -5,7 +5,6 @@
 package xdm.android.browser
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.Dialog
 import android.text.Editable
 import android.text.TextWatcher
@@ -19,6 +18,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.ListView
 import android.widget.TextView
+import xdm.android.BottomSheet
 import xdm.android.R
 
 /** Bookmarks and history, full screen over the browser, with search. */
@@ -91,12 +91,10 @@ internal class LibraryScreen(
     private fun askClearHistory() {
         val now = System.currentTimeMillis()
         val since = longArrayOf(now - DateUtils.HOUR_IN_MILLIS, now - DateUtils.DAY_IN_MILLIS, now - DateUtils.WEEK_IN_MILLIS, 0)
-        val labels = arrayOf(R.string.clear_last_hour, R.string.clear_last_day, R.string.clear_last_week, R.string.clear_all_time)
-            .map { activity.getString(it) }.toTypedArray()
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.clear_history)
-            .setItems(labels) { _, which -> library.clearHistory(since[which]) { reload() } }
-            .show()
+        val labels = intArrayOf(R.string.clear_last_hour, R.string.clear_last_day, R.string.clear_last_week, R.string.clear_all_time)
+        val sheet = BottomSheet(activity, activity.getString(R.string.clear_history))
+        labels.forEachIndexed { i, label -> sheet.item(label) { library.clearHistory(since[i]) { reload() } } }
+        sheet.show()
     }
 
     private inner class Adapter : BaseAdapter() {

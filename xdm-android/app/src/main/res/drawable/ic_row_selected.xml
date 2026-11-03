@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remix Icon "checkbox-circle-fill" (Apache-2.0), converted from the desktop's remixicon.ttf. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12 22Q14.04 22 15.9 21.22Q17.68 20.46 19.07 19.07Q20.46 17.68 21.22 15.9Q22 14.04 22 12Q22 9.96 21.22 8.1Q20.46 6.32 19.07 4.93Q17.68 3.54 15.9 2.78Q14.04 2 12 2Q9.96 2 8.1 2.78Q6.32 3.54 4.93 4.93Q3.54 6.32 2.78 8.1Q2 9.96 2 12Q2 14.04 2.78 15.9Q3.54 17.68 4.93 19.07Q6.32 20.46 8.1 21.22Q9.96 22 12 22ZM17.46 9.46 11 15.92 6.8 11.7 8.2 10.3 11 13.08 16.04 8.04Z" />
+</vector>

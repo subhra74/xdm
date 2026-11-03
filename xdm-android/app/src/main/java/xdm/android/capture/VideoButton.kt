@@ -6,13 +6,9 @@ package xdm.android.capture
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
-import android.app.AlertDialog
 import android.app.Dialog
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
-import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -31,7 +27,6 @@ import android.widget.ImageButton
 import android.widget.ListView
 import android.widget.Switch
 import android.widget.TextView
-import android.widget.Toast
 import xdm.android.R
 import xdm.android.browser.BrowserTab
 import xdm.capture.CaptureContext
@@ -191,25 +186,10 @@ class VideoButton(
 
     override fun onVideosChanged() = update()
 
-    /**
-     * The user picked a video. Until the download engine is wired in, this shows what was captured
-     * and offers its link.
-     */
+    /** The user picked a video: the download sheet asks where to save it. */
     override fun onVideoOffered(videoId: Long, fileName: String, size: Long, contentType: String?) {
-        val tracker = CaptureContext.tracker
-        val url = tracker.getHttpVideo(videoId)?.url ?: tracker.getHlsVideo(videoId)?.url ?: tracker.getDashVideo(videoId)?.url ?: return
-        val sizeText = if (size > 0) FormatHelper.formatSize(size.toDouble()) else context.getString(R.string.video_size_unknown)
-        AlertDialog.Builder(context)
-            .setTitle(context.getString(R.string.video_offer_title, fileName))
-            .setMessage(context.getString(R.string.video_offer_body, sizeText, url))
-            .setPositiveButton(android.R.string.ok, null)
-            .setNeutralButton(R.string.video_offer_copy) { _, _ ->
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText(fileName, url))
-                // Android 13+ shows its own confirmation.
-                if (Build.VERSION.SDK_INT < 33) Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
-            }
-            .show()
+        val activity = context as? android.app.Activity ?: return
+        xdm.android.download.VideoDownloadDialog.show(activity, videoId, fileName, size)
     }
 
     private fun videosFor(tab: BrowserTab): List<DetectedVideoInfo> {

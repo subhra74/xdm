@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remix Icon "play-circle-line" (Apache-2.0). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2 22 6.477 22 12 17.523 22 12 22ZM12 20C16.418 20 20 16.418 20 12S16.418 4 12 4 4 7.582 4 12 7.582 20 12 20ZM10.622 8.415 15.501 11.667A0.4 0.4 0 0 1 15.501 12.333L10.622 15.585A0.4 0.4 0 0 1 10 15.253V8.747A0.4 0.4 0 0 1 10.622 8.415Z" />
+</vector>

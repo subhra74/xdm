@@ -5,14 +5,13 @@
 package xdm.android.adblock
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.webkit.URLUtil
 import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.Toast
+import xdm.android.BottomSheet
 import xdm.android.R
 import kotlin.concurrent.thread
 
@@ -22,20 +21,26 @@ object FilterListsDialog {
         val lists = adBlocker.lists().filter { !it.automatic }
         val checked = BooleanArray(lists.size) { lists[it].enabled }
         var changed = false
-        AlertDialog.Builder(activity)
-            .setTitle(R.string.adblock_lists)
-            .setMultiChoiceItems(lists.map { it.title }.toTypedArray(), checked) { _, which, on ->
+        BottomSheet(activity, activity.getString(R.string.adblock_lists))
+            .toggles(lists.map { it.title }, checked) { which, on ->
                 adBlocker.setListEnabled(lists[which].id, on)
                 changed = true
             }
-            .setPositiveButton(R.string.adblock_update_now) { _, _ -> update(activity, adBlocker) }
-            .setNeutralButton(R.string.adblock_add_list) { _, _ -> addList(activity, adBlocker) }
-            .setNegativeButton(R.string.action_done) { _, _ ->
+            .neutral(R.string.adblock_add_list) {
+                addList(activity, adBlocker)
+                true
+            }
+            .button(R.string.adblock_update_now) {
+                update(activity, adBlocker)
+                true
+            }
+            .button(R.string.action_done) {
                 when {
                     // A list that isn't in the app was switched on: fetch it first.
                     adBlocker.needsDownload() -> update(activity, adBlocker, missingOnly = true)
                     changed -> thread(name = "adblock-recompile") { adBlocker.recompile() }
                 }
+                true
             }
             .show()
     }
@@ -46,28 +51,21 @@ object FilterListsDialog {
             inputType = InputType.TYPE_TEXT_VARIATION_URI
             isSingleLine = true
         }
-        val padding = (20 * activity.resources.displayMetrics.density).toInt()
-        val frame = FrameLayout(activity).apply {
-            setPadding(padding, padding / 2, padding, 0)
-            addView(input)
-        }
-        val dialog = AlertDialog.Builder(activity)
-            .setTitle(R.string.adblock_add_list)
-            .setView(frame)
-            .setPositiveButton(R.string.adblock_add_list, null)
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-        // Validate before closing: a bad address keeps the dialog open with an error.
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val url = input.text.toString().trim()
-            if (!URLUtil.isNetworkUrl(url)) {
-                input.error = activity.getString(R.string.adblock_add_list_invalid)
-                return@setOnClickListener
+        // Validate before closing: a bad address keeps the sheet open with an error.
+        BottomSheet(activity, activity.getString(R.string.adblock_add_list))
+            .add(input)
+            .buttons(R.string.adblock_add_list) {
+                val url = input.text.toString().trim()
+                if (!URLUtil.isNetworkUrl(url)) {
+                    input.error = activity.getString(R.string.adblock_add_list_invalid)
+                    return@buttons false
+                }
+                adBlocker.addList(url)
+                update(activity, adBlocker)
+                true
             }
-            adBlocker.addList(url)
-            dialog.dismiss()
-            update(activity, adBlocker)
-        }
+            .show()
+        input.requestFocus()
     }
 
     private fun update(activity: Activity, adBlocker: AdBlocker, missingOnly: Boolean = false) {

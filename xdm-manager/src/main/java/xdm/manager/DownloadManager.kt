@@ -23,8 +23,11 @@ import xdm.core.media.muxer.impl.TransmuxingMuxer
 import xdm.core.network.http.HeaderMap
 import xdm.core.network.http.impl.HttpClientImpl
 import xdm.core.storage.PlatformFiles
+import xdm.core.storage.Storage
 import xdm.core.storage.StorageFile
 import xdm.core.storage.StorageFolder
+import xdm.core.storage.TargetExistsException
+import xdm.core.storage.asOutputStream
 import xdm.core.storage.uniqueFileName
 import xdm.core.util.AtomicIO
 import xdm.core.util.CoreUtils
@@ -60,15 +63,17 @@ interface IDownloadManager {
     fun resumeDownload(id: Long)
     fun deleteDownload(id: Long, fromDisk: Boolean)
     fun deleteDownloads(ids: Collection<Long>, fromDisk: Boolean)
-    fun startHttpDownload(task: HttpDownloadTaskInfo, runNow: Boolean = true)
+    /** Returns the download's id: [task]'s, or a fresh one when that is already taken. */
+    fun startHttpDownload(task: HttpDownloadTaskInfo, runNow: Boolean = true): Long
     /** [maxPiece] is the segment count picked in the dialog; null keeps the captured video's own. */
     /** [subtitle] is one of the stream's tracks, saved beside the video; null saves none. */
+    /** Returns the new download's id, or null when the tracker no longer has [videoId]. */
     fun addVideoDownload(
         videoId: Long, fileName: String, categoryId: String?, targetFolder: String, maxPiece: Int? = null,
         subtitle: SubtitleTrack? = null,
-    )
-    fun startHlsDownload(task: HlsDownloadTaskInfo)
-    fun startDashDownload(task: DashDownloadTaskInfo)
+    ): Long?
+    fun startHlsDownload(task: HlsDownloadTaskInfo): Long
+    fun startDashDownload(task: DashDownloadTaskInfo): Long
 
     /**
      * Adds a batch. Its folder (`<folder>/<name>`) is created here and must be missing or empty;
@@ -117,6 +122,7 @@ class DownloadManager(
     private val config: EngineConfig get() = EngineContext.config
     private val ui: UiSink get() = EngineContext.ui
     private val hooks: PlatformHooks get() = EngineContext.hooks
+    private val storage: Storage get() = EngineContext.storage
 
     /** URL and ETag hashes of the HTTP downloads, for the New Download dialog's duplicate check. */
     val duplicates = DuplicateIndex(configDir, store)
@@ -326,6 +332,9 @@ class DownloadManager(
             }
         }
 
+        override val storage: Storage
+            get() = this@DownloadManager.storage
+
         override val appDir: String
             get() = configDir
         override val applySpeedLimit: Boolean
@@ -345,14 +354,19 @@ class DownloadManager(
          * The final name is resolved now ([resolveConflict]), so the clash window is milliseconds. A
          * same-folder rename never copies; one that fails (a Windows sharing violation from antivirus or
          * sync, a name taken in the meantime) is retried, and on failure the part file is left as it is.
+         *
+         * A rename refused with [TargetExistsException] means the name is taken even if the folder did
+         * not list it: on Android 11+ other apps' files are invisible to path lookups. That name is then
+         * treated as taken from the next attempt on.
          */
         private fun publishInFolder(
             fileName: String, part: StorageFile, callback: (finalName: String, folder: String) -> Unit
         ): CommitResult {
             val folder = part.folder
+            val refused = HashSet<String>()
             repeat(PUBLISH_ATTEMPTS) { attempt ->
                 if (attempt > 0) Thread.sleep(PUBLISH_RETRY_MS * attempt)
-                val (finalName, replace) = resolveConflict(folder, fileName)
+                val (finalName, replace) = resolveConflict(folder, fileName, refused)
                     ?: return CommitResult.Failed(DownloadError.OutputWriteError)
                 try {
                     folder.rename(part.name, finalName, replace)
@@ -360,6 +374,9 @@ class DownloadManager(
                     Logger.info("Published $part -> $finalName")
                     callback(finalName, folder.location)
                     return CommitResult.Success(fileName = finalName, outputDir = folder.location)
+                } catch (e: TargetExistsException) {
+                    Logger.error("XDM", "Unable to publish $part as $finalName: the name is taken", e)
+                    refused.add(finalName)
                 } catch (e: Exception) {
                     Logger.error("XDM", "Unable to publish $part as $finalName (attempt ${attempt + 1})", e)
                 }
@@ -373,11 +390,15 @@ class DownloadManager(
          * or renaming. Returns the name to use and whether it replaces an existing file, or null
          * when the conflict cannot be resolved.
          */
-        private fun resolveConflict(folder: StorageFolder, fileName: String): Pair<String, Boolean>? {
-            if (!folder.exists(fileName)) return fileName to false
+        private fun resolveConflict(
+            folder: StorageFolder, fileName: String, refused: Set<String> = emptySet()
+        ): Pair<String, Boolean>? {
+            val taken = { name: String -> name in refused || folder.exists(name) }
+            if (!taken(fileName)) return fileName to false
             return when {
-                config.overwriteExistingFiles -> fileName to true
-                config.autoRenameOnConflict -> uniqueFileName(fileName) { folder.exists(it) } to false
+                // A refused name could not be replaced either: it is not ours to overwrite.
+                config.overwriteExistingFiles && fileName !in refused -> fileName to true
+                config.autoRenameOnConflict -> uniqueFileName(fileName, taken) to false
                 else -> {
                     Logger.error("XDM", "$fileName exists and both overwrite and auto-rename are off")
                     null
@@ -431,7 +452,7 @@ class DownloadManager(
             DownloadType.Dash -> taskInfoDB.getDashTask(id)
             else -> null
         } ?: return null
-        return downloadHost.storage.folder(task.targetFolder).file(partFileName(id) + ext)
+        return storage.folder(task.targetFolder).file(partFileName(id) + ext)
     }
 
     /**
@@ -447,6 +468,8 @@ class DownloadManager(
         if (size <= 0) return
         val (folder, isTemp) = when (type) {
             DownloadType.Http -> (taskInfoDB.getHttpTask(id)?.targetFolder ?: return) to false
+            DownloadType.Hls -> (taskInfoDB.getHlsTask(id)?.tempDir ?: tempDirFor(id).absolutePath) to true
+            DownloadType.Dash -> (taskInfoDB.getDashTask(id)?.tempDir ?: tempDirFor(id).absolutePath) to true
             else -> tempDirFor(id).absolutePath to true
         }
         val free = runCatching { hooks.usableSpace(folder) }.getOrNull()?.takeIf { it > 0 } ?: return
@@ -496,6 +519,10 @@ class DownloadManager(
             ui.moveProgress(id, MovePhase.COPYING, percent)
         }
     }
+
+    /** Where a new streaming download into [targetFolder] keeps its segments. */
+    private fun streamingTempDir(targetFolder: String, id: Long): String =
+        EngineContext.host.streamingTempFolder(targetFolder) + File.separator + id
 
     /** The per-download working folder, created on demand. */
     private fun tempDirFor(id: Long) = File(config.tempFolder, id.toString()).apply { mkdirs() }
@@ -709,14 +736,14 @@ class DownloadManager(
     }
 
     /** The `.srt` a finished HLS/DASH download saved beside its video, if it picked a subtitle. */
-    private fun subtitleSidecar(rec: DbRecord): File? {
+    private fun subtitleSidecar(rec: DbRecord): StorageFile? {
         val track = when (rec.downloadType) {
             DownloadType.Hls -> taskInfoDB.getHlsTask(rec.id)?.subtitles
             DownloadType.Dash -> taskInfoDB.getDashTask(rec.id)?.subtitles
             else -> null
         }?.firstOrNull() ?: return null
         val video = finishedFile(rec) ?: return null
-        return File(video.parentFile, subtitleFileName(video.name, track.language)).takeIf { it.isFile }
+        return video.folder.file(subtitleFileName(video.name, track.language)).takeIf { it.exists }
     }
 
     /**
@@ -734,7 +761,7 @@ class DownloadManager(
             // under a name derived from the id, so the paths come from the task info (read before the
             // metadata goes).
             deleteTempFolders(id)
-            partFiles(id, rec.downloadType).forEach { if (it.isFile) Logger.info("XDM", "Delete file $it ${it.delete()}") }
+            partFiles(id, rec.downloadType).forEach { if (it.exists) Logger.info("XDM", "Delete file $it ${it.delete()}") }
         }
         deleteMetadata(id)
     }
@@ -759,6 +786,8 @@ class DownloadManager(
      * Windows, a symlink). Falls back to comparing absolute paths while either does not exist yet.
      */
     private fun sameFolder(a: String, b: String): Boolean {
+        if (a == b) return true
+        if (!isPath(a) || !isPath(b)) return false
         val fa = File(a)
         val fb = File(b)
         if (fa.absolutePath == fb.absolutePath) return true
@@ -766,13 +795,14 @@ class DownloadManager(
     }
 
     /** The partial files a download may have in its target folder (and a Change folder scratch file). */
-    private fun partFiles(id: Long, type: DownloadType): List<File> = when (type) {
+    private fun partFiles(id: Long, type: DownloadType): List<StorageFile> = when (type) {
         DownloadType.Http -> taskInfoDB.getHttpTask(id)?.let { t ->
-            listOf(File(t.targetFolder, partFileName(id)), File(t.targetFolder, "${partFileName(id)}.$id.part"))
+            val folder = storage.folder(t.targetFolder)
+            listOf(folder.file(partFileName(id)), folder.file("${partFileName(id)}.$id.part"))
         }.orEmpty()
 
         DownloadType.Hls, DownloadType.Dash -> listOf(".mp4", ".mkv").mapNotNull { ext ->
-            streamingOutputFile(id, type, ext)?.localPath?.let { File(it) }
+            streamingOutputFile(id, type, ext)
         }
 
         else -> emptyList()
@@ -797,7 +827,7 @@ class DownloadManager(
         return fresh
     }
 
-    override fun startHttpDownload(task: HttpDownloadTaskInfo, runNow: Boolean) {
+    override fun startHttpDownload(task: HttpDownloadTaskInfo, runNow: Boolean): Long {
         val id = uniqueDownloadId(task.id)
         if (id != task.id) return startHttpDownload(task.copy(id = id), runNow)
         Logger.info("Adding new download: ${task.id} ${task.url}")
@@ -823,30 +853,30 @@ class DownloadManager(
         if (runNow) {
             enqueue(task.id, resume = false)
         }
+        return task.id
     }
 
     override fun addVideoDownload(
         videoId: Long, fileName: String, categoryId: String?, targetFolder: String, maxPiece: Int?,
         subtitle: SubtitleTrack?,
-    ) {
+    ): Long? {
         // Each download of a detected video is a new download: copy the tracker's entry with a fresh
         // id instead of reusing (and mutating) it, so downloading the same video twice cannot share
         // records, task info, state or temp files.
         val tracker = CaptureContext.tracker
         tracker.getHttpVideo(videoId)?.let { source ->
-            startHttpDownload(
+            return startHttpDownload(
                 source.copy(
                     id = CoreUtils.uniqueId(), fileName = fileName, categoryId = categoryId,
                     targetFolder = targetFolder,
                     maxPiece = maxPiece ?: source.maxPiece,
                 )
             )
-            return
         }
 
         // The tracker's entry lists every subtitle the stream has; the download keeps the picked one.
         tracker.getHlsVideo(videoId)?.let { source ->
-            startHlsDownload(
+            return startHlsDownload(
                 source.copy(
                     id = CoreUtils.uniqueId(), fileName = fileName, categoryId = categoryId,
                     targetFolder = targetFolder,
@@ -854,10 +884,9 @@ class DownloadManager(
                     subtitles = listOfNotNull(subtitle),
                 )
             )
-            return
         }
 
-        tracker.getDashVideo(videoId)?.let { source ->
+        return tracker.getDashVideo(videoId)?.let { source ->
             startDashDownload(
                 source.copy(
                     id = CoreUtils.uniqueId(), fileName = fileName, categoryId = categoryId,
@@ -869,13 +898,13 @@ class DownloadManager(
         }
     }
 
-    override fun startHlsDownload(task: HlsDownloadTaskInfo) {
+    override fun startHlsDownload(task: HlsDownloadTaskInfo): Long {
         val id = uniqueDownloadId(task.id)
         // Copy rather than set tempDir on the caller's object.
-        return startHls(task.copy(id = id, tempDir = config.tempFolder + File.separator + id))
+        return startHls(task.copy(id = id, tempDir = streamingTempDir(task.targetFolder, id)))
     }
 
-    private fun startHls(task: HlsDownloadTaskInfo) {
+    private fun startHls(task: HlsDownloadTaskInfo): Long {
         taskInfoDB.saveHlsTask(task)
         store.add(
             DbRecord(
@@ -895,15 +924,17 @@ class DownloadManager(
         )
         ui.downloadAdded(task.id)
         enqueue(task.id, resume = false)
+
+        return task.id
     }
 
-    override fun startDashDownload(task: DashDownloadTaskInfo) {
+    override fun startDashDownload(task: DashDownloadTaskInfo): Long {
         val id = uniqueDownloadId(task.id)
         // Copy rather than set tempDir on the caller's object.
-        return startDash(task.copy(id = id, tempDir = config.tempFolder + File.separator + id))
+        return startDash(task.copy(id = id, tempDir = streamingTempDir(task.targetFolder, id)))
     }
 
-    private fun startDash(task: DashDownloadTaskInfo) {
+    private fun startDash(task: DashDownloadTaskInfo): Long {
         taskInfoDB.saveDashTask(task)
         store.add(
             DbRecord(
@@ -923,6 +954,8 @@ class DownloadManager(
         )
         ui.downloadAdded(task.id)
         enqueue(task.id, resume = false)
+
+        return task.id
     }
 
     override fun startBatchDownload(task: BatchDownloadTaskInfo): Boolean {
@@ -1023,13 +1056,13 @@ class DownloadManager(
         val rec = store.getById(id) ?: return ChangeFolderPlan.NOT_ALLOWED
         if (!rec.status.isStopped || id in moving || activeSessions.containsKey(id)) return ChangeFolderPlan.NOT_ALLOWED
         if (synchronized(queue) { queue.any { it.id == id } }) return ChangeFolderPlan.NOT_ALLOWED
-        val newFolder = File(folder).absolutePath
+        val newFolder = normalizeLocation(folder)
         return when (rec.downloadType) {
             DownloadType.Http -> {
                 val task = taskInfoDB.getHttpTask(id) ?: return ChangeFolderPlan.NOT_ALLOWED
                 if (sameFolder(task.targetFolder, newFolder)) return ChangeFolderPlan.SAME
                 val hasProgress = File(configDir, "$id.state").isFile
-                if (!hasProgress || File(task.targetFolder, partFileName(id)).isFile) ChangeFolderPlan.MOVE
+                if (!hasProgress || storage.folder(task.targetFolder).isFile(partFileName(id))) ChangeFolderPlan.MOVE
                 else ChangeFolderPlan.PART_UNAVAILABLE
             }
 
@@ -1044,7 +1077,7 @@ class DownloadManager(
     }
 
     override fun changeFolder(id: Long, folder: String, done: (ChangeFolderResult) -> Unit) {
-        val newFolder = File(folder).absolutePath
+        val newFolder = normalizeLocation(folder)
         // Claimed under both locks, so a resume, delete or queue start cannot slip in meanwhile.
         val previous = synchronized(queue) {
             if (activeSessions.containsKey(id) || queue.any { it.id == id }) return done(ChangeFolderResult.FAILED)
@@ -1081,8 +1114,8 @@ class DownloadManager(
      * at a complete file, so nothing needs recovering; at worst a stray copy is left behind.
      */
     private fun moveTo(id: Long, newFolder: String): ChangeFolderResult {
-        val folder = File(newFolder)
-        if (!folder.isDirectory && !folder.mkdirs()) return ChangeFolderResult.FAILED
+        val folder = storage.folder(newFolder)
+        if (!folder.create()) return ChangeFolderResult.FAILED
         taskInfoDB.getHlsTask(id)?.let { t ->
             // Segments stay in the temp folder; a partial mux in the old folder is simply muxed again.
             partFiles(id, DownloadType.Hls).forEach { it.delete() }
@@ -1100,23 +1133,29 @@ class DownloadManager(
         // The same folder spelled differently (case, a symlink): copying onto itself and then deleting
         // the "old" file would delete the only copy.
         if (sameFolder(task.targetFolder, newFolder)) return ChangeFolderResult.DONE
-        val source = File(task.targetFolder, partFileName(id))
-        if (!File(configDir, "$id.state").isFile || !source.isFile) {
+        val source = storage.folder(task.targetFolder).file(partFileName(id))
+        if (!File(configDir, "$id.state").isFile || !source.exists) {
             // Nothing written yet: only the folder changes.
             task.targetFolder = newFolder
             taskInfoDB.saveHttpTask(task)
             return ChangeFolderResult.DONE
         }
         val total = source.length().coerceAtLeast(1)
-        val target = File(folder, partFileName(id))
-        val error = FileUtils.copyFile(
-            source, target, id = id, replaceExisting = true,
-            phase = { enterMovePhase(id, it) },
-            progress = { copied ->
-                updateMoveProgress(id, (copied * 100 / total).toInt())
-                !moveCancelled.contains(id)
-            },
-        )
+        val target = folder.file(partFileName(id))
+        val progress = { copied: Long ->
+            updateMoveProgress(id, (copied * 100 / total).toInt())
+            !moveCancelled.contains(id)
+        }
+        val sourcePath = source.localPath
+        val targetPath = target.localPath
+        val error = if (sourcePath != null && targetPath != null) {
+            FileUtils.copyFile(
+                File(sourcePath), File(targetPath), id = id, replaceExisting = true,
+                phase = { enterMovePhase(id, it) }, progress = progress,
+            )
+        } else {
+            copyThroughStorage(source, target, phase = { enterMovePhase(id, it) }, progress = progress)
+        }
         return when (error) {
             null -> {
                 task.targetFolder = newFolder
@@ -1125,7 +1164,7 @@ class DownloadManager(
                 val recorded = taskInfoDB.saveHttpTask(task) &&
                         taskInfoDB.getHttpTask(id)?.targetFolder == newFolder
                 if (!recorded) {
-                    Logger.error("XDM", "Could not record the new folder of $id; keeping it in ${source.parent}")
+                    Logger.error("XDM", "Could not record the new folder of $id; keeping it in ${source.folder}")
                     target.delete()
                     return ChangeFolderResult.FAILED
                 }
@@ -1136,6 +1175,50 @@ class DownloadManager(
             DownloadError.Cancelled -> ChangeFolderResult.CANCELLED
             DownloadError.DiskSpaceError -> ChangeFolderResult.NO_SPACE
             else -> ChangeFolderResult.FAILED
+        }
+    }
+
+    /**
+     * [FileUtils.copyFile] for files at least one of which has no local path (a SAF document on Android):
+     * copies [source] into a scratch file beside [target], then renames it into place. Same results.
+     */
+    private fun copyThroughStorage(
+        source: StorageFile, target: StorageFile, phase: (MovePhase) -> Boolean, progress: (Long) -> Boolean,
+    ): DownloadError? {
+        if (!phase(MovePhase.COPYING)) return DownloadError.Cancelled
+        val scratch = target.folder.file("${target.name}.move")
+        try {
+            val size = source.length()
+            val free = target.folder.usableSpace()
+            if (free in 0 until size) return DownloadError.DiskSpaceError
+            source.folder.openRead(source.name).use { input ->
+                scratch.open(create = true).apply { setLength(0) }.asOutputStream().use { out ->
+                    val buf = ByteArray(COPY_BUFFER)
+                    var copied = 0L
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        copied += n
+                        if (!progress(copied)) {
+                            out.close()
+                            scratch.delete()
+                            return DownloadError.Cancelled
+                        }
+                    }
+                }
+            }
+            scratch.folder.force(scratch.name)
+            if (!phase(MovePhase.FINALIZING)) {
+                scratch.delete()
+                return DownloadError.Cancelled
+            }
+            target.folder.rename(scratch.name, target.name, replace = true)
+            return null
+        } catch (e: Exception) {
+            Logger.error("XDM", "Copy $source -> $target failed", e)
+            scratch.delete()
+            return DownloadError.OutputWriteError
         }
     }
 
@@ -1193,7 +1276,9 @@ class DownloadManager(
 
     /** Marks a freshly completed file as downloaded from the internet. A failure is only logged. */
     private fun markDownloaded(event: DownloadStatusInfo.FinalInfo) {
-        val file = File(event.finalOutputFolder, event.finalFileName)
+        // A document without a path (SAF) carries no mark.
+        val file = storage.folder(event.finalOutputFolder).file(event.finalFileName).localPath?.let { File(it) }
+            ?: return
         val type = synchronized(store) { store.getById(event.id)?.downloadType }
         if (type == DownloadType.Batch) return markBatchDownloaded(event.id)
         val source = when (type) {
@@ -1218,7 +1303,7 @@ class DownloadManager(
         for (f in state.files) {
             val name = f.finalName ?: continue
             if (f.status.get() != ChunkStatus.Finished) continue
-            val file = File(state.batchFolder, name)
+            val file = storage.folder(state.batchFolder).file(name).localPath?.let { File(it) } ?: continue
             try {
                 hooks.markDownloadedFile(file, DownloadSource(task.items[f.index].url, task.origin))
             } catch (e: Exception) {
@@ -1238,8 +1323,16 @@ class DownloadManager(
     }
 
     private companion object {
+        const val COPY_BUFFER = 1 shl 20
+
         /** How many times a publish rename is tried, waiting a little longer each time. */
         const val PUBLISH_ATTEMPTS = 5
         const val PUBLISH_RETRY_MS = 200L
     }
 }
+
+/** Whether [location] is a file system path rather than a provider location (a SAF tree on Android). */
+internal fun isPath(location: String) = !location.startsWith("content:")
+
+/** A location as recorded: paths made absolute, provider locations unchanged. */
+internal fun normalizeLocation(location: String) = if (isPath(location)) File(location).absolutePath else location

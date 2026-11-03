@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name" translatable="false">XDM</string>
     <string name="tab_browser">Browser</string>
-    <string name="tab_downloads">Downloads</string>
-    <string name="tab_files">Files</string>
+    <string name="tab_downloads">Downloading</string>
+    <string name="tab_files">Finished</string>
     <string name="placeholder_downloads">No downloads in progress</string>
     <string name="placeholder_files">No finished downloads</string>
 
@@ -152,14 +152,117 @@
         <item quantity="other">Show the video button, %d videos found</item>
     </plurals>
     <string name="video_close_target">Drop here to move the video button into the address bar</string>
-    <!-- Until the download engine is wired in, picking a video shows what was captured. -->
-    <string name="video_offer_title">%1$s</string>
-    <string name="video_offer_body">%1$s\n\n%2$s\n\nDownloading arrives with the download manager.</string>
-    <string name="video_offer_copy">Copy link</string>
-    <string name="video_size_unknown">Size unknown</string>
-
-    <!-- Downloads from pages (until the engine is wired in) -->
-    <string name="download_detected">Download: %1$s</string>
     <string name="page_crashed">The page stopped working and was reloaded</string>
     <string name="no_app_for_link">No app can open this link</string>
+
+    <!-- Downloads -->
+    <string name="channel_progress">Downloads in progress</string>
+    <string name="channel_done">Finished downloads</string>
+    <string name="channel_problems">Download problems</string>
+    <plurals name="notify_downloading">
+        <item quantity="one">Downloading %d file</item>
+        <item quantity="other">Downloading %d files</item>
+    </plurals>
+    <string name="notify_waiting">Waiting to start</string>
+    <string name="notify_completed">Download complete. Tap to open.</string>
+    <string name="notify_paused_title">Downloads paused</string>
+    <string name="notify_paused_body">Android paused downloads after running a long time in the background. Tap to continue.</string>
+    <string name="error_needs_grant">XDM can\'t write to this folder. Tap to choose it in the system picker and allow access.</string>
+    <string name="error_disk">Could not write the file. The storage may be full or removed.</string>
+    <string name="error_network">Network error. Retry when you\'re online.</string>
+    <string name="error_link_expired">The link expired. Open the page again to get a fresh one.</string>
+    <string name="error_output">Could not save the finished file in its folder.</string>
+    <string name="error_generic">Download failed.</string>
+    <string name="new_download">New download</string>
+    <string name="storage_settings">Storage</string>
+    <string name="status_queued">Queued</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_assembling">Joining %1$d%%</string>
+    <string name="status_moving">Moving %1$d%%</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_retry">Retry</string>
+    <string name="space_warning">%1$s may be too full: the file needs %2$s, %3$s is free</string>
+    <string name="action_delete">Remove from list</string>
+    <string name="action_delete_file">Delete file</string>
+    <string name="action_open">Open</string>
+    <string name="action_share">Share</string>
+    <string name="action_download">Download</string>
+    <string name="action_allow_folder">Allow access to folder</string>
+    <string name="file_missing">The file is no longer there</string>
+    <string name="no_app_for_file">No app can open this file</string>
+    <string name="new_download_url">Address (URL)</string>
+    <string name="new_download_name">File name</string>
+    <string name="new_download_invalid">Enter a web address starting with http or https</string>
+    <string name="save_in">Save downloads in</string>
+    <string name="save_in_volume">%1$s: Download/XDM</string>
+    <string name="save_in_other">Another folder…</string>
+    <string name="save_in_current">Now: %1$s</string>
+    <string name="segments_on_phone">Keep temporary files of streaming videos on phone storage</string>
+    <string name="segments_on_phone_hint">Off: they stay on the storage the video is saved to, so phone space isn\'t needed.</string>
+    <string name="sort_by_type">Sort into folders by type</string>
+    <string name="folder_pick_hint">Tap \"Use this folder\" so XDM can keep writing here.</string>
+    <string name="folder_not_usable">XDM can\'t write to that folder</string>
+    <!-- New download and video download sheets -->
+    <string name="field_address">Address</string>
+    <string name="field_file">File</string>
+    <string name="field_category">Category</string>
+    <string name="field_save_to">Save to</string>
+    <string name="field_segments">Segments</string>
+    <string name="field_size">Size</string>
+    <string name="field_subtitles">Subtitles</string>
+    <string name="category_none">None</string>
+    <string name="category_documents">Documents</string>
+    <string name="category_compressed">Compressed</string>
+    <string name="category_music">Music</string>
+    <string name="category_video">Video</string>
+    <string name="category_programs">Programs</string>
+    <string name="save_to_category">Folder for %1$s</string>
+    <string name="save_to_base">Download folder</string>
+    <string name="free_space">%1$s free on this storage</string>
+    <string name="free_space_low">Not enough space: %1$s free, the file needs %2$s</string>
+    <string name="segments_less">Fewer segments</string>
+    <string name="segments_more">More segments</string>
+    <string name="action_later">Later</string>
+    <string name="download_added">%1$s added to Downloads</string>
+    <string name="video_download">Download video</string>
+    <string name="video_gone">This video is no longer available. Play it again on the page.</string>
+    <string name="file_name_missing">Enter a file name</string>
+    <string name="subtitles_none">None</string>
+    <string name="subtitle_forced">%1$s (forced)</string>
+
+    <!-- Progress sheet -->
+    <string name="progress_downloading">Downloading %1$d%%</string>
+    <string name="progress_starting">Starting…</string>
+    <string name="progress_complete">Download complete</string>
+    <string name="progress_downloaded">Downloaded</string>
+    <string name="action_open_file">Open file</string>
+    <string name="action_open_folder">Open folder</string>
+    <string name="progress_speed">Speed</string>
+    <string name="progress_time_left">Time left</string>
+    <string name="progress_speed_value">%1$s/s</string>
+    <string name="action_hide">Hide</string>
+    <string name="action_show_in_downloads">Show in Downloads</string>
+
+    <!-- Download and file lists -->
+    <string name="filter_all">All</string>
+    <string name="filter_downloading">Active</string>
+    <string name="filter_queued">Queued</string>
+    <string name="filter_paused">Paused</string>
+    <string name="filter_failed">Failed</string>
+    <string name="placeholder_filter">Nothing here</string>
+    <string name="action_pause_all">Pause all</string>
+    <string name="action_resume_all">Resume all</string>
+    <string name="action_delete_download">Delete</string>
+    <string name="delete_download_title">Delete %1$s?</string>
+    <string name="delete_download_body">The part downloaded so far is deleted too.</string>
+    <string name="selection_count">%1$d selected</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_end_selection">Done</string>
+    <plurals name="delete_selected_title">
+        <item quantity="one">Delete %1$d item?</item>
+        <item quantity="other">Delete %1$d items?</item>
+    </plurals>
+    <string name="delete_selected_body">Unfinished parts are deleted with them.</string>
 </resources>

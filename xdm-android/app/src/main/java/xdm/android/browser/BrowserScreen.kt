@@ -5,7 +5,6 @@
 package xdm.android.browser
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -45,6 +44,7 @@ import android.widget.TextView
 import android.widget.Toast
 import xdm.android.AppServices
 import xdm.android.BarsController
+import xdm.android.BottomSheet
 import xdm.android.R
 import xdm.android.adblock.FilterListsDialog
 import xdm.android.capture.VideoButton
@@ -133,10 +133,12 @@ class BrowserScreen(
         homeShortcuts.setOnItemClickListener { _, _, position, _ -> load(shortcutAdapter.pages[position].url) }
         homeShortcuts.setOnItemLongClickListener { _, _, position, _ ->
             val page = shortcutAdapter.pages[position]
-            AlertDialog.Builder(activity)
-                .setMessage(activity.getString(R.string.shortcut_remove, page.title.ifBlank { UrlInput.display(page.url) }))
-                .setPositiveButton(R.string.library_remove) { _, _ -> library.removeBookmark(page.url) { refreshShortcuts() } }
-                .setNegativeButton(android.R.string.cancel, null)
+            BottomSheet(activity, null)
+                .message(activity.getString(R.string.shortcut_remove, page.title.ifBlank { UrlInput.display(page.url) }))
+                .buttons(R.string.library_remove) {
+                    library.removeBookmark(page.url) { refreshShortcuts() }
+                    true
+                }
                 .show()
             true
         }
@@ -458,20 +460,17 @@ class BrowserScreen(
         }
         bindPopups()
         popups.setOnClickListener {
-            AlertDialog.Builder(activity)
-                .setTitle(R.string.site_popups)
-                .setSingleChoiceItems(popupLabels, sites.get(host).popups) { choice, which ->
+            BottomSheet(activity, activity.getString(R.string.site_popups))
+                .choices(popupLabels.toList(), sites.get(host).popups) { which ->
                     sites.setPopups(host, which)
                     bindPopups()
-                    choice.dismiss()
                 }
                 .show()
         }
-        AlertDialog.Builder(activity)
-            .setTitle(UrlInput.display(tab.url))
-            .setView(view)
-            .setPositiveButton(R.string.action_done, null)
-            .setOnDismissListener { if (changed) reload() }
+        BottomSheet(activity, UrlInput.display(tab.url))
+            .addFull(view)
+            .button(R.string.action_done) { true }
+            .apply { setOnDismissListener { if (changed) reload() } }
             .show()
     }
 
@@ -614,10 +613,9 @@ class BrowserScreen(
             add(R.string.image_copy) { copy(image) }
         }
         if (labels.isEmpty()) return
-        AlertDialog.Builder(activity)
-            .setTitle(link ?: image)
-            .setItems(labels.toTypedArray()) { _, which -> actions[which]() }
-            .show()
+        val sheet = BottomSheet(activity, link ?: image)
+        labels.forEachIndexed { i, label -> sheet.item(label, actions[i]) }
+        sheet.show()
     }
 
     private fun copy(text: String) {
@@ -631,9 +629,18 @@ class BrowserScreen(
 
     // region BrowserUi
 
+    /**
+     * The page handed a link over as a download: offers it with the headers of the request that led
+     * there, the tab's cookies for it, and the page as its origin.
+     */
     override fun onDownloadRequested(tab: BrowserTab, url: String, contentDisposition: String?, mimeType: String?) {
-        val name = URLUtil.guessFileName(url, contentDisposition, mimeType)
-        Toast.makeText(activity, activity.getString(R.string.download_detected, name), Toast.LENGTH_LONG).show()
+        val seen = AppServices.observedRequests.find(url)?.headers.orEmpty()
+        val headers = seen.filterKeys { !it.equals("Cookie", ignoreCase = true) }.mapValues { listOf(it.value) }
+        val cookie = android.webkit.CookieManager.getInstance().getCookie(url)
+        xdm.android.download.NewDownloadDialog.show(
+            activity, url, headers = headers.takeIf { it.isNotEmpty() }, cookie = cookie, origin = tab.url,
+            contentDisposition = contentDisposition, mimeType = mimeType,
+        )
     }
 
     override fun onPopupHeld(tab: BrowserTab) {
@@ -659,29 +666,29 @@ class BrowserScreen(
     override fun showJsDialog(tab: BrowserTab, kind: Int, message: String, defaultValue: String?, result: JsResult) {
         tab.dialogCount++
         val input = if (kind == DIALOG_PROMPT) EditText(activity).apply { setText(defaultValue) } else null
-        val builder = AlertDialog.Builder(activity)
-            .setTitle(UrlInput.display(tab.url))
-            .setMessage(message)
-            .setOnCancelListener { result.cancel() }
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                if (input != null) (result as JsPromptResult).confirm(input.text.toString()) else result.confirm()
-            }
-        if (input != null) {
-            val padding = (20 * activity.resources.displayMetrics.density).toInt()
-            builder.setView(FrameLayout(activity).apply {
-                setPadding(padding, 0, padding, 0)
-                addView(input)
-            })
-        }
-        if (kind != DIALOG_ALERT) builder.setNegativeButton(android.R.string.cancel) { _, _ -> result.cancel() }
+        val sheet = BottomSheet(activity, UrlInput.display(tab.url)).message(message)
+        if (input != null) sheet.add(input)
+        // Back or a tap outside cancels; every button answers the page itself.
+        sheet.setOnCancelListener { result.cancel() }
         // From the second dialog on, the page can be told to stop.
         if (tab.dialogCount >= 2) {
-            builder.setNeutralButton(R.string.dialog_stop) { _, _ ->
+            sheet.neutral(R.string.dialog_stop) {
                 tab.dialogsStopped = true
                 result.cancel()
+                true
             }
         }
-        builder.show()
+        if (kind != DIALOG_ALERT) {
+            sheet.button(android.R.string.cancel) {
+                result.cancel()
+                true
+            }
+        }
+        sheet.button(android.R.string.ok) {
+            if (input != null) (result as JsPromptResult).confirm(input.text.toString()) else result.confirm()
+            true
+        }
+        sheet.show()
     }
 
     override fun showCustomView(view: View, callback: WebChromeClient.CustomViewCallback) {

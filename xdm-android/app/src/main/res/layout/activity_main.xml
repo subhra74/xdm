@@ -17,17 +17,13 @@
             android:id="@+id/tab_browser_content"
             layout="@layout/browser_screen" />
 
-        <TextView
+        <include
             android:id="@+id/tab_downloads_content"
-            style="@style/Xdm.Placeholder"
-            android:background="@color/window_background"
-            android:text="@string/placeholder_downloads" />
+            layout="@layout/download_list" />
 
-        <TextView
+        <include
             android:id="@+id/tab_files_content"
-            style="@style/Xdm.Placeholder"
-            android:background="@color/window_background"
-            android:text="@string/placeholder_files" />
+            layout="@layout/download_list" />
     </FrameLayout>
 
     <LinearLayout
