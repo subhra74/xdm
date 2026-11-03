@@ -13,6 +13,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.content.res.Configuration
 import android.os.Build
+import android.graphics.Typeface
 import android.os.Bundle
 import android.util.Log
 import android.util.TypedValue
@@ -34,7 +35,8 @@ import kotlin.concurrent.thread
  */
 class MainActivity : Activity() {
     private lateinit var tabs: List<Tab>
-    private lateinit var tabButtons: List<TextView>
+    private lateinit var tabButtons: List<View>
+    private lateinit var tabLabels: List<TextView>
     private lateinit var bars: BarsController
     private lateinit var browser: BrowserScreen
     private lateinit var downloadList: DownloadListScreen
@@ -58,6 +60,7 @@ class MainActivity : Activity() {
         browser = BrowserScreen(this, browserRoot, tabManager, bars) { select(1) }
 
         tabButtons = listOf(findViewById(R.id.tab_browser), findViewById(R.id.tab_downloads), findViewById(R.id.tab_files))
+        tabLabels = listOf(findViewById(R.id.tab_browser_label), findViewById(R.id.tab_downloads_label), findViewById(R.id.tab_files_label))
         tabs = listOf(
             Tab(browserRoot, tabButtons[0]),
             Tab(findViewById(R.id.tab_downloads_content), tabButtons[1]),
@@ -104,7 +107,7 @@ class MainActivity : Activity() {
         Log.d(TabManager.TAG, "MainActivity ${System.identityHashCode(this)} configuration changed, not recreated")
         bars.applySizing()
         val textSize = resources.getDimension(R.dimen.tab_bar_text_size)
-        tabButtons.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize) }
+        tabLabels.forEach { it.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize) }
         browser.applySizing()
     }
 
@@ -253,6 +256,7 @@ class MainActivity : Activity() {
         tabs.forEachIndexed { i, tab ->
             tab.content.visibility = if (i == index) View.VISIBLE else View.GONE
             tab.button.isSelected = i == index
+            tabLabels[i].typeface = if (i == index) MEDIUM else Typeface.DEFAULT
         }
         bars.enabled = index == 0
         if (wasBrowser != (index == 0)) browser.setVisible(index == 0)
@@ -261,6 +265,7 @@ class MainActivity : Activity() {
     private class Tab(val content: View, val button: View)
 
     private companion object {
+        val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         const val STATE_TAB = "tab"
         const val REQUEST_FOLDER = 7101
         const val REQUEST_PERMISSIONS = 7102

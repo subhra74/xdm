@@ -6,6 +6,7 @@ package xdm.android
 
 import android.app.Dialog
 import android.content.Context
+import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.util.TypedValue
 import android.view.Gravity
@@ -29,29 +30,31 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
     private val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val buttonBar = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.END
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
         visibility = View.GONE
-        setPadding(dp(8), 0, dp(8), dp(4))
+        setPadding(dp(16), dp(8), dp(16), dp(8))
     }
+
+    /** The buttons on the right, in order; the last is the main action and gets the filled style. */
+    private val rightButtons = mutableListOf<Button>()
 
     init {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(context.getColor(R.color.popup_background))
+            setBackgroundResource(R.drawable.sheet_bg)
             setPadding(0, 0, 0, dp(8))
         }
+        root.addView(handle(context))
         if (title != null) {
             root.addView(TextView(context).apply {
                 text = title
                 setTextColor(context.getColor(R.color.text_primary))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                paint.isFakeBoldText = true
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 maxLines = 2
-                setPadding(dp(16), dp(14), dp(16), dp(8))
+                setPadding(dp(16), dp(8), dp(16), dp(8))
             })
-            root.addView(View(context).apply { setBackgroundColor(context.getColor(R.color.divider)) },
-                ViewGroup.LayoutParams.MATCH_PARENT, 1)
         }
         // Long content (a big menu, a short screen) scrolls inside the sheet.
         root.addView(ScrollView(context).apply { addView(body) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -68,6 +71,19 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
     }
 
     private fun dp(v: Int) = (v * density).toInt()
+
+    private companion object {
+        /** The drag handle at the top of a sheet; the video picker draws the same one in its layout. */
+        fun handle(context: Context): View = View(context).apply {
+            setBackgroundResource(R.drawable.sheet_handle)
+            val density = context.resources.displayMetrics.density
+            layoutParams = LinearLayout.LayoutParams((32 * density).toInt(), (4 * density).toInt()).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = (12 * density).toInt()
+                bottomMargin = (8 * density).toInt()
+            }
+        }
+    }
 
     /** A menu row: tapping it closes the sheet, then runs [action]. */
     fun item(label: CharSequence, action: () -> Unit): BottomSheet {
@@ -156,7 +172,12 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
     /** [button], returning the button itself so its label can change while the sheet is open. */
     fun buttonView(label: Int, action: () -> Boolean): Button {
         buttonBar.visibility = View.VISIBLE
-        return textButton(label) { if (action()) dismiss() }.also { buttonBar.addView(it) }
+        return textButton(label) { if (action()) dismiss() }.also {
+            buttonBar.addView(it, buttonParams())
+            rightButtons.lastOrNull()?.let { previous -> style(previous, filled = false) }
+            rightButtons.add(it)
+            style(it, filled = true)
+        }
     }
 
     /** A button on the left, apart from the others (a third choice such as "Add list"). */
@@ -169,15 +190,32 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
     fun neutralView(label: Int, action: () -> Boolean): Button {
         buttonBar.visibility = View.VISIBLE
         val button = textButton(label) { if (action()) dismiss() }
-        buttonBar.addView(button, 0)
+        buttonBar.addView(button, 0, buttonParams(start = 0))
         buttonBar.addView(View(context), 1, LinearLayout.LayoutParams(0, 0, 1f))
         return button
     }
 
+    /** A Material-style button: sentence case, medium weight, a 40dp pill; a text button until [style]d. */
     private fun textButton(label: Int, onClick: () -> Unit) =
-        Button(context, null, android.R.attr.borderlessButtonStyle).apply {
+        Button(context, null, 0, 0).apply {
             setText(label)
-            setTextColor(context.getColor(R.color.accent))
+            isAllCaps = false
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            gravity = Gravity.CENTER
+            minWidth = 0
+            minimumWidth = 0
+            stateListAnimator = null
+            style(this, filled = false)
             setOnClickListener { onClick() }
         }
+
+    private fun style(button: Button, filled: Boolean) {
+        button.setBackgroundResource(if (filled) R.drawable.button_filled_bg else R.drawable.button_text_bg)
+        button.setTextColor(context.getColor(if (filled) R.color.fab_icon else R.color.accent))
+        val side = dp(if (filled) 24 else 12)
+        button.setPadding(side, 0, side, 0)
+    }
+
+    private fun buttonParams(start: Int = 8) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginStart = dp(start) }
 }

@@ -11,7 +11,7 @@
     <LinearLayout
         android:id="@+id/list_bar"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/toolbar_button"
+        android:layout_height="@dimen/toolbar_height"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="16dp"
@@ -23,22 +23,23 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:singleLine="true"
+            android:fontFamily="sans-serif-medium"
             android:textColor="@color/text_primary"
-            android:textSize="18sp" />
+            android:textSize="22sp" />
 
         <ImageButton
             android:id="@+id/list_menu"
             style="@style/Xdm.ToolbarButton"
             android:contentDescription="@string/action_menu"
             android:src="@drawable/ic_more"
-            android:tint="@color/text_secondary" />
+            android:tint="@color/text_primary" />
     </LinearLayout>
 
     <!-- Selection: Done, the count, Select all, and what can be done to all of them. -->
     <LinearLayout
         android:id="@+id/list_select_bar"
         android:layout_width="match_parent"
-        android:layout_height="@dimen/toolbar_button"
+        android:layout_height="@dimen/toolbar_height"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="4dp"
@@ -50,7 +51,7 @@
             style="@style/Xdm.ToolbarButton"
             android:contentDescription="@string/action_end_selection"
             android:src="@drawable/ic_close"
-            android:tint="@color/text_secondary" />
+            android:tint="@color/text_primary" />
 
         <TextView
             android:id="@+id/select_count"
@@ -59,6 +60,7 @@
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:singleLine="true"
+            android:fontFamily="sans-serif-medium"
             android:textColor="@color/text_primary"
             android:textSize="18sp" />
 
@@ -67,42 +69,42 @@
             style="@style/Xdm.ToolbarButton"
             android:contentDescription="@string/action_select_all"
             android:src="@drawable/ic_select_all"
-            android:tint="@color/text_secondary" />
+            android:tint="@color/text_primary" />
 
         <ImageButton
             android:id="@+id/select_pause"
             style="@style/Xdm.ToolbarButton"
             android:contentDescription="@string/action_pause"
             android:src="@drawable/ic_pause"
-            android:tint="@color/text_secondary" />
+            android:tint="@color/text_primary" />
 
         <ImageButton
             android:id="@+id/select_resume"
             style="@style/Xdm.ToolbarButton"
             android:contentDescription="@string/action_resume"
             android:src="@drawable/ic_play"
-            android:tint="@color/text_secondary" />
+            android:tint="@color/text_primary" />
 
         <ImageButton
             android:id="@+id/select_share"
             style="@style/Xdm.ToolbarButton"
             android:contentDescription="@string/action_share"
             android:src="@drawable/ic_share"
-            android:tint="@color/text_secondary" />
+            android:tint="@color/text_primary" />
 
         <ImageButton
             android:id="@+id/select_delete"
             style="@style/Xdm.ToolbarButton"
             android:contentDescription="@string/action_delete_download"
             android:src="@drawable/ic_delete"
-            android:tint="@color/text_secondary" />
+            android:tint="@color/text_primary" />
     </LinearLayout>
 
     <!-- Status filters (Downloads) or categories (Files), filled in by DownloadListScreen. -->
     <HorizontalScrollView
         android:id="@+id/list_tabs_scroll"
         android:layout_width="match_parent"
-        android:layout_height="40dp"
+        android:layout_height="44dp"
         android:fillViewport="true"
         android:scrollbars="none">
 
@@ -128,8 +130,8 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:divider="@color/divider"
-            android:dividerHeight="1px"
+            android:divider="@null"
+            android:paddingTop="6dp"
             android:paddingBottom="88dp" />
 
         <TextView

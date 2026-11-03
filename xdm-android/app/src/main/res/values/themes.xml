@@ -38,6 +38,37 @@
         <item name="android:singleLine">true</item>
     </style>
 
+    <!-- A navigation bar item: an icon with the selected pill behind it, over its label. Selection reaches
+         both children from the item (ViewGroup.setSelected). -->
+    <style name="Xdm.NavItem" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+    </style>
+
+    <style name="Xdm.NavIcon" parent="">
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">28dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">@drawable/nav_indicator_bg</item>
+        <item name="android:tint">@color/nav_icon</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="Xdm.NavLabel" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:textColor">@color/nav_label</item>
+        <item name="android:textSize">@dimen/tab_bar_text_size</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
     <style name="Xdm.ToolbarButton" parent="">
         <item name="android:layout_width">@dimen/toolbar_button</item>
         <item name="android:layout_height">@dimen/toolbar_button</item>
@@ -57,8 +88,8 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">@dimen/menu_row_height</item>
         <item name="android:gravity">center_vertical</item>
-        <item name="android:paddingStart">14dp</item>
-        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
         <item name="android:drawablePadding">14dp</item>
         <item name="android:drawableTint">@color/text_secondary</item>
         <item name="android:textColor">@color/text_primary</item>
@@ -145,8 +176,8 @@
         <item name="android:layout_width">wrap_content</item>
         <item name="android:layout_height">match_parent</item>
         <item name="android:gravity">center</item>
-        <item name="android:paddingStart">14dp</item>
-        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
         <item name="android:background">@drawable/list_tab_bg</item>
         <item name="android:textColor">@color/tab_text</item>
         <item name="android:textSize">14sp</item>

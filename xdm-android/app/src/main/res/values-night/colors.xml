@@ -20,4 +20,21 @@
     <color name="fab_badge_text">#FF3C0A06</color>
     <!-- Failed downloads and low-space warnings. -->
     <color name="danger">#FFF28B82</color>
+    <color name="primary_container">#FF22395F</color>
+    <color name="on_primary_container">#FFD9E3FB</color>
+    <color name="sheet_handle">#4DFFFFFF</color>
+    <color name="type_video_bg">#FF4B1528</color>
+    <color name="type_video_fg">#FFF4C0D1</color>
+    <color name="type_music_bg">#FF04342C</color>
+    <color name="type_music_fg">#FF9FE1CB</color>
+    <color name="type_archive_bg">#FF412402</color>
+    <color name="type_archive_fg">#FFFAC775</color>
+    <color name="type_document_bg">#FF042C53</color>
+    <color name="type_document_fg">#FFB5D4F4</color>
+    <color name="type_app_bg">#FF26215C</color>
+    <color name="type_app_fg">#FFCECBF6</color>
+    <color name="type_image_bg">#FF4A1B0C</color>
+    <color name="type_image_fg">#FFF5C4B3</color>
+    <color name="type_other_bg">#FF2C2C2A</color>
+    <color name="type_other_fg">#FFD3D1C7</color>
 </resources>

@@ -46,6 +46,7 @@ import xdm.android.AppServices
 import xdm.android.BarsController
 import xdm.android.BottomSheet
 import xdm.android.R
+import xdm.android.Tints
 import xdm.android.adblock.FilterListsDialog
 import xdm.android.capture.VideoButton
 
@@ -893,7 +894,12 @@ class BrowserScreen(
             val page = pages[position]
             val name = page.title.ifBlank { UrlInput.display(page.url) }
             // The title's first letter: hosts often start with "en." or "m.", which says nothing.
-            tile.findViewById<TextView>(R.id.shortcut_letter).text = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
+            tile.findViewById<TextView>(R.id.shortcut_letter).apply {
+                text = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
+                val tint = Tints.forKey(page.url)
+                backgroundTintList = activity.getColorStateList(tint.background)
+                setTextColor(activity.getColor(tint.foreground))
+            }
             tile.findViewById<TextView>(R.id.shortcut_title).text = name
             tile.contentDescription = name
             return tile

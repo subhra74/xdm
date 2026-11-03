@@ -34,22 +34,46 @@
         android:background="@drawable/tab_bar_bg"
         android:orientation="horizontal">
 
-        <TextView
+        <LinearLayout
             android:id="@+id/tab_browser"
-            style="@style/Xdm.TabButton"
-            android:drawableTop="@drawable/ic_globe"
-            android:text="@string/tab_browser" />
+            style="@style/Xdm.NavItem">
 
-        <TextView
+            <ImageView
+                style="@style/Xdm.NavIcon"
+                android:src="@drawable/ic_globe" />
+
+            <TextView
+                android:id="@+id/tab_browser_label"
+                style="@style/Xdm.NavLabel"
+                android:text="@string/tab_browser" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/tab_downloads"
-            style="@style/Xdm.TabButton"
-            android:drawableTop="@drawable/ic_download"
-            android:text="@string/tab_downloads" />
+            style="@style/Xdm.NavItem">
 
-        <TextView
+            <ImageView
+                style="@style/Xdm.NavIcon"
+                android:src="@drawable/ic_download" />
+
+            <TextView
+                android:id="@+id/tab_downloads_label"
+                style="@style/Xdm.NavLabel"
+                android:text="@string/tab_downloads" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/tab_files"
-            style="@style/Xdm.TabButton"
-            android:drawableTop="@drawable/ic_folder"
-            android:text="@string/tab_files" />
+            style="@style/Xdm.NavItem">
+
+            <ImageView
+                style="@style/Xdm.NavIcon"
+                android:src="@drawable/ic_folder" />
+
+            <TextView
+                android:id="@+id/tab_files_label"
+                style="@style/Xdm.NavLabel"
+                android:text="@string/tab_files" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

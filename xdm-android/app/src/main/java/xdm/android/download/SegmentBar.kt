@@ -32,11 +32,12 @@ class SegmentBar @JvmOverloads constructor(context: Context, attrs: AttributeSet
     private var indeterminate = false
     private var phase = 0f
 
-    fun set(segments: LongArray?, progress: Int, indeterminate: Boolean, active: Boolean) {
+    /** [failed] fills in the danger colour, so a failed download's parts stand out from paused ones. */
+    fun set(segments: LongArray?, progress: Int, indeterminate: Boolean, active: Boolean, failed: Boolean = false) {
         this.segments = segments ?: LongArray(0)
         this.progress = progress.coerceIn(0, 100)
         this.indeterminate = indeterminate
-        fill.color = context.getColor(if (active) R.color.accent else R.color.text_hint)
+        fill.color = context.getColor(if (failed) R.color.danger else if (active) R.color.accent else R.color.text_hint)
         invalidate()
     }
 

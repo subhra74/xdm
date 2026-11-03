@@ -5,6 +5,7 @@
 package xdm.android.download
 
 import android.content.Context
+import android.graphics.Typeface
 import android.text.format.DateUtils
 import android.view.LayoutInflater
 import android.view.View
@@ -21,6 +22,8 @@ import android.widget.TextView
 import xdm.android.BottomSheet
 import xdm.android.MainActivity
 import xdm.android.R
+import xdm.android.Tint
+import xdm.android.Tints
 import xdm.core.util.FormatHelper
 import xdm.manager.DbRecord
 import xdm.manager.RecordStatus
@@ -198,7 +201,10 @@ class DownloadListScreen(
     private fun selectFilter(index: Int) {
         filter = index
         prefs.edit().putInt(prefKey, index).apply()
-        for (i in 0 until tabRow.childCount) tabRow.getChildAt(i).isSelected = i == index
+        for (i in 0 until tabRow.childCount) (tabRow.getChildAt(i) as TextView).apply {
+            isSelected = i == index
+            typeface = if (i == index) MEDIUM else Typeface.DEFAULT
+        }
         // The remembered tab may be past the screen's edge.
         tabRow.getChildAt(index)?.let { tab ->
             tabScroll.post {
@@ -342,7 +348,9 @@ class DownloadListScreen(
         view.isActivated = ticked
         view.findViewById<ImageView>(R.id.row_icon).apply {
             setImageResource(if (ticked) R.drawable.ic_row_selected else FileTypes.icon(rec.fileName))
-            imageTintList = activity.getColorStateList(if (ticked) R.color.accent else R.color.text_secondary)
+            val tint = if (ticked) Tint(R.color.primary_container, R.color.on_primary_container) else Tints.forFile(rec.fileName)
+            backgroundTintList = activity.getColorStateList(tint.background)
+            imageTintList = activity.getColorStateList(tint.foreground)
         }
         // While selecting, a tap anywhere on the row ticks it.
         view.findViewById<View>(R.id.row_more).visibility = if (finished && !selecting) View.VISIBLE else View.GONE
@@ -365,6 +373,7 @@ class DownloadListScreen(
         bar.set(
             downloads.host.ui.segments(rec.id), rec.progress,
             indeterminate = running && rec.size <= 0 && rec.downloaded <= 0, active = running || rec.status == RecordStatus.ASSEMBLING,
+            failed = rec.status == RecordStatus.ERROR,
         )
         val (icon, label) = when (rec.status) {
             RecordStatus.DOWNLOADING, RecordStatus.READY -> R.drawable.ic_pause_circle to R.string.action_pause
@@ -395,5 +404,6 @@ class DownloadListScreen(
         const val MENU_PAUSE_ALL = 1
         const val MENU_RESUME_ALL = 2
         const val MENU_STORAGE = 3
+        val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 }

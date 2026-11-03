@@ -79,10 +79,10 @@ class DestinationRows(
     val sizeInfo = TextView(activity).apply {
         setTextColor(activity.getColor(R.color.text_primary))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-        // Lines up with the category's value beside it.
+        // Lines up with the category's value beside it; only as wide as its text needs.
         minHeight = dp(44)
-        minWidth = dp(88)
-        gravity = Gravity.CENTER_VERTICAL
+        gravity = Gravity.CENTER
+        isSingleLine = true
         text = "---"
     }
     private val space = TextView(activity).apply {
@@ -228,13 +228,21 @@ class DestinationRows(
         return dir?.usableSpace?.takeIf { it > 0 }
     }
 
-    /** Category on the left, taking the room; Size on the right. */
+    /** Category on the left, taking the room; Size on the right, as wide as it needs and centred. */
     private fun categoryRow(): View = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         addView(column(label(R.string.field_category), categoryValue), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(column(label(R.string.field_size), sizeInfo), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+        // The size fills the height beside the category's value, so the two centre on the same line.
+        val sizeColumn = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(label(R.string.field_size).apply { gravity = Gravity.CENTER_HORIZONTAL },
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(sizeInfo, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        addView(sizeColumn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
             marginStart = dp(16)
         })
+        isBaselineAligned = false
     }
 
     private fun column(vararg views: View) = LinearLayout(activity).apply {

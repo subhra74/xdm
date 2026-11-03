@@ -7,20 +7,22 @@
     android:background="@drawable/row_selected_bg"
     android:descendantFocusability="blocksDescendants"
     android:gravity="center_vertical"
-    android:minHeight="64dp"
+    android:minHeight="72dp"
     android:orientation="horizontal"
     android:paddingStart="16dp"
     android:paddingTop="8dp"
     android:paddingEnd="4dp"
     android:paddingBottom="8dp">
 
+    <!-- The file type's icon in its tinted circle (Tints.forFile); a check on the accent while ticked. -->
     <ImageView
         android:id="@+id/row_icon"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
-        android:layout_marginEnd="14dp"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/row_icon_bg"
         android:importantForAccessibility="no"
-        android:tint="@color/text_secondary" />
+        android:padding="9dp" />
 
     <LinearLayout
         android:layout_width="0dp"
@@ -40,7 +42,7 @@
         <xdm.android.download.SegmentBar
             android:id="@+id/row_progress"
             android:layout_width="match_parent"
-            android:layout_height="6dp"
+            android:layout_height="4dp"
             android:layout_marginTop="6dp"
             android:layout_marginBottom="4dp" />
 
