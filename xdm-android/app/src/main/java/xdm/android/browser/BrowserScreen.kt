@@ -666,7 +666,7 @@ class BrowserScreen(
 
     override fun showJsDialog(tab: BrowserTab, kind: Int, message: String, defaultValue: String?, result: JsResult) {
         tab.dialogCount++
-        val input = if (kind == DIALOG_PROMPT) EditText(activity).apply { setText(defaultValue) } else null
+        val input = if (kind == DIALOG_PROMPT) BottomSheet.textField(activity).apply { setText(defaultValue) } else null
         val sheet = BottomSheet(activity, UrlInput.display(tab.url)).message(message)
         if (input != null) sheet.add(input)
         // Back or a tap outside cancels; every button answers the page itself.

@@ -80,7 +80,7 @@ class DestinationRows(
         setTextColor(activity.getColor(R.color.text_primary))
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         // Lines up with the category's value beside it; only as wide as its text needs.
-        minHeight = dp(44)
+        minHeight = dp(48)
         gravity = Gravity.CENTER
         isSingleLine = true
         text = "---"
@@ -141,22 +141,26 @@ class DestinationRows(
      */
     private fun pickFolder() {
         val base = downloads.settings.baseFolder
-        val options = ArrayList<Pair<CharSequence, String?>>()
-        category?.folder?.takeIf { it != base }?.let {
-            options.add(twoLines(activity.getString(R.string.save_to_category, FileTypes.categoryName(activity, category)), it) to it)
+        val categoryFolder = category?.folder?.takeIf { it != base }
+        val sheet = BottomSheet(activity, activity.getString(R.string.field_save_to))
+        fun add(icon: Int, title: String, location: String) =
+            sheet.option(icon, title, LocationLabels.of(activity, location), selected = location == folder) { choose(location) }
+        categoryFolder?.let {
+            add(FileTypes.categoryIcon(category), activity.getString(R.string.save_to_category, FileTypes.categoryName(activity, category)), it)
         }
-        options.add(twoLines(activity.getString(R.string.save_to_base), base) to base)
-        downloads.settings.folderHistory.filter { loc -> options.none { it.second == loc } }.forEach {
-            options.add(LocationLabels.of(activity, it) to it)
-        }
-        options.add(activity.getString(R.string.save_in_other) to null)
-        val checked = options.indexOfFirst { it.second == folder }
-        BottomSheet(activity, activity.getString(R.string.field_save_to))
-            .choices(options.map { it.first }, checked) { i ->
-                val location = options[i].second
-                if (location != null) choose(location) else browse()
-            }
+        add(R.drawable.ic_download, activity.getString(R.string.save_to_base), base)
+        val recent = downloads.settings.folderHistory.filter { it != base && it != categoryFolder }
+        if (recent.isNotEmpty()) sheet.section(activity.getString(R.string.save_to_recent))
+        recent.forEach { add(R.drawable.ic_history, folderName(it), it) }
+        sheet.divider()
+            .option(R.drawable.ic_folder, activity.getString(R.string.save_in_other), null, action = true) { browse() }
             .show()
+    }
+
+    /** A recent folder's own name (the last part of its path), or the volume's name for a volume's root. */
+    private fun folderName(location: String): String {
+        val label = LocationLabels.of(activity, location)
+        return label.substringAfterLast(" › ").substringAfterLast('/').ifEmpty { label }
     }
 
     /** The system picker, opened at the folder chosen now. */
@@ -180,7 +184,7 @@ class DestinationRows(
     private fun folderRow(): View = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setBackgroundResource(R.drawable.field_underline)
+        setBackgroundResource(R.drawable.field_outline_clickable)
         addView(folderValue, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val size = activity.resources.getDimensionPixelSize(R.dimen.toolbar_button)
         addView(ImageButton(activity, null, 0, R.style.Xdm_ToolbarButton).apply {
@@ -190,8 +194,6 @@ class DestinationRows(
             setOnClickListener { browse() }
         }, size, size)
     }
-
-    private fun twoLines(title: String, location: String): CharSequence = "$title\n${LocationLabels.of(activity, location)}"
 
     /** Free space on the folder's volume, looked up off the main thread (SAF folders ask a provider). */
     private fun refreshSpace() {

@@ -189,17 +189,20 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">4dp</item>
         <item name="android:textColor">@color/text_secondary</item>
         <item name="android:textSize">12sp</item>
     </style>
 
-    <!-- A tappable value in a sheet (category, folder) that opens a choice. -->
+    <!-- A tappable value in a sheet (category, folder) that opens a choice, outlined like a text field. -->
     <style name="Xdm.FieldValue" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:minHeight">44dp</item>
+        <item name="android:minHeight">48dp</item>
         <item name="android:gravity">center_vertical</item>
-        <item name="android:background">@drawable/field_underline</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:background">@drawable/field_outline_clickable</item>
         <item name="android:drawableEnd">@drawable/ic_down</item>
         <item name="android:drawableTint">@color/text_secondary</item>
         <item name="android:drawablePadding">8dp</item>

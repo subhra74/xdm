@@ -220,6 +220,7 @@
     <string name="category_programs">Programs</string>
     <string name="save_to_category">Folder for %1$s</string>
     <string name="save_to_base">Download folder</string>
+    <string name="save_to_recent">Recent</string>
     <string name="free_space">%1$s free on this storage</string>
     <string name="free_space_low">Not enough space: %1$s free, the file needs %2$s</string>
     <string name="segments_less">Fewer segments</string>

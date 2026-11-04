@@ -8,7 +8,6 @@ import android.app.Activity
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -42,7 +41,7 @@ object VideoDownloadDialog {
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
 
-        val nameField = EditText(activity).apply {
+        val nameField = BottomSheet.textField(activity).apply {
             hint = activity.getString(R.string.new_download_name)
             isSingleLine = true
             setText(fileName)

@@ -23,6 +23,16 @@ object FileTypes {
     /** The icon for a file of this name, from its extension; a plain file when it is unknown. */
     fun icon(fileName: String): Int = ICONS[fileName.substringAfterLast('.', "").lowercase()] ?: R.drawable.ic_file
 
+    /** A category's icon: its file type's for the built-ins, a folder for one the user made or None. */
+    fun categoryIcon(category: DownloadCategory?): Int = when (category?.id) {
+        "CAT_DOCUMENTS" -> R.drawable.ic_file_document
+        "CAT_COMPRESSED" -> R.drawable.ic_file_archive
+        "CAT_MUSIC" -> R.drawable.ic_file_music
+        "CAT_VIDEOS" -> R.drawable.ic_file_video
+        "CAT_PROGRAMS" -> R.drawable.ic_file_app
+        else -> R.drawable.ic_folder
+    }
+
     /** A category's name in the UI language (built-ins), or as the user named it; null is None. */
     fun categoryName(context: Context, category: DownloadCategory?): String {
         val res = when (category?.id) {

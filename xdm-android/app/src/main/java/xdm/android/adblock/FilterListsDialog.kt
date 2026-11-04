@@ -9,7 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.webkit.URLUtil
-import android.widget.EditText
 import android.widget.Toast
 import xdm.android.BottomSheet
 import xdm.android.R
@@ -46,7 +45,7 @@ object FilterListsDialog {
     }
 
     private fun addList(activity: Activity, adBlocker: AdBlocker) {
-        val input = EditText(activity).apply {
+        val input = BottomSheet.textField(activity).apply {
             hint = activity.getString(R.string.adblock_add_list_hint)
             inputType = InputType.TYPE_TEXT_VARIATION_URI
             isSingleLine = true

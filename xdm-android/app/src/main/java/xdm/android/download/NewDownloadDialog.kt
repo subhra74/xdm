@@ -10,7 +10,6 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.view.ViewGroup
 import android.webkit.URLUtil
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
 import xdm.android.BottomSheet
@@ -32,13 +31,13 @@ object NewDownloadDialog {
         size: Long? = null,
     ) {
         val initialName = fileName ?: url?.let { URLUtil.guessFileName(it, contentDisposition, mimeType) }.orEmpty()
-        val urlField = EditText(activity).apply {
+        val urlField = BottomSheet.textField(activity).apply {
             hint = activity.getString(R.string.new_download_url)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             isSingleLine = true
             setText(url.orEmpty())
         }
-        val nameField = EditText(activity).apply {
+        val nameField = BottomSheet.textField(activity).apply {
             hint = activity.getString(R.string.new_download_name)
             isSingleLine = true
             setText(initialName)
