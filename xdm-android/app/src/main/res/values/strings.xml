@@ -231,6 +231,8 @@
     <string name="video_gone">This video is no longer available. Play it again on the page.</string>
     <string name="file_name_missing">Enter a file name</string>
     <string name="subtitles_none">None</string>
+    <string name="subtitle_badge">Subtitle</string>
+    <string name="save_as_srt">Save as SRT (plays in more players)</string>
     <string name="subtitle_forced">%1$s (forced)</string>
 
     <!-- Progress sheet -->

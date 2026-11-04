@@ -15,6 +15,8 @@ data class DetectedVideoInfo(
     val tabId: String?,
     /** One MP4 file the extension can show keyframes of (`/preview`): a plain capture or a split track. */
     val previewable: Boolean = false,
+    /** A subtitle file ([CapturedSubtitle]), not a video. */
+    val subtitle: Boolean = false,
 )
 
 data class StreamingVideoDisplayInfo(
@@ -27,17 +29,20 @@ data class StreamingVideoDisplayInfo(
     var tabId: String? = null,
     /** Video height in pixels for HLS/DASH, shown as e.g. 720p where the size is unknown; null if not given. */
     var height: Int? = null,
+    /** An HLS/DASH stream's size from its playlists, filled in once known; null if unknown. */
+    var streamSize: StreamSize? = null,
 ) {
     val descriptionText: String
-        get() {
-            return StringBuilder().apply {
-                quality?.let { append(it) }
-                duration?.let {
-                    if (it > 0) {
-                        quality?.let { append(" ") }
-                        append(FormatHelper.hms(it.toInt()))
-                    }
-                }
-            }.toString()
-        }
+        get() = listOfNotNull(
+            quality?.trim()?.takeIf { it.isNotEmpty() },
+            streamSize?.text,
+            duration?.takeIf { it > 0 }?.let { FormatHelper.hms(it.toInt()) },
+        ).joinToString(" ")
+
+    /**
+     * The size line of the video dialog for a stream: its size ("≈ 245.3 MB"), else its resolution
+     * ("1080p"); null when neither is known. The line is narrow, so it never shows both.
+     */
+    val streamSummary: String?
+        get() = streamSize?.text ?: height?.let { "${it}p" }
 }

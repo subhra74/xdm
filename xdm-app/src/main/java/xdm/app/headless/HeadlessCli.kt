@@ -35,6 +35,7 @@ import xdm.core.util.getFileName
 import xdm.capture.AudioChoice
 import xdm.capture.FormatChoice
 import xdm.capture.StreamChoices
+import xdm.capture.StreamSize
 import xdm.capture.StreamPick
 import xdm.capture.VideoHelper
 import java.io.File
@@ -254,7 +255,8 @@ object HeadlessCli {
         private fun printFormats(label: String, url: String, formats: List<FormatChoice>) {
             out.println("${label}Formats of $url:")
             formats.forEachIndexed { i, f ->
-                out.println(String.format(Locale.ROOT, "  %3d  %s", i + 1, plain(f.label)))
+                val size = f.size?.let { " | ${sizeText(it)}" }.orEmpty()
+                out.println(String.format(Locale.ROOT, "  %3d  %s%s", i + 1, plain(f.label), size))
                 if (f.audio.size > 1) f.audio.forEach { a -> out.println("         audio: ${plain(a.label)}") }
             }
         }
@@ -410,6 +412,17 @@ object HeadlessCli {
 
     /** The GUI's format labels use " · "; a console code page may not have it (Windows OEM pages). */
     private fun plain(label: String) = label.replace(" · ", " | ")
+
+    /** A stream size in plain ASCII: a console may not show the ≈ the dialogs use. */
+    private fun sizeText(size: StreamSize): String {
+        val bytes = FormatHelper.formatSize(size.bytes.toDouble())
+        return when (size.kind) {
+            StreamSize.Kind.EXACT -> bytes
+            StreamSize.Kind.AVERAGE -> "approx. $bytes"
+            StreamSize.Kind.PEAK -> "roughly $bytes"
+            StreamSize.Kind.LIVE -> "live"
+        }
+    }
 
     private fun describe(error: DownloadError): String = when (error) {
         DownloadError.NetworkError -> "network error"

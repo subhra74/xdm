@@ -62,6 +62,24 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <!-- "Subtitle" before the format, for a subtitle file. -->
+            <TextView
+                android:id="@+id/video_kind"
+                android:layout_width="wrap_content"
+                android:layout_height="18dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/badge_shield_bg"
+                android:gravity="center"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:singleLine="true"
+                android:text="@string/subtitle_badge"
+                android:textAllCaps="true"
+                android:textColor="@color/badge_shield_text"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/video_format"
                 android:layout_width="wrap_content"

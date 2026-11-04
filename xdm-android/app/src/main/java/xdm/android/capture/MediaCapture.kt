@@ -107,6 +107,10 @@ class MediaCapture(private val observed: ObservedRequests) : BrowserEvents {
         if (BlockedSites.isBlockedUrl(url)) return
         when {
             isManifestUrl(url) -> worker.schedule({ manifestFallback(tab, page, url) }, MANIFEST_WAIT_MS, TimeUnit.MILLISECONDS)
+            // A <track> element's file never passes through fetch/XHR, so the script cannot report it;
+            // one that did (with its text) claims the URL first.
+            CaptureContext.host.config.detectSubtitles && MediaFilter.isSubtitle(url, null) ->
+                worker.schedule({ manifestFallback(tab, page, url) }, MANIFEST_WAIT_MS, TimeUnit.MILLISECONDS)
             isSplitTrack(url) -> worker.execute { if (current(tab, page)) submit(tab, url, null, null, null) }
             startsAtZero(request.requestHeaders) ->
                 worker.schedule({ if (current(tab, page) && page.claim(url)) probe(tab, page, url, null) }, RANGE_WAIT_MS, TimeUnit.MILLISECONDS)
@@ -140,7 +144,7 @@ class MediaCapture(private val observed: ObservedRequests) : BrowserEvents {
         }
     }
 
-    /** Layer C: the manifest was requested but the script never reported it. */
+    /** Layer C: a manifest (or subtitle file) was requested but the script never reported it. */
     private fun manifestFallback(tab: BrowserTab, page: PageState, url: String) {
         if (!current(tab, page) || !page.claim(url)) return
         Log.d(TAG, "Manifest without a script report, fetching it: $url")

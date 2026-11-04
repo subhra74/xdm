@@ -87,6 +87,9 @@ object VideoHelper {
     private const val MAX_TRACKED_TABS = 64
     private const val MAX_TRACKED_URLS = 512
 
+    /** Media playlists loaded for exact sizes of a byte-range master, besides the first. */
+    private const val MAX_SIZED_VARIANTS = 12
+
     /** Tab id -> the page URL that was showing an HLS/DASH manifest ("" when the page URL is unknown). */
     private val m3u8MpdTabs = lruMap<String, String>(MAX_TRACKED_TABS)
     private val suspectedMp4Fragments = lruMap<String, Boolean>(MAX_TRACKED_URLS)
@@ -125,8 +128,13 @@ object VideoHelper {
     sealed interface LoadedManifest {
         val url: String
 
-        /** An HLS master playlist: every (variant, audio rendition) pair, as the browser path gets them. */
-        data class HlsMaster(override val url: String, val entries: List<HlsMasterPlaylist>) : LoadedManifest
+        /**
+         * An HLS master playlist: every (variant, audio rendition) pair, as the browser path gets them.
+         * [media] holds the variants' media playlists that were loaded for their duration and size.
+         */
+        data class HlsMaster(
+            override val url: String, val entries: List<HlsMasterPlaylist>, val media: Map<String, HlsMediaInfo> = emptyMap(),
+        ) : LoadedManifest
 
         /** An HLS media playlist, downloaded as it is. */
         data class HlsMedia(override val url: String, val playlist: HlsPlaylist) : LoadedManifest
@@ -150,11 +158,38 @@ object VideoHelper {
         if (HlsParser.isMasterPlaylist(lines.iterator())) {
             val entries = HlsParser.parseMasterPlaylist(lines.iterator(), url).getOrNull()
             if (entries.isNullOrEmpty()) throw ManifestLoadException("No playable variant in the master playlist")
-            return LoadedManifest.HlsMaster(url, entries)
+            return LoadedManifest.HlsMaster(url, entries, loadVariantInfo(client, entries, headers, cookie, cancelled))
         }
         val playlist = HlsParser.parseMediaSegments(lines.iterator(), url).getOrNull()
         if (playlist == null || playlist.mediaSegments.isEmpty()) throw ManifestLoadException("Not an HLS playlist")
         return LoadedManifest.HlsMedia(url, playlist)
+    }
+
+    /**
+     * The media playlists a master's sizes need, with no player around to load them: the first
+     * variant's gives every variant its duration. Only when it is sized by byte ranges throughout are
+     * the others loaded too (at most [MAX_SIZED_VARIANTS]), each for its exact size. A playlist that
+     * fails to load just leaves its sizes unknown.
+     */
+    private fun loadVariantInfo(
+        client: PoolingHttpClient, entries: List<HlsMasterPlaylist>, headers: HeaderMap, cookie: String?, cancelled: AtomicBoolean,
+    ): Map<String, HlsMediaInfo> {
+        val urls = entries.flatMapTo(LinkedHashSet()) { listOfNotNull(it.videoPlaylist?.toString(), it.audioPlaylist?.toString()) }
+        val result = LinkedHashMap<String, HlsMediaInfo>()
+        fun load(url: String): HlsMediaInfo? = runCatching {
+            val lines = fetchManifest(client, url, withAccept(headers), cookie, cancelled).toString(Charsets.UTF_8).lines()
+            HlsParser.parseMediaSegments(lines.iterator(), url).getOrNull()?.let { HlsMediaInfo.of(it) }
+        }.onFailure { Logger.info("XDM", "Variant playlist for the size not loaded: $url (${it.message})") }.getOrNull()
+        val first = urls.firstOrNull() ?: return result
+        val info = load(first) ?: return result
+        result[first] = info
+        if (info.exactBytes != null && !info.live) {
+            for (url in urls.drop(1).take(MAX_SIZED_VARIANTS)) {
+                if (cancelled.get()) break
+                load(url)?.let { result[url] = it }
+            }
+        }
+        return result
     }
 
     /** Like [loadHls], for a DASH manifest. */
@@ -276,8 +311,11 @@ object VideoHelper {
     fun onTabNavigated(tabId: String) {
         m3u8MpdTabs.remove(tabId)
         splitTracks.onTabNavigated(tabId)
+        subtitles.onTabNavigated(tabId)
         // The tab's detected videos were just cleared, so a reload must be allowed to find them again.
         synchronized(recentManifests) { recentManifests.keys.removeIf { it.first == tabId } }
+        synchronized(hlsMasters) { hlsMasters.keys.removeIf { it.first == tabId } }
+        synchronized(recentHlsMedia) { recentHlsMedia.keys.removeIf { it.first == tabId } }
     }
 
     /**
@@ -334,6 +372,11 @@ object VideoHelper {
         // The whole file's size, also for a range request. A malformed value must not abort the message.
         val contentLength = getFileSize(responseHeaders)
         msg.url ?: return
+        // A stand-alone subtitle file: its own entry in the list (see SubtitleDetector), never a video.
+        if (MediaFilter.isSubtitle(msg.url, contentType)) {
+            if (CaptureContext.host.config.detectSubtitles) subtitles.onMediaMessage(msg, manifestBody)
+            return
+        }
         // Facebook/Instagram/bilibili tracks: paired from their CDN requests (see SplitTrackDetector).
         if (splitTracks.onMediaMessage(msg, CoreUtils::uniqueId)) {
             return
@@ -366,6 +409,24 @@ object VideoHelper {
             probeHead(httpClient, url, msg.requestHeaders, msg.cookie)
 
         override fun offer(offer: SplitTrackDetector.Offer) = submitSplitTracks(offer)
+    })
+
+    private val subtitles = SubtitleDetector(object : SubtitleDetector.Env {
+        override fun execute(task: () -> Unit) = mediaExecutor.execute(task)
+
+        override fun fetch(url: String, msg: ExtensionMessage, maxBytes: Int): ByteArray? {
+            val response = httpClient.getResponse(url, withAccept(msg.requestHeaders ?: emptyMap()), msg.cookie, null)
+                .getOrNull() ?: return null
+            response.use {
+                if (response.statusCode !in 200..299) {
+                    Logger.info("XDM", "Subtitle fetch got HTTP ${response.statusCode}: $url")
+                    return null
+                }
+                return response.inputStream.use { it.readUpTo(maxBytes + 1) }
+            }
+        }
+
+        override fun offer(subtitle: CapturedSubtitle) = CaptureContext.tracker.addSubtitle(subtitle)
     })
 
     /** Head bytes read first; a `moov`/`sidx` reaching past them is fetched again in full, up to [MAX_HEAD_BYTES]. */
@@ -735,6 +796,8 @@ object VideoHelper {
                                 tabId = msg.tabId ?: "0",
                                 tabUrl = msg.tabUrl,
                                 height = video.height.takeIf { it > 0 },
+                                streamSize = StreamSizes.dash(video, audio),
+                                duration = (video.duration / 1000).takeIf { it > 0 },
                             )
                         )
                     )
@@ -789,6 +852,9 @@ object VideoHelper {
             val playlists: List<HlsMasterPlaylist> =
                 HlsParser.parseMasterPlaylist(lines.iterator(), msg.url).getOrNull() ?: return
             Logger.info("Items in playlist: ${playlists.size}")
+            val tab = msg.tabId ?: "0"
+            val group = HlsMasterGroup()
+            val items = ArrayList<Pair<HlsDownloadTaskInfo, StreamingVideoDisplayInfo>>()
             for (playlist in playlists) {
                 val videoUrl = playlist.videoPlaylist?.toString()
                 val audioUrl = playlist.audioPlaylist?.toString()
@@ -802,26 +868,45 @@ object VideoHelper {
                 val hlsSource = toHlsSource(
                     msg, secondaryUrl, primaryUrl, audioOnly, playlist.independent, playlist.subtitles
                 )
-                CaptureContext.tracker.addVideoHls(
-                    listOf(
-                        Pair(
-                            hlsSource, StreamingVideoDisplayInfo(
-                                quality = withSubtitleCount(playlist.getInfoString(), playlist.subtitles.size),
-                                tabId = msg.tabId ?: "0",
-                                tabUrl = msg.tabUrl,
-                                height = playlist.attributes["RESOLUTION"]
-                                    ?.substringAfter('x', "")?.trim()?.toIntOrNull()?.takeIf { it > 0 },
-                            )
+                group.entries.add(HlsMasterGroup.Entry(hlsSource.id, playlist.attributes, primaryUrl, secondaryUrl))
+                items.add(
+                    Pair(
+                        hlsSource, StreamingVideoDisplayInfo(
+                            quality = withSubtitleCount(playlist.getInfoString(), playlist.subtitles.size),
+                            tabId = tab,
+                            tabUrl = msg.tabUrl,
+                            height = playlist.attributes["RESOLUTION"]
+                                ?.substringAfter('x', "")?.trim()?.toIntOrNull()?.takeIf { it > 0 },
                         )
                     )
                 )
             }
+            // A media playlist the player loaded before this master (rare) still counts.
+            for (url in group.urls()) {
+                recentHlsMedia[tab to url]?.let { group.loaded[url] = it }
+            }
+            val sizes = group.sizes()
+            for ((source, display) in items) {
+                sizes[source.id]?.let { (size, seconds) ->
+                    display.streamSize = size
+                    display.duration = seconds
+                }
+            }
+            for (url in group.urls()) hlsMasters[tab to url] = group
+            CaptureContext.tracker.addVideoHls(items)
         } else {
             Logger.info("Processing normal hls playlist")
             val playlist = HlsParser.parseMediaSegments(lines.iterator(), msg.url).getOrNull() ?: return
             if (playlist.mediaSegments.isEmpty()) {
                 return
             }
+            val tab = msg.tabId ?: "0"
+            val media = HlsMediaInfo.of(playlist)
+            val mediaUrl = msg.url.toHttpUrlOrNull()?.toString() ?: msg.url
+            recentHlsMedia[tab to mediaUrl] = media
+            // The player loading a variant of a master captured in this tab: that gives the master's
+            // entries their duration and size, and the variant is not listed a second time on its own.
+            val sizedMaster = hlsMasters[tab to mediaUrl]?.let { sizeMasterEntries(it, mediaUrl, media) } ?: false
             // A single self-contained file addressed purely by byte ranges is just a plain media
             // file: fetch it whole with the (multi-connection, resumable) HTTP downloader instead of
             // pulling each range and transmuxing.
@@ -832,13 +917,19 @@ object VideoHelper {
                 submitHttpDownload(msg, fileUrl, ext, -1)
                 return
             }
+            if (sizedMaster) {
+                Logger.info("Media playlist of a captured master, sized its entries: ${msg.url}")
+                return
+            }
             val hlsSource = toHlsSource(msg, null, msg.url, false, playlist.independent)
             CaptureContext.tracker.addVideoHls(
                 listOf(
                     Pair(
                         hlsSource, StreamingVideoDisplayInfo(
-                            tabId = msg.tabId ?: "0",
+                            tabId = tab,
                             tabUrl = msg.tabUrl,
+                            streamSize = StreamSizes.hlsMedia(media),
+                            duration = media.duration.toLong().takeIf { !media.live && it > 0 },
                         )
                     )
                 )
@@ -846,6 +937,97 @@ object VideoHelper {
         }
     }
 
+
+    /**
+     * One captured master playlist's entries. A master has no duration of its own; its variants'
+     * media playlists do, and the player loads one or more of them right after the master. Each one
+     * that arrives is kept in [loaded], and the entries' sizes are worked out again from it.
+     */
+    private class HlsMasterGroup {
+        /** [video] is the entry's (or an audio-only entry's only) media playlist, [audio] a separate rendition. */
+        class Entry(val id: Long, val attrs: Map<String, String>, val video: String, val audio: String?)
+
+        val entries = ArrayList<Entry>()
+
+        /** Media playlists of this master loaded so far, by URL. Guarded by this group. */
+        val loaded = HashMap<String, HlsMediaInfo>()
+
+        fun urls(): Set<String> = entries.flatMapTo(LinkedHashSet()) { listOfNotNull(it.video, it.audio) }
+
+        /**
+         * Each entry's size and duration (seconds) from what is loaded; entries with neither are left
+         * out. Variants share one timeline, so any finished playlist's duration serves them all.
+         */
+        fun sizes(): Map<Long, Pair<StreamSize?, Long?>> {
+            val live = loaded.values.any { it.live }
+            val duration = loaded.values.firstOrNull { !it.live && it.duration > 0 }?.duration
+            val result = HashMap<Long, Pair<StreamSize?, Long?>>()
+            for (e in entries) {
+                val size = if (live) StreamSize.LIVE else StreamSizes.hlsVariant(
+                    e.attrs, loaded[e.video], e.audio?.let { loaded[it] }, separateAudio = e.audio != null, duration,
+                )
+                val seconds = duration?.toLong()?.takeIf { !live && it > 0 }
+                if (size != null || seconds != null) result[e.id] = size to seconds
+            }
+            return result
+        }
+    }
+
+    /** (tab id, media playlist URL) -> the captured master it belongs to. */
+    private val hlsMasters = lruMap<Pair<String, String>, HlsMasterGroup>(MAX_TRACKED_URLS)
+
+    /** (tab id, media playlist URL) -> what it said, for a master that turns up after its variant. */
+    private val recentHlsMedia = lruMap<Pair<String, String>, HlsMediaInfo>(MAX_TRACKED_URLS)
+
+    /**
+     * For the video dialog: a captured HLS master entry still without a size (the player never
+     * loaded one of its variants) gets its media playlist loaded once, with the capture's headers
+     * and cookie, and the separate audio's too when the video is sized by byte ranges. [done] gets
+     * the updated display info on a background thread; it is not called when there is nothing to do.
+     */
+    fun sizeCapturedStream(videoId: Long, done: (StreamingVideoDisplayInfo) -> Unit) {
+        val tracker = CaptureContext.tracker
+        val task = tracker.getHlsVideo(videoId) ?: return
+        val display = tracker.getDisplayInfo(videoId) ?: return
+        if (display.streamSize != null) return
+        val tab = display.tabId ?: "0"
+        val group = hlsMasters[tab to task.url] ?: return
+        mediaExecutor.execute {
+            fun load(url: String): HlsMediaInfo? = runCatching {
+                val bytes = ManifestUtils.downloadManifestBytes(
+                    httpClient, url, withAccept(task.headers ?: HashMap()), task.cookie, AtomicBoolean(false)
+                ) ?: return@runCatching null
+                HlsParser.parseMediaSegments(bytes.toString(Charsets.UTF_8).lines().iterator(), url).getOrNull()
+                    ?.let { HlsMediaInfo.of(it) }
+            }.getOrNull()
+            val video = load(task.url) ?: return@execute
+            recentHlsMedia[tab to task.url] = video
+            sizeMasterEntries(group, task.url, video)
+            val audioUrl = task.audioUrl
+            if (audioUrl != null && video.exactBytes != null) {
+                load(audioUrl)?.let {
+                    recentHlsMedia[tab to audioUrl] = it
+                    sizeMasterEntries(group, audioUrl, it)
+                }
+            }
+            tracker.getDisplayInfo(videoId)?.let(done)
+        }
+    }
+
+    /** Records [media] for [group] and updates its entries. False when they are no longer captured. */
+    private fun sizeMasterEntries(group: HlsMasterGroup, url: String, media: HlsMediaInfo): Boolean {
+        val sizes = synchronized(group) {
+            group.loaded[url] = media
+            group.sizes()
+        }
+        val ids = group.entries.map { it.id }
+        return CaptureContext.tracker.updateDisplay(ids) { id, display ->
+            sizes[id]?.let { (size, seconds) ->
+                display.streamSize = size
+                display.duration = seconds
+            }
+        }
+    }
 
     private fun generate64BitHash(input: String): Long {
         val md = MessageDigest.getInstance("SHA-1")

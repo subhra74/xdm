@@ -111,6 +111,16 @@ class AndroidSettings(context: Context) : EngineConfig {
     override val skipDuplicateManifests = false
     override val videoExtensions = MediaFilter.DEFAULT_VIDEO_EXTENSIONS
     override val blockedHosts = MediaFilter.DEFAULT_BLOCKED_HOSTS
+
+    /** Subtitle files a page loads are offered with its videos; no screen turns it off yet. */
+    override var detectSubtitles: Boolean
+        get() = prefs.getBoolean(KEY_DETECT_SUBTITLES, true)
+        set(value) = prefs.edit().putBoolean(KEY_DETECT_SUBTITLES, value).apply()
+
+    /** "Save as SRT" last chosen for a captured WebVTT/TTML subtitle. */
+    var saveSubtitlesAsSrt: Boolean
+        get() = prefs.getBoolean(KEY_SAVE_SUBTITLES_AS_SRT, true)
+        set(value) = prefs.edit().putBoolean(KEY_SAVE_SUBTITLES_AS_SRT, value).apply()
     override var speedLimit = 0
     override var speedLimiterEnabled = false
     override var maxRetries = 10
@@ -130,6 +140,8 @@ class AndroidSettings(context: Context) : EngineConfig {
         const val KEY_MAX_SEGMENTS = "max_segments"
         const val KEY_NONE_FOLDER = "none_folder"
         const val KEY_FOLDER_HISTORY = "folder_history"
+        const val KEY_DETECT_SUBTITLES = "detect_subtitles"
+        const val KEY_SAVE_SUBTITLES_AS_SRT = "save_subtitles_as_srt"
         const val HISTORY_SIZE = 10
     }
 }

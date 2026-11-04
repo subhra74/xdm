@@ -5,9 +5,11 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import xdm.app.AppContext
+import xdm.app.I8N
 import xdm.app.BatchRequest
 import xdm.app.BatchRequestItem
 import xdm.app.update.UpdateChecker
+import xdm.app.utils.Browser
 import xdm.app.utils.GcScheduler
 import xdm.capture.CaptureContext
 import xdm.capture.CaptureHandler
@@ -22,6 +24,7 @@ import java.net.ServerSocket
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.util.*
+import java.util.concurrent.ConcurrentHashMap
 
 object BrowserIntegration {
     /** The port the extension talks to, and the process-wide lock on "being XDM" (see [acquire]). */
@@ -51,6 +54,9 @@ object BrowserIntegration {
 
     /** This build's version, sent with every sync so the extension can ask for a newer XDM. */
     private val appVersion: String by lazy { UpdateChecker.loadConfig()?.currentVersion ?: "" }
+
+    /** Browsers whose outdated extension this run has already told the user about. */
+    private val reportedOutdatedExtensions: MutableSet<Browser> = Collections.newSetFromMap(ConcurrentHashMap())
 
     private val extensionOriginSchemes = listOf(
         "chrome-extension://",
@@ -180,6 +186,7 @@ object BrowserIntegration {
         // Requests refused by RequestFilter never get here: the server answers them before their body.
         context.keepAlive = false
         GcScheduler.noteIntegrationRequest()
+        checkExtensionVersion(context)
         if (context.requestPath == "/poll") {
             onPollMessage(context)
             return
@@ -205,6 +212,20 @@ object BrowserIntegration {
             Logger.error("INTEGRATION", "Failed to handle ${context.requestPath}", e)
         }
         onSyncMessage(context)
+    }
+
+    /** Asks the user, once per browser and run, to update an extension older than XDM expects. */
+    private fun checkExtensionVersion(context: RequestContext) {
+        val headers = context.requestHeaders
+        val browser = ExtensionVersionCheck.outdatedBrowser(
+            headers[ExtensionVersionCheck.HEADER]?.firstOrNull(),
+            headers["Origin"]?.firstOrNull(),
+            headers["User-Agent"]?.firstOrNull(),
+        ) ?: return
+        if (reportedOutdatedExtensions.add(browser)) {
+            Logger.info("INTEGRATION", "Outdated ${browser.displayName} extension: ${headers[ExtensionVersionCheck.HEADER]?.firstOrNull() ?: "no version"}")
+            AppContext.app.showExtensionUpdate(browser)
+        }
     }
 
     /**
@@ -379,8 +400,12 @@ object BrowserIntegration {
             enabled = true,
             fileExts = AppContext.config.fileExtensions,
             blockedHosts = AppContext.config.blockedHosts,
-            requestFileExts = AppContext.config.videoExtensions,
-            mediaTypes = MediaFilter.MEDIA_TYPES,
+            // The extension matches these against the path's end: subtitles carry their dot, so
+            // "SRT" cannot match a path like "/insert".
+            requestFileExts = AppContext.config.videoExtensions +
+                (if (AppContext.config.detectSubtitles) MediaFilter.SUBTITLE_EXTENSIONS.map { ".$it" } else emptyList()),
+            mediaTypes = MediaFilter.MEDIA_TYPES +
+                (if (AppContext.config.detectSubtitles) MediaFilter.SUBTITLE_TYPES else emptyList()),
             matchingHosts = emptyList(),
             version = EventChannel.currentVersion,
             instanceId = EventChannel.instanceId,
@@ -392,6 +417,8 @@ object BrowserIntegration {
                     info = it.description,
                     tabId = it.tabId,
                     previewable = it.previewable,
+                    subtitle = it.subtitle,
+                    badge = if (it.subtitle) I8N.text("ND_SUBTITLE_BADGE") else null,
                 )
             },
         )
@@ -455,6 +482,13 @@ data class VideoItem(
     val tabId: String? = null,
     /** The popup offers a preview (`/preview`) for this item. */
     val previewable: Boolean = false,
+    /** A subtitle file, not a video: the popup shows a caption icon instead of the play badge. */
+    val subtitle: Boolean = false,
+    /**
+     * A translated badge the popup shows before the format badge ("Subtitle" for a subtitle file);
+     * null for none. Sent from here because the extension has no translations of its own.
+     */
+    val badge: String? = null,
 )
 
 /** Body of a `/preview` request: the captured video, by its [VideoItem.id]. */

@@ -40,7 +40,8 @@ enum class AudioMode {
     NONE,
 }
 
-class AudioChoice(val label: String, val pick: StreamPick) {
+/** [size]: what the download comes to with this audio, from the playlists; null when unknown. */
+class AudioChoice(val label: String, val pick: StreamPick, val size: StreamSize? = null) {
     override fun toString() = label
 }
 
@@ -56,6 +57,9 @@ class FormatChoice(
     /** Video height in pixels, 0 when unknown or audio-only. */
     val height: Int = 0,
 ) {
+    /** The size with the first (default) audio track. */
+    val size: StreamSize? get() = audio.firstOrNull()?.size
+
     override fun toString() = label
 }
 
@@ -69,14 +73,22 @@ object StreamChoices {
         is VideoHelper.LoadedManifest.HlsMedia -> {
             val pick = manifest.playlist.singleFileHttpUrl()?.let { StreamPick.Http(it, plainDownloadExt(null, it)) }
                 ?: StreamPick.Hls(manifest.url, null, false, manifest.playlist.independent)
-            listOf(FormatChoice(manifest.url, AudioMode.INCLUDED, listOf(AudioChoice("", pick))))
+            val size = StreamSizes.hlsMedia(HlsMediaInfo.of(manifest.playlist))
+            listOf(FormatChoice(manifest.url, AudioMode.INCLUDED, listOf(AudioChoice("", pick, size))))
         }
 
-        is VideoHelper.LoadedManifest.HlsMaster -> hls(manifest.entries)
+        is VideoHelper.LoadedManifest.HlsMaster -> hls(manifest.entries, manifest.media)
         is VideoHelper.LoadedManifest.Dash -> dash(manifest.entries.map { it.video to it.audio })
     }
 
-    private fun hls(entries: List<HlsMasterPlaylist>): List<FormatChoice> {
+    /** [media]: the variants' media playlists loaded so far, by URL (for duration and exact sizes). */
+    fun hls(entries: List<HlsMasterPlaylist>, media: Map<String, HlsMediaInfo> = emptyMap()): List<FormatChoice> {
+        val live = media.values.any { it.live }
+        // Variants share one timeline: any finished playlist's duration serves them all.
+        val duration = media.values.firstOrNull { !it.live && it.duration > 0 }?.duration
+        fun size(e: HlsMasterPlaylist, video: String?, audio: String?): StreamSize? =
+            if (live) StreamSize.LIVE
+            else StreamSizes.hlsVariant(e.attributes, video?.let { media[it] }, audio?.let { media[it] }, audio != null, duration)
         // Entries that share a video playlist are one format with several audio renditions.
         val byVideo = LinkedHashMap<String, MutableList<HlsMasterPlaylist>>()
         for (e in entries) {
@@ -94,7 +106,8 @@ object StreamChoices {
                     val label = listOfNotNull("Audio only", bandwidth(first.attributes), audioName(first.attributes))
                         .joinToString(" · ")
                     return@mapNotNull FormatChoice(
-                        label, AudioMode.NONE, listOf(AudioChoice("", StreamPick.Hls(audio, null, true, first.independent))),
+                        label, AudioMode.NONE,
+                        listOf(AudioChoice("", StreamPick.Hls(audio, null, true, first.independent), size(first, audio, null))),
                         audioOnly = true,
                     )
                 }
@@ -106,12 +119,14 @@ object StreamChoices {
                 if (renditions.isEmpty()) {
                     FormatChoice(
                         label, AudioMode.INCLUDED,
-                        listOf(AudioChoice("", StreamPick.Hls(video, null, false, first.independent))), height = height,
+                        listOf(AudioChoice("", StreamPick.Hls(video, null, false, first.independent), size(first, video, null))),
+                        height = height,
                     )
                 } else {
                     FormatChoice(label, AudioMode.CHOOSE, renditions.map { r ->
                         AudioChoice(audioName(r.attributes) ?: r.audioPlaylist.toString().substringAfterLast('/'),
-                            StreamPick.Hls(video, r.audioPlaylist.toString(), false, r.independent))
+                            StreamPick.Hls(video, r.audioPlaylist.toString(), false, r.independent),
+                            size(r, video, r.audioPlaylist.toString()))
                     }, height = height)
                 }
             }
@@ -124,7 +139,7 @@ object StreamChoices {
         val audios = distinct(pairs.mapNotNull { it.second }).sortedByDescending { it.bandwidth }
         if (videos.isNotEmpty() && audios.isNotEmpty()) {
             val audioChoices = { video: Representation ->
-                audios.map { a -> AudioChoice(dashAudioLabel(a), StreamPick.Dash(video, a)) }
+                audios.map { a -> AudioChoice(dashAudioLabel(a), StreamPick.Dash(video, a), StreamSizes.dash(video, a)) }
             }
             return videos.map { v -> FormatChoice(dashVideoLabel(v), AudioMode.CHOOSE, audioChoices(v), height = v.height) }
         }
@@ -135,7 +150,8 @@ object StreamChoices {
                 val url = rep.segments[0].toString()
                 FormatChoice(
                     label, AudioMode.NONE,
-                    listOf(AudioChoice("", StreamPick.Http(url, plainDownloadExt(rep.mimeType, url)))), audioOnly,
+                    listOf(AudioChoice("", StreamPick.Http(url, plainDownloadExt(rep.mimeType, url)), StreamSizes.dash(rep, null))),
+                    audioOnly,
                     height = if (audioOnly) 0 else rep.height,
                 )
             }

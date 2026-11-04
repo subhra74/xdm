@@ -23,6 +23,12 @@ object MediaFilter {
         "MOV", "MPG", "MPEG", "OPUS", "MPD", "M4V", "M4A", "OGV", "OGA", "WAV", "FLAC", "3GP", "AVI", "WMV"
     )
 
+    /** Content-Type fragments of stand-alone subtitle files: WebVTT, SubRip, TTML / DFXP. */
+    val SUBTITLE_TYPES = listOf("text/vtt", "subrip", "text/srt", "ttml+xml", "ttaf+xml", "dfxp")
+
+    /** Path extensions of stand-alone subtitle files. Not part of the "video extensions" setting. */
+    val SUBTITLE_EXTENSIONS = listOf("VTT", "WEBVTT", "SRT", "TTML", "DFXP")
+
     /** Hosts never looked at (the default of the "blocked hosts" setting). */
     val DEFAULT_BLOCKED_HOSTS = listOf("update.microsoft.com", "windowsupdate.com", "thwawte.com")
 
@@ -39,9 +45,21 @@ object MediaFilter {
         val host = if (parsed.port == okhttp3.HttpUrl.defaultPort(parsed.scheme)) parsed.host else "${parsed.host}:${parsed.port}"
         if (config.blockedHosts.any { host.contains(it) }) return false
         val path = parsed.encodedPath.uppercase(Locale.ROOT)
+        if (config.detectSubtitles && isSubtitle(url, contentType)) return true
         if (config.videoExtensions.any { path.endsWith("." + it.uppercase(Locale.ROOT)) }) return true
         // MIME types are case-insensitive (RFC 2045), so "Video/MP4" must match "video/" too.
         val type = contentType?.lowercase(Locale.ROOT).orEmpty()
         return type.isNotEmpty() && MEDIA_TYPES.any { type.contains(it) }
+    }
+
+    /**
+     * True when [url] / [contentType] is a stand-alone subtitle file by its type or path extension.
+     * Whether it really is one (and not an HLS subtitle segment) is decided on its content.
+     */
+    fun isSubtitle(url: String, contentType: String?): Boolean {
+        val type = contentType?.lowercase(Locale.ROOT).orEmpty()
+        if (type.isNotEmpty() && SUBTITLE_TYPES.any { type.contains(it) }) return true
+        val path = (url.toHttpUrlOrNull()?.encodedPath ?: return false).uppercase(Locale.ROOT)
+        return SUBTITLE_EXTENSIONS.any { path.endsWith(".$it") }
     }
 }

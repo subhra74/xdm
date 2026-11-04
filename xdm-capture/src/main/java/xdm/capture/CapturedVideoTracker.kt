@@ -20,8 +20,19 @@ interface ICapturedVideoTracker {
     fun getHlsVideo(videoId: Long): HlsDownloadTaskInfo?
     fun getDashVideo(videoId: Long): DashDownloadTaskInfo?
 
+    /** Adds a captured subtitle file; dropped when its tab already has [MAX_SUBTITLES_PER_TAB]. */
+    fun addSubtitle(item: CapturedSubtitle) {}
+
+    fun getSubtitle(videoId: Long): CapturedSubtitle? = null
+
     /** What was shown for a captured HLS/DASH/HTTP video; null for a Restart or an unknown id. */
     fun getDisplayInfo(videoId: Long): StreamingVideoDisplayInfo?
+
+    /**
+     * Runs [update] under the tracker's lock on the display info of each of [videoIds] still
+     * captured, then tells the UI. False when none of them is left (the tab was cleared).
+     */
+    fun updateDisplay(videoIds: Collection<Long>, update: (Long, StreamingVideoDisplayInfo) -> Unit): Boolean
 
     /**
      * Registers a copy of a saved HLS/DASH download for Restart, so the video dialog can take it like a
@@ -55,6 +66,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
                 ?: hlsVideoList[videoId]?.let { (s, _) -> VideoSummary(s.fileName, -1, "application/x-mpegURL") }
                 ?: dashVideoList[videoId]?.let { (s, _) -> VideoSummary(s.fileName, -1, "application/dash+xml") }
                 ?: restarts[videoId]?.let { s -> VideoSummary(s.fileName, -1, if (s is DashDownloadTaskInfo) "application/dash+xml" else "application/x-mpegURL") }
+                ?: subtitleList[videoId]?.let { s -> VideoSummary(s.task.fileName, s.display.size ?: -1, s.format.mimeType) }
         } ?: return
 
         CaptureContext.host.offerVideo(videoId, summary.fileName, summary.size, summary.contentType)
@@ -89,6 +101,24 @@ class CapturedVideoTracker : ICapturedVideoTracker {
         }
         CaptureContext.host.videoListChanged()
     }
+
+    override fun addSubtitle(item: CapturedSubtitle) {
+        val added = synchronized(this) {
+            val tabId = item.display.tabId
+            // The newest capture of a URL in a tab replaces the older one, as for videos.
+            subtitleList.entries.removeIf { (id, s) -> id != item.task.id && s.display.tabId == tabId && s.task.url == item.task.url }
+            if (subtitleList.values.count { it.display.tabId == tabId } >= MAX_SUBTITLES_PER_TAB) {
+                Logger.info("XDM", "Tab $tabId has $MAX_SUBTITLES_PER_TAB subtitles, ignoring ${item.task.url}")
+                false
+            } else {
+                subtitleList[item.task.id] = item
+                true
+            }
+        }
+        if (added) CaptureContext.host.videoListChanged()
+    }
+
+    override fun getSubtitle(videoId: Long): CapturedSubtitle? = synchronized(this) { subtitleList[videoId] }
 
     /**
      * Adds [item], first dropping any other capture in the same tab with the same media URL (or the
@@ -142,6 +172,16 @@ class CapturedVideoTracker : ICapturedVideoTracker {
                         previewable = previewUrl(t) != null,
                     )
                 })
+                list.addAll(subtitleList.values.map { s ->
+                    DetectedVideoInfo(
+                        id = s.task.id,
+                        name = s.task.fileName,
+                        description = s.display.descriptionText,
+                        date = s.display.dateTime,
+                        tabId = s.display.tabId,
+                        subtitle = true,
+                    )
+                })
                 return list
             }
         }
@@ -162,6 +202,12 @@ class CapturedVideoTracker : ICapturedVideoTracker {
             for ((s, di) in dashVideoList.values) {
                 if (di.tabUrl == tabUrl) {
                     s.fileName = generateUpdatedFileName(s.fileName, tabTitle)
+                }
+            }
+            // Rebuilt from the title, so the language part of the name is kept.
+            for (s in subtitleList.values) {
+                if (s.display.tabUrl == tabUrl) {
+                    s.task.fileName = SubtitleDetector.subtitleName(tabTitle, s.language, s.format)
                 }
             }
         }
@@ -199,6 +245,21 @@ class CapturedVideoTracker : ICapturedVideoTracker {
 
     override fun getDisplayInfo(videoId: Long): StreamingVideoDisplayInfo? = synchronized(this) {
         (hlsVideoList[videoId] ?: dashVideoList[videoId] ?: httpVideoList[videoId])?.second
+            ?: subtitleList[videoId]?.display
+    }
+
+    override fun updateDisplay(videoIds: Collection<Long>, update: (Long, StreamingVideoDisplayInfo) -> Unit): Boolean {
+        val any = synchronized(this) {
+            var found = false
+            for (id in videoIds) {
+                val info = (hlsVideoList[id] ?: dashVideoList[id] ?: httpVideoList[id])?.second ?: continue
+                update(id, info)
+                found = true
+            }
+            found
+        }
+        if (any) CaptureContext.host.videoListChanged()
+        return any
     }
 
     override fun clear() {
@@ -206,6 +267,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
             hlsVideoList.clear()
             dashVideoList.clear()
             httpVideoList.clear()
+            subtitleList.clear()
         }
         CaptureContext.host.videoListChanged()
     }
@@ -217,7 +279,8 @@ class CapturedVideoTracker : ICapturedVideoTracker {
             // `or`, not `||`: every list must be swept, not just up to the first match.
             removeTabEntries(hlsVideoList, tabId) or
                     removeTabEntries(dashVideoList, tabId) or
-                    removeTabEntries(httpVideoList, tabId)
+                    removeTabEntries(httpVideoList, tabId) or
+                    subtitleList.values.removeIf { it.display.tabId == tabId }
         }
         if (removed) {
             CaptureContext.host.videoListChanged()
@@ -232,6 +295,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
     private val hlsVideoList = LinkedHashMap<Long, Pair<HlsDownloadTaskInfo, StreamingVideoDisplayInfo>>()
     private val dashVideoList = LinkedHashMap<Long, Pair<DashDownloadTaskInfo, StreamingVideoDisplayInfo>>()
     private val httpVideoList = LinkedHashMap<Long, Pair<HttpDownloadTaskInfo, StreamingVideoDisplayInfo>>()
+    private val subtitleList = LinkedHashMap<Long, CapturedSubtitle>()
 
     /** Restarted HLS/DASH downloads waiting for their dialog; a few at most, oldest dropped first. */
     private val restarts = object : LinkedHashMap<Long, StreamingDownloadTaskInfo>() {
@@ -249,6 +313,9 @@ class CapturedVideoTracker : ICapturedVideoTracker {
         return newFileName!!
     }
 }
+
+/** Most subtitle files kept per tab: a page with every language of every episode stays usable. */
+const val MAX_SUBTITLES_PER_TAB = 30
 
 private val previewableExts = listOf("mp4", "m4v", "mov")
 

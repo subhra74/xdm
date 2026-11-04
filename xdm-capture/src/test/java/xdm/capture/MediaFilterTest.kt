@@ -23,4 +23,20 @@ class MediaFilterTest {
         assertFalse(MediaFilter.isMedia("https://dl.update.microsoft.com/x.mp4", 200, "video/mp4", config), "blocked host")
         assertFalse(MediaFilter.isMedia("https://cdn.example.com/api?f=clip.mp4", 200, "application/json", config), "extension only in the query")
     }
+
+    @Test
+    fun subtitlesByExtensionOrType() {
+        assertTrue(MediaFilter.isMedia("https://cdn.example.com/s/en.vtt?t=1", 200, "text/plain", config), "vtt extension")
+        assertTrue(MediaFilter.isMedia("https://cdn.example.com/s/1", 200, "text/vtt; charset=utf-8", config), "vtt type")
+        assertTrue(MediaFilter.isMedia("https://cdn.example.com/s/1", 200, "application/ttml+xml", config), "ttml type")
+        assertTrue(MediaFilter.isMedia("https://cdn.example.com/s/ep1.SRT", 200, null, config), "srt extension, any case")
+        assertFalse(MediaFilter.isMedia("https://cdn.example.com/insert", 200, "text/html", config), "srt only as a path's last letters")
+        assertFalse(MediaFilter.isSubtitle("https://cdn.example.com/api?f=en.vtt", "application/json"), "extension only in the query")
+    }
+
+    @Test
+    fun subtitlesOff() {
+        val off = FakeCaptureConfig().apply { detectSubtitles = false }
+        assertFalse(MediaFilter.isMedia("https://cdn.example.com/s/en.vtt", 200, "text/vtt", off))
+    }
 }

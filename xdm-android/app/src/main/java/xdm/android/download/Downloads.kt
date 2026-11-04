@@ -82,8 +82,8 @@ class Downloads private constructor(context: Context) {
      */
     fun addVideo(
         videoId: Long, fileName: String, categoryId: String?, folder: String, segments: Int,
-        subtitle: SubtitleTrack?,
-    ): Long? = manager.addVideoDownload(videoId, fileName, categoryId, folder, segments, subtitle)
+        subtitle: SubtitleTrack?, convertToSrt: Boolean = false,
+    ): Long? = manager.addVideoDownload(videoId, fileName, categoryId, folder, segments, subtitle, convertToSrt)
 
     /** The folder [id] downloads into, from its task info. */
     fun targetFolderOf(id: Long): String? {

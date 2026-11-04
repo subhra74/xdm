@@ -191,6 +191,7 @@ class DownloadManagerStoreTest {
         override val skipDuplicateManifests = false
         override val videoExtensions = emptyList<String>()
         override val blockedHosts = emptyList<String>()
+        override val detectSubtitles = true
         override var speedLimit = 0
         override var speedLimiterEnabled = false
         override var maxSegments = 8

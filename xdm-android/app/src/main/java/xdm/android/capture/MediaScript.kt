@@ -49,9 +49,14 @@ internal object MediaScript {
             }
             onMessage(data)
         }
+        // Subtitle files are read like manifests (sent with their text), so they are not fetched again.
+        val subExts = if (config.detectSubtitles) MediaFilter.SUBTITLE_EXTENSIONS.map { "." + it } else emptyList()
+        val subTypes = if (config.detectSubtitles) MediaFilter.SUBTITLE_TYPES else emptyList()
         val lists = JSONObject()
-            .put("exts", JSONArray(config.videoExtensions.map { "." + it.uppercase(Locale.ROOT) }))
-            .put("types", JSONArray(MediaFilter.MEDIA_TYPES))
+            .put("exts", JSONArray(config.videoExtensions.map { "." + it.uppercase(Locale.ROOT) } + subExts))
+            .put("types", JSONArray(MediaFilter.MEDIA_TYPES + subTypes))
+            .put("subExts", JSONArray(subExts))
+            .put("subTypes", JSONArray(subTypes))
             .put("blocked", JSONArray(config.blockedHosts))
         WebViewCompat.addDocumentStartJavaScript(webView, SCRIPT.replace("%LISTS%", lists.toString()), setOf("*"))
     }
@@ -69,8 +74,8 @@ function send(o){if(sent>=MAX_REPORTS)return;sent++;try{b.postMessage(JSON.strin
 function hide(f,name){try{Object.defineProperty(f,'toString',{value:function(){return 'function '+name+'() { [native code] }';}});}catch(e){}}
 function web(u){return typeof u==='string'&&/^https?:/i.test(u);}
 // The extension's rule for what goes to /media (MediaFilter): a 2xx, not from a blocked host,
-// with a media extension on the path or a media Content-Type. 2: a manifest, whose text is sent
-// along; 1: other media; 0: not media.
+// with a media extension on the path or a media Content-Type. 2: a manifest or a subtitle file,
+// whose text is sent along; 1: other media; 0: not media.
 function kind(type,url,status){
  if(status<200||status>=300)return 0;
  var u;try{u=new URL(url);}catch(e){return 0;}
@@ -79,7 +84,10 @@ function kind(type,url,status){
  for(i=0;i<L.exts.length&&!media;i++)media=path.slice(-L.exts[i].length)===L.exts[i];
  for(i=0;i<L.types.length&&!media;i++)media=t.indexOf(L.types[i])>=0;
  if(!media)return 0;
- return MANIFEST.test(t)||MANIFEST_URL.test(url)?2:1;
+ if(MANIFEST.test(t)||MANIFEST_URL.test(url))return 2;
+ for(i=0;i<L.subExts.length;i++)if(path.slice(-L.subExts[i].length)===L.subExts[i])return 2;
+ for(i=0;i<L.subTypes.length;i++)if(t.indexOf(L.subTypes[i])>=0)return 2;
+ return 1;
 }
 function report(url,status,h,via,body){
  if(seen[url])return;seen[url]=1;

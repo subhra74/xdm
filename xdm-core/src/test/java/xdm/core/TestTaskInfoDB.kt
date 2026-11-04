@@ -67,6 +67,15 @@ class TestTaskInfoDB : HttpDownloadTestBase() {
     }
 
     @Test
+    fun http_roundTripKeepsConvertToSrt() {
+        val task = httpTask(2).copy(convertToSrt = true)
+        db().saveHttpTask(task)
+        assertEquals(true, db().getHttpTask(2)!!.convertToSrt, "Save as SRT survives a restart")
+        db().saveHttpTask(httpTask(3))
+        assertEquals(false, db().getHttpTask(3)!!.convertToSrt)
+    }
+
+    @Test
     fun hls_roundTripKeepsCookieHeadersOriginAndFolder() {
         val task = HlsDownloadTaskInfo(
             id = 2, fileName = "v.mp4", tempDir = "/tmp/v", respectFileName = false,

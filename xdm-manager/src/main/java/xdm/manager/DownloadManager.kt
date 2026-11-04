@@ -20,6 +20,7 @@ import xdm.core.downloaders.web.streaming.downloader.dash.DashDownloaderTask
 import xdm.core.downloaders.web.streaming.downloader.hls.HlsDownloaderTask
 import xdm.core.downloaders.web.streaming.downloader.hls.HlsKeyStore
 import xdm.core.media.muxer.impl.TransmuxingMuxer
+import xdm.core.media.subtitle.Subtitles
 import xdm.core.network.http.HeaderMap
 import xdm.core.network.http.impl.HttpClientImpl
 import xdm.core.storage.PlatformFiles
@@ -67,10 +68,11 @@ interface IDownloadManager {
     fun startHttpDownload(task: HttpDownloadTaskInfo, runNow: Boolean = true): Long
     /** [maxPiece] is the segment count picked in the dialog; null keeps the captured video's own. */
     /** [subtitle] is one of the stream's tracks, saved beside the video; null saves none. */
+    /** [convertToSrt]: a captured WebVTT/TTML subtitle is saved as SRT; ignored for videos. */
     /** Returns the new download's id, or null when the tracker no longer has [videoId]. */
     fun addVideoDownload(
         videoId: Long, fileName: String, categoryId: String?, targetFolder: String, maxPiece: Int? = null,
-        subtitle: SubtitleTrack? = null,
+        subtitle: SubtitleTrack? = null, convertToSrt: Boolean = false,
     ): Long?
     fun startHlsDownload(task: HlsDownloadTaskInfo): Long
     fun startDashDownload(task: DashDownloadTaskInfo): Long
@@ -143,6 +145,9 @@ class DownloadManager(
     /** Downloads Change folder is moving right now. */
     private val moving: MutableSet<Long> = ConcurrentHashMap.newKeySet()
     private val activeSessions = ConcurrentHashMap<Long, DownloaderTask>()
+
+    /** Sizes of subtitles converted to SRT at publish, which differ from the bytes downloaded. */
+    private val convertedSizes = ConcurrentHashMap<Long, Long>()
     private val downloadHost = object : DownloadHost {
         override fun onDownloadActivated(id: Long) {
             activeSessions[id]?.let {
@@ -254,7 +259,8 @@ class DownloadManager(
             }
         }
 
-        override fun onDownloadSuccess(event: DownloadStatusInfo.FinalInfo) {
+        override fun onDownloadSuccess(downloaded: DownloadStatusInfo.FinalInfo) {
+            val event = convertedSizes.remove(downloaded.id)?.let { downloaded.copy(fileSize = it) } ?: downloaded
             activeSessions.remove(event.id)?.let {
                 // The working folder has served its purpose; leaving it behind would litter the
                 // temp folder with one empty directory per completed download.
@@ -409,7 +415,8 @@ class DownloadManager(
         override fun commitOutputFile(id: Long, part: StorageFile, downloadType: DownloadType): CommitResult {
             when (downloadType) {
                 DownloadType.Http -> taskInfoDB.getHttpTask(id)?.let { t ->
-                    return publishInFolder(t.fileName, part) { finalName, _ ->
+                    val name = if (t.convertToSrt) convertToSrt(id, t.fileName, part) else t.fileName
+                    return publishInFolder(name, part) { finalName, _ ->
                         t.fileName = finalName
                         taskInfoDB.saveHttpTask(t)
                     }
@@ -439,6 +446,41 @@ class DownloadManager(
 
         override fun outputFile(id: Long, downloadType: DownloadType, ext: String): StorageFile? =
             streamingOutputFile(id, downloadType, ext)
+    }
+
+    /**
+     * Rewrites the finished part file of a captured subtitle as SRT and returns the name to publish
+     * it under. Already SRT (a publish that failed after converting, retried on resume): only the
+     * name changes. Not a subtitle, no cues, or any error: the file is published as downloaded.
+     */
+    private fun convertToSrt(id: Long, fileName: String, part: StorageFile): String {
+        try {
+            val length = part.length()
+            if (length !in 1..MAX_SUBTITLE_BYTES) {
+                Logger.info("XDM", "Subtitle $id is $length bytes, not converting it")
+                return fileName
+            }
+            val text = Subtitles.decode(part.folder.openRead(part.name).use { it.readBytes() })
+            val format = Subtitles.detect(text)
+            if (format == Subtitles.Format.SRT) return Subtitles.srtFileName(fileName)
+            val srt = Subtitles.toSrt(text)
+            if (srt.isNullOrEmpty()) {
+                Logger.info("XDM", "Download $id is not a convertible subtitle ($format), keeping it as is")
+                return fileName
+            }
+            val bytes = Subtitles.srtBytes(srt)
+            part.open(create = false).use { out ->
+                out.setLength(0)
+                out.write(bytes, 0, bytes.size)
+                out.force()
+            }
+            convertedSizes[id] = bytes.size.toLong()
+            Logger.info("XDM", "Converted subtitle $id from $format to SRT")
+            return Subtitles.srtFileName(fileName)
+        } catch (e: Exception) {
+            Logger.error("XDM", "Unable to convert subtitle $id to SRT, keeping it as is", e)
+            return fileName
+        }
     }
 
     /**
@@ -858,7 +900,7 @@ class DownloadManager(
 
     override fun addVideoDownload(
         videoId: Long, fileName: String, categoryId: String?, targetFolder: String, maxPiece: Int?,
-        subtitle: SubtitleTrack?,
+        subtitle: SubtitleTrack?, convertToSrt: Boolean,
     ): Long? {
         // Each download of a detected video is a new download: copy the tracker's entry with a fresh
         // id instead of reusing (and mutating) it, so downloading the same video twice cannot share
@@ -870,6 +912,16 @@ class DownloadManager(
                     id = CoreUtils.uniqueId(), fileName = fileName, categoryId = categoryId,
                     targetFolder = targetFolder,
                     maxPiece = maxPiece ?: source.maxPiece,
+                )
+            )
+        }
+
+        tracker.getSubtitle(videoId)?.let { captured ->
+            return startHttpDownload(
+                captured.task.copy(
+                    id = CoreUtils.uniqueId(), fileName = fileName, categoryId = categoryId,
+                    targetFolder = targetFolder,
+                    convertToSrt = convertToSrt && captured.format.convertible,
                 )
             )
         }
@@ -1328,6 +1380,9 @@ class DownloadManager(
         /** How many times a publish rename is tried, waiting a little longer each time. */
         const val PUBLISH_ATTEMPTS = 5
         const val PUBLISH_RETRY_MS = 200L
+
+        /** Largest subtitle converted to SRT; anything bigger is not a subtitle file. */
+        const val MAX_SUBTITLE_BYTES = 16L shl 20
     }
 }
 

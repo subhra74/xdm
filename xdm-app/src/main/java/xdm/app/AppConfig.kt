@@ -116,6 +116,10 @@ interface IAppConfig : EngineConfig {
      * short window instead of on every request (Advanced settings). Off by default.
      */
     override var skipDuplicateManifests: Boolean
+    /** Offer subtitle files the browser loads in the captured list (Browser monitoring). On by default. */
+    override var detectSubtitles: Boolean
+    /** "Save as SRT" last chosen for a captured WebVTT/TTML subtitle. On by default. */
+    var saveSubtitlesAsSrt: Boolean
     /**
      * When true, finished downloads are marked as coming from the internet (Zone.Identifier on
      * Windows, com.apple.quarantine on macOS), as a browser would. On by default. See QUARANTINE.md.
@@ -212,6 +216,8 @@ private const val F_SWING_FILE_CHOOSER = 52
 private const val F_UI_SCALE = 53
 private const val F_THEME_MIGRATED = 54
 private const val F_NOTIFIED_UPDATE_VERSION = 55
+private const val F_DETECT_SUBTITLES = 56
+private const val F_SAVE_SUBTITLES_AS_SRT = 57
 
 // Inside F_CATEGORIES: one F_CATEGORY record per category, in order.
 private const val F_CATEGORY = 1
@@ -346,6 +352,8 @@ class AppConfig(private val configDir: String) : IAppConfig {
     override var ignoreCertErrors: Boolean = false
     override var readTimeoutSeconds: Int = CoreConfig.DEFAULT_READ_TIMEOUT_SECONDS
     override var skipDuplicateManifests: Boolean = false
+    override var detectSubtitles: Boolean = true
+    override var saveSubtitlesAsSrt: Boolean = true
     override var markDownloadedFiles: Boolean = true
     override var batchAsOneFromBrowser: Boolean = true
     override var batchAsOneFromClipboard: Boolean = false
@@ -447,6 +455,8 @@ class AppConfig(private val configDir: String) : IAppConfig {
         w.int(F_UI_SCALE, uiScale)
         w.bool(F_THEME_MIGRATED, themeMigrated)
         w.string(F_NOTIFIED_UPDATE_VERSION, notifiedUpdateVersion)
+        w.bool(F_DETECT_SUBTITLES, detectSubtitles)
+        w.bool(F_SAVE_SUBTITLES_AS_SRT, saveSubtitlesAsSrt)
         w.raw(unknownFields)
     }
 
@@ -517,6 +527,8 @@ class AppConfig(private val configDir: String) : IAppConfig {
                 F_UI_SCALE -> uiScale = r.int().takeIf { it in UI_SCALES } ?: 100
                 F_THEME_MIGRATED -> themeMigrated = r.bool()
                 F_NOTIFIED_UPDATE_VERSION -> notifiedUpdateVersion = r.string()
+                F_DETECT_SUBTITLES -> detectSubtitles = r.bool()
+                F_SAVE_SUBTITLES_AS_SRT -> saveSubtitlesAsSrt = r.bool()
                 else -> unknown.raw(r.rawField())
             }
         }

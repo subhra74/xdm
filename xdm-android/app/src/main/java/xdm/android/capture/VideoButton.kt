@@ -448,6 +448,7 @@ class VideoButton(
                     text = format
                     visibility = if (format.isEmpty()) View.GONE else View.VISIBLE
                 }
+                row.findViewById<View>(R.id.video_kind).visibility = if (video.subtitle) View.VISIBLE else View.GONE
                 row.findViewById<TextView>(R.id.video_name).text = titleOf(video.name, format)
                 row.findViewById<TextView>(R.id.video_info).text = info
                 row.findViewById<View>(R.id.video_download).setOnClickListener { pick(video) }
@@ -462,7 +463,17 @@ class VideoButton(
              */
             private fun bindThumb(row: View, video: DetectedVideoInfo) {
                 val image = row.findViewById<ImageView>(R.id.video_preview)
-                val play = row.findViewById<View>(R.id.video_play)
+                val play = row.findViewById<ImageView>(R.id.video_play)
+                // A subtitle file gets a caption icon, so it isn't mistaken for a video. Rows are
+                // recycled, so the play icon (nudged right to look centred) is set back too.
+                val pad = (6 * density).toInt()
+                if (video.subtitle) {
+                    play.setImageResource(R.drawable.ic_subtitle)
+                    play.setPaddingRelative(pad, pad, pad, pad)
+                } else {
+                    play.setImageResource(R.drawable.ic_play)
+                    play.setPaddingRelative(pad + (1 * density).toInt(), pad, pad, pad)
+                }
                 val bitmap = if (video.previewable && previews.enabled) previews.get(video.id) else null
                 image.setImageBitmap(bitmap)
                 image.visibility = if (bitmap != null) View.VISIBLE else View.GONE

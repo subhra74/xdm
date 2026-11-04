@@ -24,6 +24,9 @@ interface CaptureConfig : CoreConfig {
 
     /** Hosts never captured from ([MediaFilter]). */
     val blockedHosts: List<String>
+
+    /** Offer stand-alone subtitle files the browser loads (WebVTT, SRT, TTML) in the captured list. */
+    val detectSubtitles: Boolean
 }
 
 /**

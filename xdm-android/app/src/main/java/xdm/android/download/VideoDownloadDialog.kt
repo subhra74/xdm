@@ -8,6 +8,7 @@ import android.app.Activity
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -17,6 +18,7 @@ import xdm.android.AppServices
 import xdm.android.BottomSheet
 import xdm.android.R
 import xdm.capture.CaptureContext
+import xdm.capture.VideoHelper
 import xdm.core.downloaders.DashDownloadTaskInfo
 import xdm.core.downloaders.HlsDownloadTaskInfo
 import xdm.core.downloaders.SubtitleTrack
@@ -34,7 +36,9 @@ object VideoDownloadDialog {
         val tracker = CaptureContext.tracker
         val http = tracker.getHttpVideo(videoId)
         val stream = tracker.getHlsVideo(videoId) ?: tracker.getDashVideo(videoId)
-        if (http == null && stream == null) {
+        // A subtitle file the page loaded: downloaded like a plain file, optionally as SRT.
+        val captured = tracker.getSubtitle(videoId)
+        if (http == null && stream == null && captured == null) {
             Toast.makeText(activity, R.string.video_gone, Toast.LENGTH_LONG).show()
             return
         }
@@ -51,15 +55,29 @@ object VideoDownloadDialog {
         val hls = stream as? HlsDownloadTaskInfo
         val dash = stream as? DashDownloadTaskInfo
         val rows = DestinationRows(
-            activity, fileName, http?.url ?: hls?.url ?: dash?.url, http?.origin ?: hls?.origin ?: dash?.origin,
+            activity, fileName, http?.url ?: captured?.task?.url ?: hls?.url ?: dash?.url,
+            http?.origin ?: captured?.task?.origin ?: hls?.origin ?: dash?.origin,
             autoCategory = true,
         )
-        rows.size = knownSize
-        // A stream has no size up front: its resolution, else just the kind of stream.
+        val display = tracker.getDisplayInfo(videoId)
+        // A stream's size comes from its playlists: an estimate, unless byte ranges give it exactly.
+        fun streamInfo(d: xdm.capture.StreamingVideoDisplayInfo?) = d?.streamSummary
+            ?: if (stream is DashDownloadTaskInfo) "DASH" else "HLS"
+        val isStream = http == null && captured == null
+        rows.size = if (isStream) display?.streamSize?.neededBytes else knownSize
         rows.sizeInfo.text = when {
-            http == null -> tracker.getDisplayInfo(videoId)?.height?.let { "${it}p" }
-                ?: if (stream is DashDownloadTaskInfo) "DASH" else "HLS"
+            isStream -> streamInfo(display)
             else -> knownSize?.let { FormatHelper.formatSize(it.toDouble()) } ?: "---"
+        }
+        if (isStream && display?.streamSize == null) {
+            // No player loaded a variant of this master: load it once now for the size.
+            VideoHelper.sizeCapturedStream(videoId) { updated ->
+                activity.runOnUiThread {
+                    if (!rows.sizeInfo.isAttachedToWindow) return@runOnUiThread
+                    rows.sizeInfo.text = streamInfo(updated)
+                    rows.size = updated.streamSize?.neededBytes
+                }
+            }
         }
         nameField.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -79,7 +97,7 @@ object VideoDownloadDialog {
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(10), 0, 0)
-            addView(preview(activity, videoId), dp(128), dp(72))
+            if (captured == null) addView(preview(activity, videoId), dp(128), dp(72))
             addView(DestinationRows.fieldLabel(activity, R.string.field_file))
             addView(nameField, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             addView(rows.view)
@@ -111,6 +129,26 @@ object VideoDownloadDialog {
                 ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
+        val settings = Downloads.instance.settings
+        val srt = captured?.takeIf { it.format.convertible }?.let { sub ->
+            CheckBox(activity).apply {
+                setText(R.string.save_as_srt)
+                isChecked = settings.saveSubtitlesAsSrt
+                // The name shown is the name saved: its extension follows the choice.
+                fun swapExtension() {
+                    val (from, to) = if (isChecked) sub.format.ext to "srt" else "srt" to sub.format.ext
+                    val name = nameField.text.toString()
+                    if (name.endsWith(".$from", ignoreCase = true)) nameField.setText(name.dropLast(from.length) + to)
+                }
+                swapExtension()
+                setOnCheckedChangeListener { _, _ -> swapExtension() }
+            }.also {
+                // Above Segments, the last of the shared rows.
+                rows.view.addView(it, rows.view.childCount - 1,
+                    ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        }
+
         BottomSheet(activity, activity.getString(R.string.video_download)).add(content)
             .buttons(R.string.action_download) {
                 val name = nameField.text.toString().trim()
@@ -122,8 +160,10 @@ object VideoDownloadDialog {
                 val folder = rows.folder
                 val segments = rows.segments
                 val track = subtitle
+                val convertToSrt = srt?.isChecked == true
+                if (srt != null && settings.saveSubtitlesAsSrt != convertToSrt) settings.saveSubtitlesAsSrt = convertToSrt
                 thread(name = "add-video") {
-                    val id = Downloads.instance.addVideo(videoId, name, categoryId, folder, segments, track)
+                    val id = Downloads.instance.addVideo(videoId, name, categoryId, folder, segments, track, convertToSrt)
                     activity.runOnUiThread {
                         if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                         if (id == null) Toast.makeText(activity, R.string.video_gone, Toast.LENGTH_LONG).show()
