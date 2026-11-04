@@ -31,6 +31,7 @@ import xdm.android.download.isActive
 import xdm.android.settings.BrowserLauncher
 import xdm.android.settings.KeepRunning
 import xdm.android.settings.SettingsScreen
+import xdm.android.settings.StartupChecks
 import xdm.manager.RecordStatus
 import xdm.android.storage.DocIds
 import xdm.android.storage.FolderPicker
@@ -55,6 +56,9 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
     private var backCallback: OnBackInvokedCallback? = null
     private lateinit var downloadsBadge: TextView
     private lateinit var filesBadge: TextView
+
+    /** The startup sheet waits for the permission dialog to close ([onRequestPermissionsResult]). */
+    private var startupChecksPending = false
 
     /** Set by [recreateWithSettings]: Settings opens again in the rebuilt activity. */
     private var reopenSettings = false
@@ -97,8 +101,12 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
         AppServices.networkWatcher.start()
         NewFiles.init(this)
         updateBadges()
-        requestPermissions()
-        if (savedInstanceState == null) handleIntent(intent)
+        // A fresh start (not a rebuild) shows the notifications/battery sheet, after the permission dialog if any.
+        val asked = requestPermissions()
+        if (savedInstanceState == null) {
+            if (asked) startupChecksPending = true else StartupChecks.show(this)
+            handleIntent(intent)
+        }
         if (savedInstanceState?.getBoolean(STATE_SETTINGS) == true) showSettings()
 
         if (Build.VERSION.SDK_INT >= 33) {
@@ -139,7 +147,7 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
 
     override fun onUpdated(id: Long) {
         val rec = AppServices.downloads.store.getById(id)
-        if (rec?.status == RecordStatus.DOWNLOADING && !isFinishing) KeepRunning.promptOnce(this)
+        if (rec?.status == RecordStatus.DOWNLOADING && !isFinishing && !StartupChecks.showing) KeepRunning.promptOnce(this)
         updateBadges()
     }
 
@@ -234,13 +242,26 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
         }
     }
 
-    /** Storage on Android 7–10 (paths into Download/XDM), notifications on 13+. Asked once each. */
-    private fun requestPermissions() {
+    /**
+     * Storage on Android 7–10 (paths into Download/XDM), notifications on 13+. Asked once each (the system
+     * stops showing the dialog after a second refusal). True when a dialog was asked for.
+     */
+    private fun requestPermissions(): Boolean {
         val wanted = ArrayList<String>()
         if (Build.VERSION.SDK_INT <= 29) wanted.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
+        if (missing.isEmpty()) return false
+        requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
+        return true
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_PERMISSIONS && startupChecksPending) {
+            startupChecksPending = false
+            StartupChecks.show(this)
+        }
     }
 
     override fun pickFolder(initialDocId: String?, callback: (Uri?) -> Unit) = folderPicker.pick(initialDocId, callback)
@@ -306,6 +327,7 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
         fileList.destroy()
         AppServices.downloads.host.ui.removeListener(this)
         AppServices.tabs.detach(this)
+        StartupChecks.dismiss()
         super.onDestroy()
     }
 

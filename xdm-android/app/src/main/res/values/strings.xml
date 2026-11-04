@@ -327,6 +327,12 @@
     <string name="keep_running_brand">Tips for %1$s phones</string>
     <string name="keep_running_prompt_title">Keep downloads running?</string>
     <string name="action_not_now">Not now</string>
+    <string name="startup_checks_title">Keep downloads working</string>
+    <string name="startup_checks_body">XDM needs these to keep downloading with the screen off and to show progress.</string>
+    <string name="startup_notifications_title">Turn on notifications</string>
+    <string name="startup_notifications_hint">Shows progress and finished downloads</string>
+    <string name="startup_battery_title">Turn off battery optimisation</string>
+    <string name="startup_battery_hint">Choose \"Don\'t optimise\" for XDM</string>
     <string name="about_xdm">About XDM</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_website">Website</string>

@@ -48,7 +48,7 @@ object KeepRunning {
         show(activity, prompt = true)
     }
 
-    private fun openSettings(context: Context) {
+    fun openSettings(context: Context) {
         try {
             context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         } catch (e: ActivityNotFoundException) {
@@ -58,7 +58,7 @@ object KeepRunning {
     }
 
     /** The maker's name and its dontkillmyapp.com page, for makers known to stop apps; null otherwise. */
-    private fun brandPage(): Pair<String, String>? {
+    fun brandPage(): Pair<String, String>? {
         val slug = when (Build.MANUFACTURER.lowercase()) {
             "xiaomi", "redmi", "poco" -> "xiaomi"
             "huawei", "honor" -> "huawei"
