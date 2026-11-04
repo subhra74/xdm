@@ -18,4 +18,6 @@
     <bool name="compact_toolbar">true</bool>
     <!-- Under 640 dp tall (and in landscape on phones): bars slide away while scrolling. -->
     <bool name="hide_bars_on_scroll">true</bool>
+    <!-- The copied-link bar sits this far above the bottom: the tab bar's height and a gap. -->
+    <dimen name="clip_bar_bottom">58dp</dimen>
 </resources>

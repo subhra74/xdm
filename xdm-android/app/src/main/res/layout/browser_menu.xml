@@ -105,5 +105,11 @@
             style="@style/Xdm.MenuRow"
             android:drawableStart="@drawable/ic_share"
             android:text="@string/menu_share" />
+
+        <TextView
+            android:id="@+id/menu_settings"
+            style="@style/Xdm.MenuRow"
+            android:drawableStart="@drawable/ic_settings"
+            android:text="@string/settings" />
     </LinearLayout>
 </ScrollView>

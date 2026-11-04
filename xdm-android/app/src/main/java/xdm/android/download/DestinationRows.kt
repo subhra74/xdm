@@ -15,9 +15,9 @@ import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
 import xdm.android.BottomSheet
-import xdm.android.MainActivity
 import xdm.android.R
 import xdm.android.storage.DocIds
+import xdm.android.storage.FolderPickerHost
 import xdm.core.util.FormatHelper
 import xdm.manager.CategoryRules
 import xdm.manager.DownloadCategory
@@ -166,7 +166,7 @@ class DestinationRows(
     /** The system picker, opened at the folder chosen now. */
     private fun browse() {
         val start = folder.takeUnless { it.startsWith("content:") }?.let { DocIds.forPath(downloads.storage.volumes(), it) }
-        (activity as? MainActivity)?.pickFolder(start) { uri ->
+        (activity as? FolderPickerHost)?.pickFolder(start) { uri ->
             uri?.let { StorageDialog.grantedLocation(activity, it) }?.let { choose(it) }
         }
     }

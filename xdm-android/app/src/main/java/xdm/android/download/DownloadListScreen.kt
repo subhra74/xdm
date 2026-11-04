@@ -43,8 +43,8 @@ import kotlin.concurrent.thread
  *
  * A long press starts selecting: taps then tick rows, and the title bar becomes the selection bar
  * (Select all; Pause, Resume and Delete on Downloading, Share and Delete on Finished). A download row
- * has only its pause/resume button, a file row only its more button. Back, Done, or
- * unticking the last row ends it.
+ * has its pause/resume button and a more button ([DownloadActions]), a file row its more button. Back,
+ * Done, or unticking the last row ends it.
  */
 class DownloadListScreen(
     private val activity: MainActivity,
@@ -122,7 +122,7 @@ class DownloadListScreen(
         }
         root.findViewById<View>(R.id.select_resume).apply {
             visibility = if (finished) View.GONE else View.VISIBLE
-            setOnClickListener { selectedRecords().filter { it.status.isStopped }.forEach { resume(it) } }
+            setOnClickListener { resume(selectedRecords().filter { it.status.isStopped }) }
         }
         root.findViewById<View>(R.id.select_share).apply {
             visibility = if (finished) View.VISIBLE else View.GONE
@@ -371,6 +371,7 @@ class DownloadListScreen(
             menu.menu.add(0, MENU_RESUME_ALL, 1, R.string.action_resume_all)
         }
         menu.menu.add(0, MENU_STORAGE, 2, R.string.storage_settings)
+        menu.menu.add(0, MENU_SETTINGS, 3, R.string.settings)
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 MENU_PAUSE_ALL -> downloads.store
@@ -378,6 +379,7 @@ class DownloadListScreen(
                     .forEach { downloads.manager.stopDownload(it.id) }
                 MENU_RESUME_ALL -> resumeAll()
                 MENU_STORAGE -> StorageDialog.show(activity)
+                MENU_SETTINGS -> activity.showSettings()
             }
             true
         }
@@ -386,10 +388,11 @@ class DownloadListScreen(
 
     /** Resumes what is paused or failed; those whose folder needs a grant wait for their own Resume. */
     private fun resumeAll() {
-        downloads.store.filter { it.status.isStopped }.forEach { rec ->
+        val ids = downloads.store.filter { it.status.isStopped }.filter { rec ->
             val folder = downloads.targetFolderOf(rec.id)
-            if (folder == null || !downloads.storage.needsGrant(folder)) downloads.manager.resumeDownload(rec.id)
-        }
+            folder == null || !downloads.storage.needsGrant(folder)
+        }.map { it.id }
+        MobileData.resume(activity, ids) { downloads.manager.resumeDownload(it) }
     }
 
     /** A finished file opens; a download shows its progress. */
@@ -407,20 +410,32 @@ class DownloadListScreen(
     }
 
     /** Resumes, first asking for folder access when XDM can't write there any more. */
-    private fun resume(rec: DbRecord) {
-        val folder = downloads.targetFolderOf(rec.id)
-        if (folder != null && downloads.storage.needsGrant(folder)) activity.grantFolderFor(rec.id)
-        else downloads.manager.resumeDownload(rec.id)
+    private fun resume(rec: DbRecord) = resume(listOf(rec))
+
+    /** Resumes [recs]; those whose folder needs a grant ask for it, the rest ask once about mobile data. */
+    private fun resume(recs: List<DbRecord>) {
+        val (needGrant, ready) = recs.partition { rec ->
+            downloads.targetFolderOf(rec.id)?.let { downloads.storage.needsGrant(it) } == true
+        }
+        needGrant.forEach { activity.grantFolderFor(it.id) }
+        MobileData.resume(activity, ready.map { it.id }) { downloads.manager.resumeDownload(it) }
     }
 
-    /** A file row's more button: everything a file offers. */
+    /** A row's more button: everything a file, or an unfinished download, offers. */
     private fun showActions(rec: DbRecord) {
-        val sheet = BottomSheet(activity, rec.fileName)
-        sheet.item(R.string.action_open) { FileActions.open(activity, rec) }
-        sheet.item(R.string.action_share) { FileActions.share(activity, rec) }
-        sheet.item(R.string.action_delete_file) { delete(rec, fromDisk = true) }
-        sheet.item(R.string.action_delete) { delete(rec, fromDisk = false) }
-        sheet.show()
+        if (finished) DownloadActions.forFile(activity, rec) { fromDisk -> delete(rec, fromDisk) }
+        else DownloadActions.forDownload(activity, rec) { confirmDelete(rec) }
+    }
+
+    /** One download from its more button: its parts go with it. */
+    private fun confirmDelete(rec: DbRecord) {
+        BottomSheet(activity, activity.resources.getQuantityString(R.plurals.delete_selected_title, 1, 1))
+            .message(activity.getString(R.string.delete_selected_body))
+            .buttons(R.string.action_delete_download) {
+                delete(rec, fromDisk = false)
+                true
+            }
+            .show()
     }
 
     private fun delete(rec: DbRecord, fromDisk: Boolean) {
@@ -459,7 +474,7 @@ class DownloadListScreen(
             imageTintList = activity.getColorStateList(tint.foreground)
         }
         // While selecting, a tap anywhere on the row ticks it.
-        view.findViewById<View>(R.id.row_more).visibility = if (finished && !selecting) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.row_more).visibility = if (selecting) View.GONE else View.VISIBLE
         view.findViewById<TextView>(R.id.row_name).text = rec.fileName
         view.findViewById<TextView>(R.id.row_status).apply {
             text = statusText(rec)
@@ -510,6 +525,7 @@ class DownloadListScreen(
         const val MENU_PAUSE_ALL = 1
         const val MENU_RESUME_ALL = 2
         const val MENU_STORAGE = 3
+        const val MENU_SETTINGS = 4
         val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 }

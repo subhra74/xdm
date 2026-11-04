@@ -74,10 +74,10 @@ class FilterListsScreen(private val activity: Activity, private val adBlocker: A
 
     /** Adds [list]'s row; returns its subtitle, filled in once the date is known. */
     private fun bindRow(list: AdBlocker.FilterList): TextView {
-        val row = LayoutInflater.from(activity).inflate(R.layout.filter_list_row, rows, false)
-        val check = row.findViewById<CheckBox>(R.id.list_row_check)
-        val subtitle = row.findViewById<TextView>(R.id.list_row_subtitle)
-        row.findViewById<TextView>(R.id.list_row_title).text = list.title
+        val row = LayoutInflater.from(activity).inflate(R.layout.setting_row, rows, false)
+        val check = row.findViewById<CheckBox>(R.id.setting_check)
+        val subtitle = row.findViewById<TextView>(R.id.setting_subtitle)
+        row.findViewById<TextView>(R.id.setting_title).text = list.title
         subtitle.text = subtitle(list, null)
         check.isChecked = list.enabled
         row.setOnClickListener {
@@ -96,7 +96,7 @@ class FilterListsScreen(private val activity: Activity, private val adBlocker: A
             }
         }
         if (!list.bundled && list.id.startsWith(CUSTOM_PREFIX)) {
-            row.findViewById<View>(R.id.list_row_remove).apply {
+            row.findViewById<View>(R.id.setting_remove).apply {
                 visibility = View.VISIBLE
                 setOnClickListener { confirmRemove(list) }
             }

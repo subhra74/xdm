@@ -149,8 +149,8 @@ object VideoDownloadDialog {
             }
         }
 
-        BottomSheet(activity, activity.getString(R.string.video_download)).add(content)
-            .buttons(R.string.action_download) {
+        val sheet = BottomSheet(activity, activity.getString(R.string.video_download)).add(content)
+        sheet.buttons(R.string.action_download) {
                 val name = nameField.text.toString().trim()
                 if (name.isEmpty()) {
                     nameField.error = activity.getString(R.string.file_name_missing)
@@ -162,17 +162,17 @@ object VideoDownloadDialog {
                 val track = subtitle
                 val convertToSrt = srt?.isChecked == true
                 if (srt != null && settings.saveSubtitlesAsSrt != convertToSrt) settings.saveSubtitlesAsSrt = convertToSrt
-                thread(name = "add-video") {
+                val add = { thread(name = "add-video") {
                     val id = Downloads.instance.addVideo(videoId, name, categoryId, folder, segments, track, convertToSrt)
                     activity.runOnUiThread {
                         if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                         if (id == null) Toast.makeText(activity, R.string.video_gone, Toast.LENGTH_LONG).show()
                         else ProgressSheet.show(activity, id)
                     }
-                }
-                true
+                }; Unit }
+                MobileData.downloadButton(activity, sheet, add)
             }
-            .show()
+        sheet.show()
     }
 
     /** The video's first frame when the picker has one, else the play badge on a dim frame. */

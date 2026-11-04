@@ -73,6 +73,9 @@ object AppServices {
         }
     }
 
+    /** "Download on Wi-Fi only"; started with the first screen. */
+    val networkWatcher by lazy { xdm.android.download.NetworkWatcher(app, downloads) }
+
     val tabs: TabManager by lazy {
         TabManager(app).also {
             it.events = mediaCapture

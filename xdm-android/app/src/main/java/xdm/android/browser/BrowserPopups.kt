@@ -171,6 +171,7 @@ internal class BrowserMenu(private val activity: Activity, private val actions: 
         fun toggleBookmark()
         fun showLibrary()
         fun share()
+        fun showSettings()
     }
 
     private var popup: PopupWindow? = null
@@ -205,6 +206,7 @@ internal class BrowserMenu(private val activity: Activity, private val actions: 
             contentDescription = activity.getString(if (bookmarked) R.string.menu_bookmarked else R.string.menu_bookmark)
         }
         item(R.id.menu_library) { actions.showLibrary() }
+        item(R.id.menu_settings) { actions.showSettings() }
         item(R.id.menu_adblock) { actions.toggleAdBlockForSite() }
         content.findViewById<TextView>(R.id.menu_adblock).apply {
             visibility = if (adBlockOn == null) View.GONE else View.VISIBLE

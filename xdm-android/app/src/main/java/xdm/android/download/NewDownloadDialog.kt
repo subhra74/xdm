@@ -22,13 +22,14 @@ import kotlin.concurrent.thread
  * New download, laid out like the desktop's: address and file, then category with the size beside it,
  * folder, free space and segments, and Cancel, Later and Download. Opened from the
  * + button, and by the browser for a link the page hands over as a download (with the request's headers
- * and cookies). Download opens the [ProgressSheet]; Later adds it paused.
+ * and cookies), and for links from other apps ([onClose] then closes the activity that shows it). Download
+ * opens the [ProgressSheet] (a toast instead when the activity is closing); Later adds it paused.
  */
 object NewDownloadDialog {
     fun show(
         activity: Activity, url: String? = null, fileName: String? = null, headers: HeaderMap? = null,
         cookie: String? = null, origin: String? = null, contentDisposition: String? = null, mimeType: String? = null,
-        size: Long? = null,
+        size: Long? = null, onClose: (() -> Unit)? = null,
     ) {
         val initialName = fileName ?: url?.let { URLUtil.guessFileName(it, contentDisposition, mimeType) }.orEmpty()
         val urlField = BottomSheet.textField(activity).apply {
@@ -69,6 +70,7 @@ object NewDownloadDialog {
             ).forEach { addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
         }
         val sheet = BottomSheet(activity, activity.getString(R.string.new_download)).add(content)
+        if (onClose != null) sheet.setOnDismissListener { onClose() }
 
         fun submit(now: Boolean): Boolean {
             val address = urlField.text.toString().trim()
@@ -82,18 +84,25 @@ object NewDownloadDialog {
             val folder = rows.folder
             val categoryId = rows.categoryId
             val segments = rows.segments
-            thread(name = "add-download") {
+            val add = { thread(name = "add-download") {
                 val id = Downloads.instance.addHttp(
                     address, name, folder = folder, categoryId = categoryId, headers = headers.takeIf { same },
                     cookie = cookie.takeIf { same }, origin = origin, contentDisposition = contentDisposition.takeIf { same },
                     mimeType = mimeType.takeIf { same }, size = size.takeIf { same }, segments = segments, runNow = now,
                 )
+                val app = activity.applicationContext
                 activity.runOnUiThread {
+                    val added = app.getString(R.string.download_added, name ?: address)
+                    // Over another app the activity is gone by now: a toast says it was added.
+                    if (onClose != null) return@runOnUiThread Toast.makeText(app, added, Toast.LENGTH_SHORT).show()
                     if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
                     if (now) ProgressSheet.show(activity, id)
-                    else Toast.makeText(activity, activity.getString(R.string.download_added, name ?: address), Toast.LENGTH_SHORT).show()
+                    else Toast.makeText(activity, added, Toast.LENGTH_SHORT).show()
                 }
-            }
+            }; Unit }
+            // On mobile data with Wi-Fi only on, Download asks first.
+            if (now) return MobileData.downloadButton(activity, sheet, add)
+            add()
             return true
         }
         sheet.button(android.R.string.cancel) { true }

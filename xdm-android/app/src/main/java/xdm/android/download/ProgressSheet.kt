@@ -48,6 +48,18 @@ class ProgressSheet private constructor(private val activity: Activity, private 
     private val speedRow = stat(R.string.progress_speed, speed)
     private val timeLeftRow = stat(R.string.progress_time_left, timeLeft)
     private val error = text(14f, R.color.danger).apply { setPadding(0, dp(10), 0, 0) }
+
+    /** Under a failed or paused HTTP download: its address may have expired. */
+    private val refresh = text(14f, R.color.accent).apply {
+        setText(R.string.refresh_link)
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        setPadding(0, dp(10), 0, dp(4))
+        setOnClickListener {
+            val main = activity as? MainActivity ?: return@setOnClickListener
+            sheet.dismiss()
+            RefreshLink.start(main, this@ProgressSheet.id)
+        }
+    }
     private val sheet = BottomSheet(activity, null)
     private val show: Button
     private val hide: Button
@@ -73,6 +85,7 @@ class ProgressSheet private constructor(private val activity: Activity, private 
             addView(speedRow)
             addView(timeLeftRow)
             addView(error)
+            addView(refresh, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         sheet.add(content)
         show = sheet.neutralView(R.string.action_show_in_downloads) {
@@ -112,7 +125,7 @@ class ProgressSheet private constructor(private val activity: Activity, private 
             RecordStatus.PAUSED, RecordStatus.ERROR -> {
                 val folder = downloads.targetFolderOf(id)
                 if (folder != null && downloads.storage.needsGrant(folder)) (activity as? MainActivity)?.grantFolderFor(id)
-                else downloads.manager.resumeDownload(id)
+                else MobileData.resume(activity, listOf(id)) { downloads.manager.resumeDownload(it) }
             }
             RecordStatus.FINISHED -> {
                 FileActions.open(activity, rec)
@@ -175,6 +188,8 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         } else {
             error.visibility = View.GONE
         }
+
+        refresh.visibility = if (activity is MainActivity && RefreshLink.supports(id)) View.VISIBLE else View.GONE
 
         show.setText(if (finished) R.string.action_open_folder else R.string.action_show_in_downloads)
         // Finished: the close button at the top takes Hide's place, and Open folder joins Open file on the right.

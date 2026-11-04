@@ -17,6 +17,17 @@
         <item name="android:textColorHint">@color/text_hint</item>
     </style>
 
+    <!-- AddDownloadActivity: nothing of its own on screen, only the sheet over the app that sent the link. -->
+    <style name="Theme.Xdm.Transparent">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
     <style name="Xdm.Placeholder" parent="">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">match_parent</item>
@@ -57,6 +68,25 @@
         <item name="android:scaleType">fitCenter</item>
         <item name="android:background">@drawable/nav_indicator_bg</item>
         <item name="android:tint">@color/nav_icon</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <!-- A count over a bottom-bar icon (active downloads, new files); hidden at 0. -->
+    <style name="Xdm.NavBadge" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">16dp</item>
+        <item name="android:layout_gravity">top|end</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:minWidth">16dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/video_fab_badge_bg</item>
+        <item name="android:textColor">@color/fab_badge_text</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:visibility">gone</item>
         <item name="android:importantForAccessibility">no</item>
     </style>
 

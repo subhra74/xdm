@@ -7,10 +7,10 @@ package xdm.android
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.content.res.Configuration
 import android.os.Build
 import android.graphics.Typeface
@@ -24,16 +24,25 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import xdm.android.browser.BrowserScreen
 import xdm.android.browser.TabManager
+import xdm.android.download.AndroidUiSink
 import xdm.android.download.DownloadListScreen
 import xdm.android.download.Notifications
+import xdm.android.download.isActive
+import xdm.android.settings.BrowserLauncher
+import xdm.android.settings.KeepRunning
+import xdm.android.settings.SettingsScreen
+import xdm.manager.RecordStatus
 import xdm.android.storage.DocIds
+import xdm.android.storage.FolderPicker
+import xdm.android.storage.FolderPickerHost
 import kotlin.concurrent.thread
 
 /**
  * Hosts the three tabs (Browser, Downloads, Files). Each tab keeps its own view hierarchy and
- * switching only swaps visibility, so scroll state and the browser's page survive.
+ * switching only swaps visibility, so scroll state and the browser's page survive. The Downloading and
+ * Finished buttons carry badges: active downloads, and files finished since Finished was last shown.
  */
-class MainActivity : Activity() {
+class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
     private lateinit var tabs: List<Tab>
     private lateinit var tabButtons: List<View>
     private lateinit var tabLabels: List<TextView>
@@ -41,9 +50,19 @@ class MainActivity : Activity() {
     private lateinit var browser: BrowserScreen
     private lateinit var downloadList: DownloadListScreen
     private lateinit var fileList: DownloadListScreen
-    private var folderCallback: ((Uri?) -> Unit)? = null
+    private val folderPicker = FolderPicker(this)
     private var current = 0
     private var backCallback: OnBackInvokedCallback? = null
+    private lateinit var downloadsBadge: TextView
+    private lateinit var filesBadge: TextView
+
+    /** Set by [recreateWithSettings]: Settings opens again in the rebuilt activity. */
+    private var reopenSettings = false
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        Themes.apply(this, newBase)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,13 +86,20 @@ class MainActivity : Activity() {
             Tab(findViewById(R.id.tab_files_content), tabButtons[2]),
         )
         tabs.forEachIndexed { index, tab -> tab.button.setOnClickListener { select(index) } }
+        downloadsBadge = findViewById(R.id.tab_downloads_badge)
+        filesBadge = findViewById(R.id.tab_files_badge)
         select(savedInstanceState?.getInt(STATE_TAB) ?: 0)
 
-        AppServices.downloads
+        val downloads = AppServices.downloads
         downloadList = DownloadListScreen(this, tabs[1].content, finished = false)
         fileList = DownloadListScreen(this, tabs[2].content, finished = true)
+        downloads.host.ui.addListener(this)
+        AppServices.networkWatcher.start()
+        NewFiles.init(this)
+        updateBadges()
         requestPermissions()
         if (savedInstanceState == null) handleIntent(intent)
+        if (savedInstanceState?.getBoolean(STATE_SETTINGS) == true) showSettings()
 
         if (Build.VERSION.SDK_INT >= 33) {
             // Apps targeting Android 16 no longer get onBackPressed; back arrives here instead.
@@ -91,6 +117,47 @@ class MainActivity : Activity() {
             @Suppress("DEPRECATION")
             super.onBackPressed()
         }
+    }
+
+    /** Opens Settings (from the ⋮ menus). */
+    fun showSettings() = SettingsScreen(this).show()
+
+    /** The theme changed: rebuild in it, with Settings open again. */
+    fun recreateWithSettings() {
+        reopenSettings = true
+        recreate()
+    }
+
+    /** Opens [url] in a new browser tab and shows the Browser tab; [fromApp]: another app sent it. */
+    fun openUrl(url: String, fromApp: Boolean = false) {
+        select(0)
+        browser.openInNewTab(url, fromApp)
+    }
+
+    // Badges, and the one-time Keep XDM running offer when a download first runs.
+    override fun onListChanged() = updateBadges()
+
+    override fun onUpdated(id: Long) {
+        val rec = AppServices.downloads.store.getById(id)
+        if (rec?.status == RecordStatus.DOWNLOADING && !isFinishing) KeepRunning.promptOnce(this)
+        updateBadges()
+    }
+
+    private fun updateBadges() {
+        val store = AppServices.downloads.store
+        val active = store.filter { it.status.isActive }.size
+        // Finished while the Finished tab is open: seen at once.
+        if (current == 2) NewFiles.markAllSeen(this)
+        val fresh = NewFiles.count(this)
+        badge(downloadsBadge, active)
+        badge(filesBadge, fresh)
+        tabButtons[1].contentDescription = if (active > 0) resources.getQuantityString(R.plurals.tab_downloads_count, active, active) else null
+        tabButtons[2].contentDescription = if (fresh > 0) resources.getQuantityString(R.plurals.tab_files_count, fresh, fresh) else null
+    }
+
+    private fun badge(view: TextView, count: Int) {
+        view.visibility = if (count > 0) View.VISIBLE else View.GONE
+        view.text = if (count > 99) "99+" else count.toString()
     }
 
     /** Back inside the app: the browser first, then back to the Browser tab from the others. */
@@ -113,6 +180,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        ClipboardOffer.onStart()
         AppServices.tabs.resumeTimers()
     }
 
@@ -128,8 +196,23 @@ class MainActivity : Activity() {
         handleIntent(intent)
     }
 
-    /** Taps on XDM's notifications ([Notifications.EXTRA_ACTION]). */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Android 10+ lets an app read the clipboard only while it has the focus.
+        if (hasFocus) ClipboardOffer.check(this)
+    }
+
+    /**
+     * Web links from other apps (XDM as a browser) open in a new tab; the "XDM Browser" icon opens the
+     * Browser tab; taps on XDM's notifications ([Notifications.EXTRA_ACTION]) open their tab.
+     */
     private fun handleIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_VIEW) {
+            val url = intent.dataString
+            if (url != null && (url.startsWith("http://") || url.startsWith("https://"))) openUrl(url, fromApp = true)
+            return
+        }
+        if (intent?.component?.className == BrowserLauncher.ALIAS) select(0)
         val action = intent?.getStringExtra(Notifications.EXTRA_ACTION) ?: return
         val id = intent.getLongExtra(Notifications.EXTRA_ID, 0)
         intent.removeExtra(Notifications.EXTRA_ACTION)
@@ -160,30 +243,7 @@ class MainActivity : Activity() {
         if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
     }
 
-    /**
-     * Opens the system folder picker, at [initialDocId] on the external storage provider where Android
-     * supports it (8.0+); [callback] gets the tree URI, or null when the user backed out.
-     */
-    fun pickFolder(initialDocId: String?, callback: (Uri?) -> Unit) {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
-            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
-        )
-        if (initialDocId != null && Build.VERSION.SDK_INT >= 26) {
-            intent.putExtra(
-                DocumentsContract.EXTRA_INITIAL_URI,
-                DocumentsContract.buildDocumentUri(DocIds.EXTERNAL_STORAGE_AUTHORITY, initialDocId),
-            )
-        }
-        folderCallback = callback
-        try {
-            @Suppress("DEPRECATION")
-            startActivityForResult(intent, REQUEST_FOLDER)
-        } catch (e: android.content.ActivityNotFoundException) {
-            folderCallback = null
-            callback(null)
-        }
-    }
+    override fun pickFolder(initialDocId: String?, callback: (Uri?) -> Unit) = folderPicker.pick(initialDocId, callback)
 
     /**
      * XDM can't write download [id]'s folder (refused, or files left by an earlier install): asks the user to
@@ -199,7 +259,7 @@ class MainActivity : Activity() {
             downloads.storage.grants.take(uri)
             if (!downloads.storage.needsGrant(folder)) {
                 Notifications.cancel(this, id)
-                downloads.manager.resumeDownload(id)
+                xdm.android.download.MobileData.resume(this, listOf(id)) { downloads.manager.resumeDownload(it) }
             } else {
                 Toast.makeText(this, R.string.folder_not_usable, Toast.LENGTH_LONG).show()
             }
@@ -220,6 +280,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        ClipboardOffer.onStop()
         // Timers are global to all WebViews; stop them only while XDM is in the background.
         AppServices.tabs.pauseTimers()
     }
@@ -227,6 +288,7 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_TAB, current)
+        outState.putBoolean(STATE_SETTINGS, reopenSettings)
     }
 
     @Deprecated("Deprecated in Java")
@@ -234,11 +296,7 @@ class MainActivity : Activity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == BrowserScreen.REQUEST_FILE) browser.onFileChosen(resultCode, data)
-        if (requestCode == REQUEST_FOLDER) {
-            val callback = folderCallback
-            folderCallback = null
-            callback?.invoke(if (resultCode == RESULT_OK) data?.data else null)
-        }
+        folderPicker.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun onDestroy() {
@@ -246,6 +304,7 @@ class MainActivity : Activity() {
         browser.destroy()
         downloadList.destroy()
         fileList.destroy()
+        AppServices.downloads.host.ui.removeListener(this)
         AppServices.tabs.detach(this)
         super.onDestroy()
     }
@@ -259,6 +318,7 @@ class MainActivity : Activity() {
             tabLabels[i].typeface = if (i == index) MEDIUM else Typeface.DEFAULT
         }
         bars.enabled = index == 0
+        if (index == 2 && ::filesBadge.isInitialized) updateBadges()
         if (wasBrowser != (index == 0)) browser.setVisible(index == 0)
     }
 
@@ -267,7 +327,7 @@ class MainActivity : Activity() {
     private companion object {
         val MEDIUM: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         const val STATE_TAB = "tab"
-        const val REQUEST_FOLDER = 7101
+        const val STATE_SETTINGS = "settings"
         const val REQUEST_PERMISSIONS = 7102
     }
 }

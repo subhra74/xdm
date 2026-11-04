@@ -15,9 +15,9 @@ import java.io.File
 import java.net.Proxy
 
 /**
- * The engine's and media detection's settings on Android, kept in `SharedPreferences`. Only what the
- * screens edit today is stored; the rest are the desktop's defaults, with fewer connections on
- * low-RAM phones. The proxy stays off until the network settings screen exists.
+ * The engine's, media detection's and the app's own settings on Android, kept in `SharedPreferences`. What
+ * the Settings screen edits is stored; the rest are the desktop's defaults, with fewer connections on
+ * low-RAM phones. The proxy stays off until a network settings section exists.
  */
 class AndroidSettings(context: Context) : EngineConfig {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
@@ -88,7 +88,40 @@ class AndroidSettings(context: Context) : EngineConfig {
         set(value) = prefs.edit().putInt(KEY_MAX_SEGMENTS, value).apply()
 
     override val showDownloadProgressWindow = false
-    override val downloadCompleteNotification = DownloadCompleteNotification.NOTIFICATION
+
+    /** "Notify when a download finishes". */
+    var notifyComplete: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFY_COMPLETE, true)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFY_COMPLETE, value).apply()
+
+    override val downloadCompleteNotification: DownloadCompleteNotification
+        get() = if (notifyComplete) DownloadCompleteNotification.NOTIFICATION else DownloadCompleteNotification.NONE
+
+    /** "Wi-Fi only": downloads pause on a metered network and continue on an unmetered one ([NetworkWatcher]). */
+    var wifiOnly: Boolean
+        get() = prefs.getBoolean(KEY_WIFI_ONLY, false)
+        set(value) = prefs.edit().putBoolean(KEY_WIFI_ONLY, value).apply()
+
+    /** "Offer copied links": a web link on the clipboard is offered when XDM comes to the front. */
+    var offerClipboard: Boolean
+        get() = prefs.getBoolean(KEY_OFFER_CLIPBOARD, true)
+        set(value) = prefs.edit().putBoolean(KEY_OFFER_CLIPBOARD, value).apply()
+
+    /** "Ask before downloading shared links": off starts a shared file link at once, without the sheet. */
+    var askForSharedLinks: Boolean
+        get() = prefs.getBoolean(KEY_ASK_SHARED, true)
+        set(value) = prefs.edit().putBoolean(KEY_ASK_SHARED, value).apply()
+
+    /** The theme: [THEME_SYSTEM], [THEME_LIGHT] or [THEME_DARK]. */
+    var theme: Int
+        get() = prefs.getInt(KEY_THEME, THEME_SYSTEM)
+        set(value) = prefs.edit().putInt(KEY_THEME, value).apply()
+
+    /** Whether the one-time "Keep XDM running" prompt was shown. */
+    var keepRunningPrompted: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_RUNNING_PROMPTED, false)
+        set(value) = prefs.edit().putBoolean(KEY_KEEP_RUNNING_PROMPTED, value).apply()
+
     override val overwriteExistingFiles = false
     override val autoRenameOnConflict = true
     override val keepAwake = true
@@ -121,8 +154,15 @@ class AndroidSettings(context: Context) : EngineConfig {
     var saveSubtitlesAsSrt: Boolean
         get() = prefs.getBoolean(KEY_SAVE_SUBTITLES_AS_SRT, true)
         set(value) = prefs.edit().putBoolean(KEY_SAVE_SUBTITLES_AS_SRT, value).apply()
-    override var speedLimit = 0
-    override var speedLimiterEnabled = false
+    /** KB/s; 0 is no limit. */
+    override var speedLimit: Int
+        get() = prefs.getInt(KEY_SPEED_LIMIT, 0)
+        set(value) = prefs.edit().putInt(KEY_SPEED_LIMIT, value).apply()
+
+    /** On whenever a limit is set; the screen offers "Off" as a limit of 0. */
+    override var speedLimiterEnabled: Boolean
+        get() = speedLimit > 0
+        set(_) {}
     override var maxRetries = 10
     override var useProxy = false
     override var socksProxy = false
@@ -132,17 +172,32 @@ class AndroidSettings(context: Context) : EngineConfig {
     override var proxyPass = ""
     override fun toProxy(): Proxy? = null
 
-    private companion object {
-        const val KEY_BASE_FOLDER = "base_folder"
-        const val KEY_SEGMENTS_ON_PHONE = "segments_on_phone"
-        const val KEY_SORT_BY_TYPE = "sort_by_type"
-        const val KEY_MAX_PARALLEL = "max_parallel"
-        const val KEY_MAX_SEGMENTS = "max_segments"
-        const val KEY_NONE_FOLDER = "none_folder"
-        const val KEY_FOLDER_HISTORY = "folder_history"
-        const val KEY_DETECT_SUBTITLES = "detect_subtitles"
-        const val KEY_SAVE_SUBTITLES_AS_SRT = "save_subtitles_as_srt"
-        const val HISTORY_SIZE = 10
+    companion object {
+        const val THEME_SYSTEM = 0
+        const val THEME_LIGHT = 1
+        const val THEME_DARK = 2
+
+        /** Read before the engine exists (the activity's theme): the same preferences file. */
+        fun theme(context: Context): Int =
+            context.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt(KEY_THEME, THEME_SYSTEM)
+
+        private const val KEY_NOTIFY_COMPLETE = "notify_complete"
+        private const val KEY_WIFI_ONLY = "wifi_only"
+        private const val KEY_OFFER_CLIPBOARD = "offer_clipboard"
+        private const val KEY_THEME = "theme"
+        private const val KEY_ASK_SHARED = "ask_shared_links"
+        private const val KEY_KEEP_RUNNING_PROMPTED = "keep_running_prompted"
+        private const val KEY_SPEED_LIMIT = "speed_limit"
+        private const val KEY_BASE_FOLDER = "base_folder"
+        private const val KEY_SEGMENTS_ON_PHONE = "segments_on_phone"
+        private const val KEY_SORT_BY_TYPE = "sort_by_type"
+        private const val KEY_MAX_PARALLEL = "max_parallel"
+        private const val KEY_MAX_SEGMENTS = "max_segments"
+        private const val KEY_NONE_FOLDER = "none_folder"
+        private const val KEY_FOLDER_HISTORY = "folder_history"
+        private const val KEY_DETECT_SUBTITLES = "detect_subtitles"
+        private const val KEY_SAVE_SUBTITLES_AS_SRT = "save_subtitles_as_srt"
+        private const val HISTORY_SIZE = 10
     }
 }
 

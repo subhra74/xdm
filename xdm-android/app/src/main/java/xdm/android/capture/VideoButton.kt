@@ -189,6 +189,8 @@ class VideoButton(
     /** The user picked a video: the download sheet asks where to save it. */
     override fun onVideoOffered(videoId: Long, fileName: String, size: Long, contentType: String?) {
         val activity = context as? android.app.Activity ?: return
+        // A Refresh link waiting for this page takes the video's address instead.
+        if (activity is xdm.android.MainActivity && xdm.android.download.RefreshLink.takeVideo(activity, videoId)) return
         xdm.android.download.VideoDownloadDialog.show(activity, videoId, fileName, size)
     }
 

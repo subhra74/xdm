@@ -40,6 +40,9 @@ class BrowserTab(val id: Long, val incognito: Boolean) {
     /** The tab that opened this one as a popup; Back on its first page returns there. */
     var opener: BrowserTab? = null
 
+    /** Opened for another app's link: Back on its first page closes it and returns to that app. */
+    var openedByApp = false
+
     var lastUsed = 0L
 
     /**

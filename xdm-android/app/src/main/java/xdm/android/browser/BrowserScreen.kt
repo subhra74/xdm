@@ -351,6 +351,11 @@ class BrowserScreen(
         (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken, 0)
     }
 
+    /** Opens [url] in a new tab; [fromApp]: another app sent it, and Back on its first page goes back there. */
+    fun openInNewTab(url: String, fromApp: Boolean) {
+        tabs.newTab(url, incognito = false).openedByApp = fromApp
+    }
+
     /** Loads [url] in the current tab, leaving the new tab page if it was showing. */
     fun load(url: String) {
         if (url.isEmpty()) return
@@ -428,6 +433,8 @@ class BrowserScreen(
     }
 
     override fun showDownloads() = showDownloads.invoke()
+
+    override fun showSettings() = (activity as xdm.android.MainActivity).showSettings()
 
     override fun showPageInfo() {
         val tab = tab
@@ -639,6 +646,8 @@ class BrowserScreen(
         val seen = AppServices.observedRequests.find(url)?.headers.orEmpty()
         val headers = seen.filterKeys { !it.equals("Cookie", ignoreCase = true) }.mapValues { listOf(it.value) }
         val cookie = android.webkit.CookieManager.getInstance().getCookie(url)
+        // A Refresh link waiting for this page takes the file's address instead.
+        if (xdm.android.download.RefreshLink.takeDownload(activity as xdm.android.MainActivity, url, headers.takeIf { it.isNotEmpty() }, cookie)) return
         xdm.android.download.NewDownloadDialog.show(
             activity, url, headers = headers.takeIf { it.isNotEmpty() }, cookie = cookie, origin = tab.url,
             contentDisposition = contentDisposition, mimeType = mimeType,
@@ -817,7 +826,13 @@ class BrowserScreen(
             root.requestFocus()
             return true
         }
-        if (!tab.canGoBack) return false
+        if (!tab.canGoBack) {
+            if (!tab.openedByApp) return false
+            // The app that sent the link is under XDM in the back stack of tasks: show it again.
+            tabs.close(tab)
+            activity.moveTaskToBack(true)
+            return true
+        }
         goBack()
         return true
     }

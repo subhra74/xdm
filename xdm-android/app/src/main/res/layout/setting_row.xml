@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One filter list: its name, where it comes from and how fresh it is, Remove for lists the user added,
-     and its checkbox. A tap anywhere on the row switches it. -->
+<!-- A row on the Settings and Filter lists screens: a title and a second line, then an optional Remove
+     button and an optional checkbox. A tap anywhere on the row acts on it. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -20,7 +20,7 @@
         android:orientation="vertical">
 
         <TextView
-            android:id="@+id/list_row_title"
+            android:id="@+id/setting_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="middle"
@@ -29,7 +29,7 @@
             android:textSize="15sp" />
 
         <TextView
-            android:id="@+id/list_row_subtitle"
+            android:id="@+id/setting_subtitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
@@ -40,7 +40,7 @@
     </LinearLayout>
 
     <ImageButton
-        android:id="@+id/list_row_remove"
+        android:id="@+id/setting_remove"
         style="@style/Xdm.ToolbarButton"
         android:layout_width="40dp"
         android:layout_height="40dp"
@@ -51,7 +51,7 @@
 
     <!-- The row takes the taps; the box only shows the state. -->
     <CheckBox
-        android:id="@+id/list_row_check"
+        android:id="@+id/setting_check"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
