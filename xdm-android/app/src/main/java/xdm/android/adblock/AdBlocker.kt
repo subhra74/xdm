@@ -249,6 +249,26 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         prefs.edit().putString(KEY_CUSTOM, array.toString()).apply()
     }
 
+    /** Removes a list the user added, with its downloaded copy; [recompile] afterwards. */
+    fun removeList(id: String) {
+        val array = JSONArray(prefs.getString(KEY_CUSTOM, "[]"))
+        val kept = JSONArray()
+        for (i in 0 until array.length()) array.getJSONObject(i).let { if (it.getString("id") != id) kept.put(it) }
+        val disabled = HashSet(prefs.getStringSet(KEY_DISABLED, emptySet())!!).apply { remove(id) }
+        val enabled = HashSet(prefs.getStringSet(KEY_ENABLED_LISTS, emptySet())!!).apply { remove(id) }
+        prefs.edit().putString(KEY_CUSTOM, kept.toString()).putStringSet(KEY_DISABLED, disabled).putStringSet(KEY_ENABLED_LISTS, enabled).apply()
+        File(dir, "$id.txt").delete()
+    }
+
+    /** Whether [list] has a copy to use: in the APK, or downloaded. */
+    fun isAvailable(list: FilterList): Boolean = list.bundled || File(dir, "${list.id}.txt").isFile
+
+    /**
+     * When [id]'s copy was last changed: the date in its header, else when it was downloaded; null when
+     * there is no copy yet. Reads a file; call off the main thread.
+     */
+    fun updatedAt(id: String): Long? = lastModified(id) ?: File(dir, "$id.txt").takeIf { it.isFile }?.lastModified()
+
     /** Whether a list is switched on that isn't in the APK and hasn't been downloaded yet. */
     fun needsDownload(): Boolean = lists().any { it.enabled && !it.bundled && !File(dir, "${it.id}.txt").isFile }
 

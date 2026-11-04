@@ -42,4 +42,6 @@
     <color name="type_image_fg">#FF712B13</color>
     <color name="type_other_bg">#FFF1EFE8</color>
     <color name="type_other_fg">#FF444441</color>
+    <!-- The outline of an unchecked checkbox (Material: on-surface-variant). -->
+    <color name="checkbox_outline">#FF5F6368</color>
 </resources>

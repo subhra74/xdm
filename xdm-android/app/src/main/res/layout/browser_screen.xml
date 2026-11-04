@@ -94,23 +94,8 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="0dp"
+                android:paddingStart="8dp"
                 android:paddingEnd="2dp">
-
-                <!-- XDM logo, a tab flat against the screen edge; no action yet. -->
-                <ImageButton
-                    android:id="@+id/xdm_logo"
-                    style="@style/Xdm.ToolbarButton"
-                    android:layout_width="wrap_content"
-                    android:layout_marginEnd="8dp"
-                    android:adjustViewBounds="true"
-                    android:paddingStart="0dp"
-                    android:paddingTop="2dp"
-                    android:paddingEnd="0dp"
-                    android:paddingBottom="2dp"
-                    android:scaleType="fitCenter"
-                    android:contentDescription="@string/app_name"
-                    android:src="@drawable/ic_xdm_logo" />
 
                 <LinearLayout
                     android:id="@+id/address_box"

@@ -32,7 +32,7 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         paint.isFakeBoldText = true
         maxLines = 2
     }
-    private val status = text(13f, R.color.text_secondary).apply { setPadding(0, dp(4), 0, dp(14)) }
+    private val status = text(13f, R.color.text_secondary).apply { setPadding(0, dp(10), 0, dp(14)) }
     private val close = ImageButton(activity, null, 0, R.style.Xdm_ToolbarButton).apply {
         setImageResource(R.drawable.ic_close)
         imageTintList = activity.getColorStateList(R.color.text_secondary)
@@ -42,6 +42,7 @@ class ProgressSheet private constructor(private val activity: Activity, private 
     private val bar = SegmentBar(activity)
     private val downloadedLabel = text(14f, R.color.text_secondary)
     private val downloaded = value()
+    private val downloadedRow = stat(downloadedLabel, downloaded)
     private val speed = value()
     private val timeLeft = value()
     private val speedRow = stat(R.string.progress_speed, speed)
@@ -68,7 +69,7 @@ class ProgressSheet private constructor(private val activity: Activity, private 
             })
             addView(status)
             addView(bar, ViewGroup.LayoutParams.MATCH_PARENT, dp(8))
-            addView(stat(downloadedLabel, downloaded))
+            addView(downloadedRow)
             addView(speedRow)
             addView(timeLeftRow)
             addView(error)
@@ -144,6 +145,13 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         timeLeftRow.visibility = bar.visibility
         close.visibility = if (finished) View.VISIBLE else View.GONE
         downloadedLabel.setText(if (finished) R.string.field_size else R.string.progress_downloaded)
+        // Finished: "Size 12 MB" reads as one line, not a label and a value at the far edge.
+        // Set the params again: a start margin changed in place isn't resolved until then.
+        downloadedLabel.layoutParams = (downloadedLabel.layoutParams as LinearLayout.LayoutParams).apply {
+            width = if (finished) ViewGroup.LayoutParams.WRAP_CONTENT else 0
+            weight = if (finished) 0f else 1f
+        }
+        downloaded.layoutParams = (downloaded.layoutParams as LinearLayout.LayoutParams).apply { marginStart = if (finished) dp(6) else 0 }
         bar.set(
             downloads.host.ui.segments(id), rec.progress,
             indeterminate = running && total == null && rec.downloaded <= 0,
@@ -169,8 +177,9 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         }
 
         show.setText(if (finished) R.string.action_open_folder else R.string.action_show_in_downloads)
-        // Finished: the close button at the top takes Hide's place.
+        // Finished: the close button at the top takes Hide's place, and Open folder joins Open file on the right.
         hide.visibility = if (finished) View.GONE else View.VISIBLE
+        sheet.setNeutralApart(!finished)
         val label = when (rec.status) {
             RecordStatus.DOWNLOADING, RecordStatus.READY -> R.string.action_pause
             RecordStatus.PAUSED -> R.string.action_resume
@@ -190,7 +199,7 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         orientation = LinearLayout.HORIZONTAL
         setPadding(0, dp(10), 0, 0)
         addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(value, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        addView(value, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     private fun value() = text(14f, R.color.text_primary).apply { gravity = Gravity.END }

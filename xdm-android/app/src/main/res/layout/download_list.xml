@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Downloads and Files tabs: a title bar with a menu (swapped for the selection bar while rows are
-     selected), the filter tabs, the list (with a placeholder when empty) and the floating New download
-     button. -->
+<!-- The Downloads and Files tabs: a title bar with search, sort and a menu (swapped for the search bar
+     while searching, and for the selection bar while rows are selected), the filter tabs, the list (with
+     a placeholder when empty) and the floating New download button. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -28,11 +28,76 @@
             android:textSize="22sp" />
 
         <ImageButton
+            android:id="@+id/list_search_open"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_search"
+            android:src="@drawable/ic_search"
+            android:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/list_sort"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_sort"
+            android:src="@drawable/ic_sort"
+            android:tint="@color/text_primary" />
+
+        <ImageButton
             android:id="@+id/list_menu"
             style="@style/Xdm.ToolbarButton"
             android:contentDescription="@string/action_menu"
             android:src="@drawable/ic_more"
             android:tint="@color/text_primary" />
+    </LinearLayout>
+
+    <!-- Search: back, the field (filters as you type, within the current tab) and clear. -->
+    <LinearLayout
+        android:id="@+id/list_search_bar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="8dp"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/list_search_close"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_back"
+            android:src="@drawable/ic_back"
+            android:tint="@color/text_primary" />
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="@dimen/address_height"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1">
+
+            <EditText
+                android:id="@+id/list_search"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/address_bg"
+                android:drawableStart="@drawable/ic_search"
+                android:drawablePadding="8dp"
+                android:imeOptions="actionSearch|flagNoExtractUi"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:paddingStart="12dp"
+                android:paddingEnd="40dp"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/url_text_size" />
+
+            <ImageButton
+                android:id="@+id/list_search_clear"
+                style="@style/Xdm.FieldButton"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="4dp"
+                android:contentDescription="@string/action_clear_search"
+                android:src="@drawable/ic_close"
+                android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
 
     <!-- Selection: Done, the count, Select all, and what can be done to all of them. -->

@@ -15,6 +15,7 @@ import android.widget.ImageView
 import android.widget.ListView
 import android.widget.PopupWindow
 import android.widget.TextView
+import xdm.android.Checks
 import xdm.android.R
 
 /** A drop-down under the browser toolbar, sized to fit between the toolbar and the tab bar. */
@@ -207,11 +208,9 @@ internal class BrowserMenu(private val activity: Activity, private val actions: 
         item(R.id.menu_adblock) { actions.toggleAdBlockForSite() }
         content.findViewById<TextView>(R.id.menu_adblock).apply {
             visibility = if (adBlockOn == null) View.GONE else View.VISIBLE
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_shield, 0, if (adBlockOn == true) R.drawable.ic_check_on else R.drawable.ic_check_off, 0)
+            Checks.bind(this, R.drawable.ic_shield, adBlockOn == true)
         }
-        content.findViewById<TextView>(R.id.menu_desktop_site).setCompoundDrawablesRelativeWithIntrinsicBounds(
-            R.drawable.ic_desktop, 0, if (tab.desktopMode) R.drawable.ic_check_on else R.drawable.ic_check_off, 0,
-        )
+        Checks.bind(content.findViewById(R.id.menu_desktop_site), R.drawable.ic_desktop, tab.desktopMode)
 
         val width = activity.resources.getDimensionPixelSize(R.dimen.menu_width)
         val margin = activity.resources.getDimensionPixelSize(R.dimen.popup_margin)
@@ -240,7 +239,7 @@ internal class ShieldDropDown(private val activity: Activity) {
         content.findViewById<TextView>(R.id.shield_count).text =
             activity.resources.getQuantityString(R.plurals.adblock_blocked_count, blocked, blocked)
         content.findViewById<TextView>(R.id.shield_site).apply {
-            setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_globe, 0, if (siteOn) R.drawable.ic_check_on else R.drawable.ic_check_off, 0)
+            Checks.bind(this, R.drawable.ic_globe, siteOn)
             setOnClickListener {
                 dismiss()
                 onToggleSite()

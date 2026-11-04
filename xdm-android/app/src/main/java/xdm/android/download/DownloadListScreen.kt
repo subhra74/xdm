@@ -6,12 +6,16 @@ package xdm.android.download
 
 import android.content.Context
 import android.graphics.Typeface
+import android.text.Editable
+import android.text.TextWatcher
 import android.text.format.DateUtils
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.BaseAdapter
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -27,12 +31,15 @@ import xdm.android.Tints
 import xdm.core.util.FormatHelper
 import xdm.manager.DbRecord
 import xdm.manager.RecordStatus
+import java.text.Collator
 import kotlin.concurrent.thread
 
 /**
  * The Downloading tab ([finished] false: everything not finished, filtered by status) or the Finished
- * tab (finished files, filtered by category), newest first. Progress ticks rebind only the visible row of
- * that download, never the whole list.
+ * tab (finished files, filtered by category), in the [Sort] order the user picked (newest first until
+ * then). Progress ticks rebind only the visible row of that download, never the whole list.
+ *
+ * Search swaps the title bar for a field that filters by file name as you type, within the current tab.
  *
  * A long press starts selecting: taps then tick rows, and the title bar becomes the selection bar
  * (Select all; Pause, Resume and Delete on Downloading, Share and Delete on Finished). A download row
@@ -47,6 +54,13 @@ class DownloadListScreen(
     /** A tab over the list: its label and which records it shows. */
     private class Filter(val label: String, val matches: (DbRecord) -> Boolean)
 
+    /** The list's order. Sizes not known yet (0 or less) go last either way. */
+    private enum class Sort(val label: Int) {
+        NEWEST(R.string.sort_newest), OLDEST(R.string.sort_oldest),
+        NAME_AZ(R.string.sort_name_az), NAME_ZA(R.string.sort_name_za),
+        LARGEST(R.string.sort_largest), SMALLEST(R.string.sort_smallest),
+    }
+
     private val downloads = Downloads.instance
     private val list: ListView = root.findViewById(R.id.list)
     private val empty: TextView = root.findViewById(R.id.list_empty)
@@ -56,12 +70,21 @@ class DownloadListScreen(
     private val prefKey = if (finished) "files_filter" else "downloads_filter"
     private val filters = if (finished) categoryFilters() else statusFilters()
     private var filter = prefs.getInt(prefKey, 0).coerceIn(filters.indices)
+    private val sortKey = if (finished) "files_sort" else "downloads_sort"
+    private var sort = Sort.entries.getOrElse(prefs.getInt(sortKey, 0)) { Sort.NEWEST }
     private var items: List<DbRecord> = emptyList()
     private val adapter = Adapter()
     private val titleBar: View = root.findViewById(R.id.list_bar)
     private val selectBar: View = root.findViewById(R.id.list_select_bar)
     private val selectCount: TextView = root.findViewById(R.id.select_count)
     private val addButton: View = root.findViewById(R.id.list_add)
+    private val searchBar: View = root.findViewById(R.id.list_search_bar)
+    private val searchField: EditText = root.findViewById(R.id.list_search)
+    private val searchClear: View = root.findViewById(R.id.list_search_clear)
+
+    /** Whether the search bar is open; [query] is what it filters by (blank: nothing). */
+    private var searching = false
+    private var query = ""
 
     /** The ticked downloads while selecting, null otherwise. */
     private var selected: LinkedHashSet<Long>? = null
@@ -70,6 +93,26 @@ class DownloadListScreen(
         root.findViewById<TextView>(R.id.list_title).setText(if (finished) R.string.tab_files else R.string.tab_downloads)
         addButton.setOnClickListener { NewDownloadDialog.show(activity) }
         root.findViewById<View>(R.id.list_menu).setOnClickListener { showMenu(it) }
+        root.findViewById<View>(R.id.list_sort).setOnClickListener { showSort() }
+        root.findViewById<View>(R.id.list_search_open).setOnClickListener { openSearch() }
+        root.findViewById<View>(R.id.list_search_close).setOnClickListener { closeSearch() }
+        searchClear.setOnClickListener { searchField.text.clear() }
+        searchField.setHint(if (finished) R.string.search_files else R.string.search_downloads)
+        searchField.setOnEditorActionListener { _, _, _ ->
+            hideKeyboard()
+            true
+        }
+        searchField.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+
+            override fun afterTextChanged(s: Editable?) {
+                query = s.toString().trim()
+                searchClear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+                reload()
+            }
+        })
         root.findViewById<View>(R.id.select_done).setOnClickListener { endSelection() }
         root.findViewById<View>(R.id.select_all).setOnClickListener { selectAll() }
         root.findViewById<View>(R.id.select_delete).setOnClickListener { confirmDeleteSelected() }
@@ -108,11 +151,70 @@ class DownloadListScreen(
         downloads.host.ui.removeListener(this)
     }
 
-    /** Back: ends selecting, if it was. */
+    /** Back: ends selecting, else closes the search, if either was open. */
     fun handleBack(): Boolean {
-        if (selected == null) return false
-        endSelection()
+        if (selected != null) {
+            endSelection()
+            return true
+        }
+        if (!searching) return false
+        closeSearch()
         return true
+    }
+
+    private fun openSearch() {
+        searching = true
+        bars()
+        searchField.requestFocus()
+        activity.getSystemService(InputMethodManager::class.java).showSoftInput(searchField, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    /** Closes the search bar and shows everything again. */
+    private fun closeSearch() {
+        hideKeyboard()
+        searching = false
+        searchField.text.clear()
+        bars()
+    }
+
+    private fun hideKeyboard() {
+        activity.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(searchField.windowToken, 0)
+        searchField.clearFocus()
+    }
+
+    /** One bar at a time: selection over search over the title. */
+    private fun bars() {
+        val selecting = selected != null
+        selectBar.visibility = if (selecting) View.VISIBLE else View.GONE
+        searchBar.visibility = if (!selecting && searching) View.VISIBLE else View.GONE
+        titleBar.visibility = if (!selecting && !searching) View.VISIBLE else View.GONE
+        addButton.visibility = if (selecting) View.GONE else View.VISIBLE
+    }
+
+    private fun showSort() {
+        val sorts = Sort.entries
+        BottomSheet(activity, activity.getString(R.string.sort_title))
+            .choices(sorts.map { activity.getString(it.label) }, sort.ordinal) { which ->
+                sort = sorts[which]
+                prefs.edit().putInt(sortKey, which).apply()
+                reload()
+                list.setSelection(0)
+            }
+            .show()
+    }
+
+    private fun comparator(): Comparator<DbRecord> {
+        val collator = Collator.getInstance().apply { strength = Collator.SECONDARY }
+        val byName = Comparator<DbRecord> { a, b -> collator.compare(a.fileName, b.fileName) }
+        val unknownSizeLast = compareBy<DbRecord> { it.size <= 0 }
+        return when (sort) {
+            Sort.NEWEST -> compareByDescending { it.date }
+            Sort.OLDEST -> compareBy { it.date }
+            Sort.NAME_AZ -> byName
+            Sort.NAME_ZA -> byName.reversed()
+            Sort.LARGEST -> unknownSizeLast.thenByDescending { it.size }
+            Sort.SMALLEST -> unknownSizeLast.thenBy { it.size }
+        }
     }
 
     private fun toggle(id: Long) {
@@ -137,9 +239,7 @@ class DownloadListScreen(
 
     private fun selectionChanged() {
         val set = selected
-        titleBar.visibility = if (set == null) View.VISIBLE else View.GONE
-        selectBar.visibility = if (set == null) View.GONE else View.VISIBLE
-        addButton.visibility = titleBar.visibility
+        bars()
         if (set != null) selectCount.text = activity.getString(R.string.selection_count, set.size)
         for (i in 0 until list.childCount) {
             val pos = list.firstVisiblePosition + i
@@ -173,9 +273,12 @@ class DownloadListScreen(
         sheet.show()
     }
 
-    /** Shows [id]'s row, switching to All when the current tab hides it. */
+    /** Shows [id]'s row, switching to All (and out of a search) when the current tab hides it. */
     fun reveal(id: Long) {
-        if (items.none { it.id == id }) selectFilter(0)
+        if (items.none { it.id == id }) {
+            if (searching) closeSearch()
+            selectFilter(0)
+        }
         val pos = items.indexOfFirst { it.id == id }
         if (pos >= 0) list.post { list.setSelection(pos) }
     }
@@ -216,22 +319,25 @@ class DownloadListScreen(
 
     private fun belongs(rec: DbRecord) = (rec.status == RecordStatus.FINISHED) == finished
 
+    /** In this list, under the current tab, and matching the search. */
+    private fun shows(rec: DbRecord) =
+        belongs(rec) && filters[filter].matches(rec) && (query.isEmpty() || rec.fileName.contains(query, ignoreCase = true))
+
     private fun reload() {
         val all = downloads.store.filter { belongs(it) }
-        items = all.filter(filters[filter].matches).sortedByDescending { it.date }
+        items = all.filter { shows(it) }.sortedWith(comparator())
         // Rows that left this tab (deleted, finished, filtered out) can't stay ticked.
         selected?.let { set ->
             set.retainAll(items.map { it.id }.toSet())
             if (set.isEmpty()) endSelection() else selectionChanged()
         }
         adapter.notifyDataSetChanged()
-        empty.setText(
-            when {
-                all.isNotEmpty() -> R.string.placeholder_filter
-                finished -> R.string.placeholder_files
-                else -> R.string.placeholder_downloads
-            }
-        )
+        empty.text = when {
+            query.isNotEmpty() -> activity.getString(if (finished) R.string.placeholder_search_files else R.string.placeholder_search_downloads, query)
+            all.isNotEmpty() -> activity.getString(R.string.placeholder_filter)
+            finished -> activity.getString(R.string.placeholder_files)
+            else -> activity.getString(R.string.placeholder_downloads)
+        }
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
     }
 
@@ -250,7 +356,7 @@ class DownloadListScreen(
     override fun onUpdated(id: Long) {
         val pos = items.indexOfFirst { it.id == id }
         val rec = downloads.store.getById(id)
-        val shown = rec != null && belongs(rec) && filters[filter].matches(rec)
+        val shown = rec != null && shows(rec)
         // Finished, restarted, or its status left this tab's filter: the list changes.
         if ((pos >= 0) != shown) return reload()
         if (rec == null || pos < 0) return

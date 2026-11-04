@@ -45,9 +45,10 @@ import android.widget.Toast
 import xdm.android.AppServices
 import xdm.android.BarsController
 import xdm.android.BottomSheet
+import xdm.android.Checks
 import xdm.android.R
 import xdm.android.Tints
-import xdm.android.adblock.FilterListsDialog
+import xdm.android.adblock.FilterListsScreen
 import xdm.android.capture.VideoButton
 
 /**
@@ -443,7 +444,7 @@ class BrowserScreen(
         var changed = false
         fun check(id: Int, icon: Int, on: () -> Boolean, toggle: () -> Unit) {
             val row = view.findViewById<TextView>(id)
-            fun bind() = row.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, if (on()) R.drawable.ic_check_on else R.drawable.ic_check_off, 0)
+            fun bind() = Checks.bind(row, icon, on())
             bind()
             row.setOnClickListener {
                 toggle()
@@ -562,7 +563,7 @@ class BrowserScreen(
     private fun showShield() {
         hideKeyboard()
         shield.show(toolbar, tab.blocked.get(), siteAdBlockState() ?: true, ::toggleAdBlockForSite) {
-            tabs.adBlocker?.let { FilterListsDialog.show(activity, it) }
+            tabs.adBlocker?.let { FilterListsScreen(activity, it).show() }
         }
     }
 

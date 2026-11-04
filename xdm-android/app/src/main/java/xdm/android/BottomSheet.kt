@@ -38,6 +38,9 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
         setPadding(dp(16), dp(8), dp(16), dp(8))
     }
 
+    /** The space that keeps the [neutral] button on the left, apart from the others. */
+    private var neutralSpacer: View? = null
+
     /** The buttons on the right, in order; the last is the main action and gets the filled style. */
     private val rightButtons = mutableListOf<Button>()
 
@@ -235,7 +238,11 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
     fun choices(labels: List<CharSequence>, checked: Int, onPick: (Int) -> Unit): BottomSheet {
         labels.forEachIndexed { i, label ->
             item(label) { onPick(i) }
-            if (i == checked) tick(body.getChildAt(body.childCount - 1) as TextView, true)
+            if (i == checked) (body.getChildAt(body.childCount - 1) as TextView).apply {
+                setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, R.drawable.ic_check, 0)
+                compoundDrawableTintList = context.getColorStateList(R.color.accent)
+                setTextColor(context.getColor(R.color.accent))
+            }
         }
         return this
     }
@@ -246,20 +253,15 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
             body.addView(TextView(context, null, 0, R.style.Xdm_MenuRow_Wrapping).apply {
                 text = label
                 isClickable = true
-                tick(this, checked[i], showOff = true)
+                Checks.bind(this, 0, checked[i])
                 setOnClickListener {
                     checked[i] = !checked[i]
-                    tick(this, checked[i], showOff = true)
+                    Checks.bind(this, 0, checked[i])
                     onToggle(i, checked[i])
                 }
             }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         return this
-    }
-
-    private fun tick(row: TextView, on: Boolean, showOff: Boolean = false) {
-        val icon = if (on) R.drawable.ic_check_on else if (showOff) R.drawable.ic_check_off else 0
-        row.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, icon, 0)
     }
 
     /**
@@ -299,8 +301,14 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
         buttonBar.visibility = View.VISIBLE
         val button = textButton(label) { if (action()) dismiss() }
         buttonBar.addView(button, 0, buttonParams(start = 0))
-        buttonBar.addView(View(context), 1, LinearLayout.LayoutParams(0, 0, 1f))
+        neutralSpacer = View(context).also { buttonBar.addView(it, 1, LinearLayout.LayoutParams(0, 0, 1f)) }
         return button
+    }
+
+    /** False puts the [neutral] button on the right with the others, first in the row. */
+    fun setNeutralApart(apart: Boolean) {
+        val spacer = neutralSpacer ?: return
+        spacer.visibility = if (apart) View.VISIBLE else View.GONE
     }
 
     /** A Material-style button: sentence case, medium weight, a 40dp pill; outlined until [style]d. */
