@@ -251,6 +251,13 @@ class TestDownloadHost(
 
     override fun onAssembleProgress(event: DownloadStatusInfo.AssembleInfo) {}
 
+    /** Every [onAllocateProgress] report, in order. */
+    val allocateReports: MutableList<Int> = java.util.concurrent.CopyOnWriteArrayList()
+
+    override fun onAllocateProgress(id: Long, percent: Int) {
+        allocateReports.add(percent)
+    }
+
     override fun onDownloadSuccess(event: DownloadStatusInfo.FinalInfo) {
         success = event
         latch.countDown()

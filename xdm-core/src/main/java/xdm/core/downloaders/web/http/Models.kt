@@ -122,6 +122,16 @@ data class HttpTaskContext(
     var finalUrl: String? = null
 
     /**
+     * Whether the part file's folder cannot have holes (FAT32, exFAT), read once when the download starts or
+     * resumes, off the lock. Not saved.
+     */
+    @Volatile
+    var fillsGaps: Boolean = false
+
+    /** Filling the part file up front on such a disk ([PartAllocation]). Not saved. */
+    val allocation = PartAllocation()
+
+    /**
      * The part file's one write handle, which every chunk writes through ([PositionalOutput.at]): opened by
      * the first chunk that writes, closed by [closeOutput] when the download pauses, fails, completes or is
      * deleted, and never opened again in this session. Guarded by [lock].

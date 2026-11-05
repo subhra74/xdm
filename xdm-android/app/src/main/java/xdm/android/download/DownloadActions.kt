@@ -155,7 +155,9 @@ object DownloadActions {
         }
         val status = when (rec.status) {
             RecordStatus.FINISHED -> activity.getString(R.string.progress_complete)
-            RecordStatus.DOWNLOADING -> activity.getString(R.string.progress_downloading, rec.progress)
+            RecordStatus.DOWNLOADING ->
+                if (rec.allocating >= 0) activity.getString(R.string.status_allocating, rec.allocating)
+                else activity.getString(R.string.progress_downloading, rec.progress)
             RecordStatus.READY -> activity.getString(R.string.status_queued)
             RecordStatus.PAUSED -> activity.getString(R.string.status_paused)
             RecordStatus.ERROR -> activity.getString(R.string.status_failed)

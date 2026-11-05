@@ -154,7 +154,18 @@ class DownloadManager(
                 synchronized(store) {
                     store.getById(id)?.let { e ->
                         e.status = RecordStatus.DOWNLOADING
+                        // A fill a pause cut short is reported again if this session goes on with it.
+                        e.allocating = -1
                     }
+                }
+                ui.downloadUpdated(id)
+            }
+        }
+
+        override fun onAllocateProgress(id: Long, percent: Int) {
+            activeSessions[id]?.let {
+                synchronized(store) {
+                    store.getById(id)?.let { e -> e.allocating = percent }
                 }
                 ui.downloadUpdated(id)
             }

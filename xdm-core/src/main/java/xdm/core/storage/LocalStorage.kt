@@ -43,6 +43,8 @@ private class LocalFolder(private val dir: File) : StorageFolder {
         return LocalOutput(RandomAccessFile(file, "rw"))
     }
 
+    override fun fillsGaps(): Boolean = PlatformFiles.ops.fillsGaps(dir)
+
     override fun openPresized(name: String, length: Long): RandomAccessOutput {
         val file = f(name)
         PlatformFiles.ops.createSparse(file, length)

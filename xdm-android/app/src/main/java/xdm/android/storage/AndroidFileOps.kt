@@ -75,9 +75,13 @@ object AndroidFileOps : PlatformFileOps {
         }
     }
 
+    override fun fillsGaps(dir: File): Boolean = MountTable.fillsGaps(dir.absolutePath)
+
     /**
      * Creates [file] and sets its length with `ftruncate`, which leaves a hole on ext4, f2fs and the FUSE
-     * mounts in front of them; exFAT/FAT32 cards allocate it. Best effort, as the interface says.
+     * mounts in front of them. On FAT32/exFAT cards (kernels before 6.8 for exFAT) it writes zeros over the
+     * whole length inside the call; a large download there is filled in steps instead (see `fillsGaps`).
+     * Best effort, as the interface says.
      */
     override fun createSparse(file: File, length: Long) {
         if (file.exists()) return

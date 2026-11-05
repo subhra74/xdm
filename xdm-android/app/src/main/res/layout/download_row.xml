@@ -62,9 +62,12 @@
         style="@style/Xdm.RowButton"
         android:layout_marginStart="4dp" />
 
+    <!-- The dots are a narrow vertical glyph: a full-width box beside the pause button left a wide gap. -->
     <ImageButton
         android:id="@+id/row_more"
         style="@style/Xdm.RowButton"
+        android:layout_width="28dp"
+        android:layout_marginStart="-6dp"
         android:contentDescription="@string/action_menu"
         android:src="@drawable/ic_more" />
 </LinearLayout>

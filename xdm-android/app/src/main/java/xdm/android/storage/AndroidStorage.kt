@@ -208,6 +208,9 @@ private class PathFolder(private val storage: AndroidStorage, private val path: 
         return local.listFiles()
     }
 
+    /** The volume decides, not the route: the path's file system is the SAF grant's too. */
+    override fun fillsGaps(): Boolean = local.fillsGaps()
+
     override fun deleteIfEmpty() {
         if (onSaf()) saf()?.deleteIfEmpty() else local.deleteIfEmpty()
     }

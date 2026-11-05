@@ -166,6 +166,20 @@ object NioFileOps : PlatformFileOps {
 
     override fun isSameFile(a: File, b: File): Boolean = Files.isSameFile(a.toPath(), b.toPath())
 
+    /**
+     * From the file store's type, read from the nearest folder that exists: `vfat`/`exfat` on Linux
+     * (`/proc/mounts`), `FAT32`/`FAT`/`exFAT` on Windows, `msdos`/`exfat` on macOS. A FUSE driver
+     * (`fuseblk`, e.g. an older exFAT driver) does not say what is underneath, so it counts as unknown.
+     */
+    override fun fillsGaps(dir: File): Boolean = try {
+        var d: File? = dir.absoluteFile
+        while (d != null && !d.exists()) d = d.parentFile
+        d != null && isGapFillingFileSystem(Files.getFileStore(d.toPath()).type())
+    } catch (e: Exception) {
+        Logger.info("XDM", "Could not read the file system of $dir: $e")
+        false
+    }
+
     override fun deleteTree(dir: File): Result<Unit> = runCatching {
         // Files.walk does not follow symbolic links, so a linked folder is unlinked, not emptied.
         Files.walk(dir.toPath()).sorted(Comparator.reverseOrder()).use { files ->

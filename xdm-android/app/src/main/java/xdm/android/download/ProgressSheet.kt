@@ -142,9 +142,11 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         val running = rec.status == RecordStatus.DOWNLOADING
         val total = rec.size.takeIf { it > 0 }
         status.text = when (rec.status) {
-            RecordStatus.DOWNLOADING ->
-                if (total == null && rec.downloaded <= 0) activity.getString(R.string.progress_starting)
-                else activity.getString(R.string.progress_downloading, rec.progress)
+            RecordStatus.DOWNLOADING -> when {
+                rec.allocating >= 0 -> activity.getString(R.string.status_allocating, rec.allocating)
+                total == null && rec.downloaded <= 0 -> activity.getString(R.string.progress_starting)
+                else -> activity.getString(R.string.progress_downloading, rec.progress)
+            }
             RecordStatus.READY -> activity.getString(R.string.status_queued)
             RecordStatus.PAUSED -> activity.getString(R.string.status_paused)
             RecordStatus.ERROR -> activity.getString(R.string.status_failed)

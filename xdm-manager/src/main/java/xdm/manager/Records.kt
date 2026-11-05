@@ -56,6 +56,11 @@ data class DbRecord(
      * category was deleted also reads as None. Persisted.
      */
     val categoryId: String? = null,
+    /**
+     * While [status] is [RecordStatus.DOWNLOADING]: how far (percent) the part file has been filled on a disk
+     * without holes (FAT32, exFAT) before the download splits, or -1 when it isn't being filled. Not persisted.
+     */
+    var allocating: Int = -1,
 )
 
 data class QueueItem(val id: Long, val resume: Boolean)

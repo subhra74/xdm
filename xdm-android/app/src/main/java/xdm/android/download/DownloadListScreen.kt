@@ -450,7 +450,9 @@ class DownloadListScreen(
         val amount = if (size.isEmpty()) done else "$done / $size"
         return when (rec.status) {
             RecordStatus.FINISHED -> listOf(size, dateText(rec.date)).filter { it.isNotEmpty() }.joinToString(" · ")
-            RecordStatus.DOWNLOADING -> "${rec.progress}% · ${FormatHelper.formatSize(rec.speed.toDouble())}/s · $amount"
+            RecordStatus.DOWNLOADING ->
+                if (rec.allocating >= 0) activity.getString(R.string.status_allocating, rec.allocating) + " · " + amount
+                else "${rec.progress}% · ${FormatHelper.formatSize(rec.speed.toDouble())}/s · $amount"
             RecordStatus.READY -> activity.getString(R.string.status_queued)
             RecordStatus.PAUSED -> activity.getString(R.string.status_paused) + " · " + amount
             RecordStatus.ERROR -> activity.getString(R.string.status_failed) + " · " + amount

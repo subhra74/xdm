@@ -141,6 +141,9 @@ class SafFolder(
 
     override fun open(name: String, create: Boolean): RandomAccessOutput = SafOutput(openFd(name, create))
 
+    /** Known only for the external storage provider, whose document ids name the volume. */
+    override fun fillsGaps(): Boolean = tree.isExternalStorage && MountTable.fillsGapsForDocId(tree.docId)
+
     override fun openPositional(name: String, create: Boolean, length: Long?): PositionalOutput {
         val fd = openFd(name, create || length != null)
         val stream = ParcelFileDescriptor.AutoCloseOutputStream(fd)

@@ -23,6 +23,7 @@ STAT_FAILED=Failed
 STAT_FINISHED=Finished
 STAT_DOWNLOADING=Downloading
 STAT_ASSEMBLING=Assembling
+STAT_ALLOCATING=Preparing file
 STAT_PUBLISHING=Moving to folder
 STAT_PREPARING_MOVE=Preparing to move
 STAT_FINALIZING=Finalizing

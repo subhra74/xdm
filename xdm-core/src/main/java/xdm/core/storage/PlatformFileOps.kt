@@ -49,6 +49,13 @@ interface PlatformFileOps {
      */
     fun createSparse(file: File, length: Long)
 
+    /**
+     * Whether files in [dir] cannot have holes: on FAT32 and exFAT, a write past a file's end (or growing it)
+     * makes the file system write zeros over the whole gap first, inside that one call. [dir] need not exist
+     * yet. False when unknown. Never throws.
+     */
+    fun fillsGaps(dir: File): Boolean = false
+
     /** Deletes [dir] and everything under it without following symbolic links. */
     fun deleteTree(dir: File): Result<Unit>
 
@@ -73,6 +80,20 @@ interface PlatformFileOps {
         }
         return LockedPositionalOutput(out)
     }
+}
+
+/**
+ * Whether a file system type name, as the OS reports it, is FAT32/exFAT or another FAT variant: one that fills
+ * gaps ([PlatformFileOps.fillsGaps]). Every [PlatformFileOps] judges the name here, so the platforms agree.
+ *
+ * A keyword, not a list: kernels and vendors name their drivers differently (`vfat`, `exfat`; `FAT32`, `exFAT` on
+ * Windows; `sdfat`, `texfat` and others on phones), and all contain "fat" except `msdos` (Linux, macOS). No other
+ * file system is known to have "fat" in its name; a false match would only cost a needless fill. A FUSE mount
+ * (`fuseblk`) hides what is underneath and is not matched.
+ */
+fun isGapFillingFileSystem(type: String): Boolean {
+    val t = type.lowercase()
+    return "fat" in t || t == "msdos" || t == "umsdos"
 }
 
 /** The process-wide [PlatformFileOps]. */

@@ -252,7 +252,10 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
             prg.value = ent.progress
             var prgText = text("STAT_DOWNLOADING")
             if (ent.status == RecordStatus.DOWNLOADING) {
-                if (ent.progress > 0) {
+                if (ent.allocating >= 0) {
+                    // Filling the part file on a FAT32/exFAT drive before the download splits.
+                    prgText = String.format("%s %d%s", text("STAT_ALLOCATING"), ent.allocating, "%")
+                } else if (ent.progress > 0) {
                     prgText = String.format(
                         "%s %d%s", text("STAT_DOWNLOADING"), ent.progress, "%"
                     )
