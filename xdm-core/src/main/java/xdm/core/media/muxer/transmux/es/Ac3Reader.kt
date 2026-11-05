@@ -73,7 +73,12 @@ class Ac3Reader(private val sink: SampleSink, eac3: Boolean) : ElementaryStreamR
                 i++; inSync = false
                 continue
             }
-            val frameSize = if (eac3) eac3FrameSize(buf, i) else ac3FrameSize(buf, i)
+            // AC-3 or E-AC-3 is decided per frame by bsid, as ffmpeg does: an E-AC-3 stream may carry an
+            // AC-3 core (Blu-ray 7.1: AC-3 frame + E-AC-3 dependent substream).
+            val bsid = (buf[i + 5].toInt() shr 3) and 0x1F
+            val isEac3 = bsid > 10
+            if (bsid > 16 || (isEac3 && ((buf[i + 2].toInt() shr 6) and 3) == 3)) { i++; inSync = false; continue }
+            val frameSize = if (isEac3) eac3FrameSize(buf, i) else ac3FrameSize(buf, i)
             if (frameSize <= 0) { i++; inSync = false; continue }
             if (i + frameSize > end) break // incomplete: carried over below
             // 0x0B77 also occurs inside frame data: a header found by scanning needs a successor.
@@ -83,7 +88,7 @@ class Ac3Reader(private val sink: SampleSink, eac3: Boolean) : ElementaryStreamR
 
             // E-AC-3: a dependent substream (strmtyp 1) or another independent substream
             // (substreamid > 0) belongs to the access unit begun by substream 0.
-            val partOfUnit = eac3 && (((buf[i + 2].toInt() shr 6) and 3) == 1 || ((buf[i + 2].toInt() shr 3) and 7) != 0)
+            val partOfUnit = isEac3 && (((buf[i + 2].toInt() shr 6) and 3) == 1 || ((buf[i + 2].toInt() shr 3) and 7) != 0)
             if (partOfUnit) {
                 if (unit.size > 0) unit.write(buf, i, frameSize)
                 i += frameSize
@@ -93,7 +98,7 @@ class Ac3Reader(private val sink: SampleSink, eac3: Boolean) : ElementaryStreamR
             emitUnit()
             if (!updateConfig(buf, i, end)) { i++; inSync = false; continue }
             val timescale = track.timescale
-            val samples = if (eac3) eac3Samples(buf, i) else SAMPLES_PER_FRAME.toInt()
+            val samples = if (isEac3) eac3Samples(buf, i) else SAMPLES_PER_FRAME.toInt()
 
             val anchor = if (i < pesStart) carryAnchor else pesAnchor
             if (anchor >= 0) {
@@ -133,7 +138,7 @@ class Ac3Reader(private val sink: SampleSink, eac3: Boolean) : ElementaryStreamR
         if (i + 8 > end) return configured
         val probe = Track(track.codec)
         try {
-            if (eac3) configureEac3(probe, buf, i) else configureAc3(probe, buf, i)
+            configure(probe, buf, i)
         } catch (_: Exception) {
             return false
         }
@@ -141,7 +146,7 @@ class Ac3Reader(private val sink: SampleSink, eac3: Boolean) : ElementaryStreamR
         val key = (probe.decoderConfigRecord ?: ByteArray(0)) + byteArrayOf((probe.sampleRate shr 8).toByte(), probe.sampleRate.toByte())
         if (configKey?.contentEquals(key) == true) return true
         if (!configured) {
-            if (eac3) configureEac3(track, buf, i) else configureAc3(track, buf, i)
+            configure(track, buf, i)
             track.timescale = track.sampleRate
             configured = true
         } else {
@@ -176,6 +181,10 @@ class Ac3Reader(private val sink: SampleSink, eac3: Boolean) : ElementaryStreamR
         return (frmsiz + 1) * 2
     }
 
+    private fun configure(track: Track, data: ByteArray, i: Int) {
+        if (((data[i + 5].toInt() shr 3) and 0x1F) > 10) configureEac3(track, data, i) else configureAc3(track, data, i)
+    }
+
     private fun configureAc3(track: Track, data: ByteArray, i: Int) {
         val bit = ParsableBitArray(data.copyOfRange(i + 4, minOf(i + 8, data.size)))
         val fscod = bit.readBits(2)
@@ -188,8 +197,14 @@ class Ac3Reader(private val sink: SampleSink, eac3: Boolean) : ElementaryStreamR
         if (acmod == 0x2) bit.skipBits(2)                          // dsurmod
         val lfeon = if (bit.readBit()) 1 else 0
         val bitRateCode = frmsizecod shr 1
-        track.sampleRate = AC3_SAMPLE_RATES[fscod]
+        // bsid 9 and 10 are the half and quarter sample rate variants (A/52 annex).
+        track.sampleRate = AC3_SAMPLE_RATES[fscod] shr maxOf(0, bsid - 8)
         track.channelCount = AC3_CHANNELS[acmod] + lfeon
+        if (track.codec == Codec.EAC3) {
+            // AC-3 core of an E-AC-3 stream: the track is ec-3, so describe the core in a dec3.
+            track.decoderConfigRecord = dec3(fscod, bsid, bsmod, acmod, lfeon)
+            return
+        }
         // dac3: fscod(2) bsid(5) bsmod(3) acmod(3) lfeon(1) bit_rate_code(5) reserved(5)
         var v = 0
         v = (v shl 2) or fscod
@@ -226,10 +241,16 @@ class Ac3Reader(private val sink: SampleSink, eac3: Boolean) : ElementaryStreamR
         val bsid = bit.readBits(5)
         track.sampleRate = sr
         track.channelCount = AC3_CHANNELS[acmod] + lfeon
-        val numBlocks = NUM_BLOCKS[numblkscod]
-        // dec3: data_rate(13) num_ind_sub(3=0) then per-substream:
-        // fscod(2) bsid(5) reserved(1) asvc(1) bsmod(3) acmod(3) lfeon(1) reserved(3) num_dep_sub(4) ...
-        // We emit a single independent substream descriptor.
+        @Suppress("UNUSED_VARIABLE") val numBlocks = NUM_BLOCKS[numblkscod]
+        track.decoderConfigRecord = dec3(fscod, bsid, 0, acmod, lfeon)
+    }
+
+    /**
+     * dec3 (ETSI TS 102 366 F.6) for one independent substream: data_rate(13) num_ind_sub(3) = 0,
+     * then fscod(2) bsid(5) reserved(1) asvc(1) bsmod(3) acmod(3) lfeon(1) reserved(3)
+     * num_dep_sub(4) reserved(1).
+     */
+    private fun dec3(fscod: Int, bsid: Int, bsmod: Int, acmod: Int, lfeon: Int): ByteArray {
         val dataRate = 0 // unknown; players tolerate 0
         val b0 = (dataRate shr 5) and 0xFF
         val b1 = ((dataRate and 0x1F) shl 3) or 0 // num_ind_sub - 1 = 0
@@ -238,18 +259,16 @@ class Ac3Reader(private val sink: SampleSink, eac3: Boolean) : ElementaryStreamR
         s = (s shl 5) or bsid
         s = (s shl 1) or 0        // reserved
         s = (s shl 1) or 0        // asvc
-        s = (s shl 3) or 0        // bsmod
+        s = (s shl 3) or bsmod
         s = (s shl 3) or acmod
         s = (s shl 1) or lfeon
         s = (s shl 3) or 0        // reserved
         // s is 19 bits; pad to 24 with num_dep_sub(4)+reserved(1)=0 -> but spec layout: append num_dep_sub(4), chan_loc absent
         s = (s shl 5) or 0
-        track.decoderConfigRecord = byteArrayOf(
+        return byteArrayOf(
             b0.toByte(), b1.toByte(),
             (s shr 16).toByte(), (s shr 8).toByte(), s.toByte()
         )
-        // numBlocks influences samples/frame, but E-AC-3 frames are still 1536 samples here.
-        @Suppress("UNUSED_EXPRESSION") numBlocks
     }
 
     companion object {

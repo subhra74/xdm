@@ -188,7 +188,9 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
                 u16(if (t.codec.isVideo) 0 else 0x0100) // volume
                 u16(0)                      // reserved
                 unityMatrix(this)
-                u32((t.width.toLong() and 0xFFFF) shl 16)
+                // Display size: the sample aspect ratio applied to the width, as ffmpeg writes for MP4.
+                val displayWidth = if (t.sarNum > 0 && t.sarDen > 0) t.width.toLong() * t.sarNum / t.sarDen else t.width.toLong()
+                u32((displayWidth.coerceIn(0, 0xFFFF)) shl 16)
                 u32((t.height.toLong() and 0xFFFF) shl 16)
             }
             // Edit list: optional empty edit for A/V sync delay + composition (B-frame) trim.
@@ -364,7 +366,10 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
     private fun writeStss(buf: BoxBuf, t: Track) {
         val keys = ArrayList<Int>()
         for (i in t.samples.indices) if (t.samples[i].isKeyframe) keys.add(i + 1)
-        if (keys.isEmpty() || keys.size == t.samples.size) return // all sync -> omit
+        if (keys.size == t.samples.size) return // all sync -> omit
+        // No keyframe found: an absent stss would declare every sample a sync point (seeking into
+        // P-frames); decoding can only start at the beginning, so list just the first sample.
+        if (keys.isEmpty()) keys.add(1)
         buf.box("stss") {
             fullBoxHeader(0, 0)
             u32(keys.size)

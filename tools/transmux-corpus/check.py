@@ -10,6 +10,7 @@ env:   XDM_CORPUS_DIR  corpus made by gen.sh
 """
 import array, collections, glob, json, os, subprocess, sys
 
+S = os.path.dirname(os.path.abspath(__file__))
 C = os.environ['XDM_CORPUS_DIR']
 OUT = os.environ['XDM_CHECK_OUT']
 CP = os.environ['XDM_CHECK_CP']
@@ -39,6 +40,8 @@ AUDIO_LEFT_OUT = {'x_h264_pcmbd', 'x_h264_s302m', 'x_h264_truehd'}
 # rounding (ffmpeg's own -c copy output differs identically), so these are compared as PCM.
 DECODER_DIFFERS = {'x_mpeg1_mp2', 'x_mpeg2_mp2'}
 DECODER_TOLERANCE = 256
+# Variants whose sample entries legitimately differ from ffmpeg's -c copy (see README).
+PARITY_SKIP = set()
 DISCONTINUOUS = {'disc_pids', 'disc_ts', 'f_disc_res', 'f_disc_same', 'f_disc_renum'}
 
 
@@ -211,6 +214,89 @@ def timing_issues(refgroups, out):
     return issues
 
 
+def box_facts(path):
+    """Per-handler facts of an MP4 that ffmpeg's muxer and ours should agree on."""
+    import struct
+    sys.path.insert(0, S)
+    import fmp4mod as m
+    moov = [b for b in m.parse(open(path, 'rb').read()) if b.type == b'moov'][0]
+    facts = {}
+    for trak in moov.find(b'trak'):
+        mdia = trak.find(b'mdia')[0]
+        hdlr = mdia.find(b'hdlr')[0].payload[8:12].decode()
+        stbl = mdia.find(b'minf')[0].find(b'stbl')[0]
+        entry = stbl.find(b'stsd')[0].payload[8:]
+        kids, p = {}, 8 + (78 if hdlr == 'vide' else 28)
+        while p + 8 <= len(entry):
+            size = struct.unpack('>I', entry[p:p + 4])[0]
+            if size < 8:
+                break
+            kids[entry[p + 4:p + 8].decode('latin1')] = entry[p + 8:p + size]
+            p += size
+        f = {}
+        stss = stbl.find(b'stss')
+        f['sync samples'] = struct.unpack('>I', stss[0].payload[4:8])[0] if stss else 'all'
+        if hdlr == 'vide':
+            tkhd = trak.find(b'tkhd')[0].payload
+            f['tkhd width'] = struct.unpack('>I', tkhd[-8:-4])[0] >> 16
+            f['pasp'] = struct.unpack('>II', kids['pasp'][:8]) if 'pasp' in kids else None
+            f['colr'] = kids['colr'][:10].hex() if 'colr' in kids else None
+            if 'avcC' in kids:
+                f['avcC'] = kids['avcC'].hex()
+            if 'hvcC' in kids:
+                h = kids['hvcC']
+                f['hvcC chroma/depth/layers'] = (h[16] & 3, (h[17] & 7) + 8, (h[18] & 7) + 8, h[21] >> 2)
+        else:
+            if 'esds' in kids:
+                e = kids['esds']
+                f['esds dsi'] = e[e.find(b'\x05\x80') + 5:][:e[e.find(b'\x05\x80') + 4]].hex() if b'\x05\x80' in e else None
+        facts.setdefault(hdlr, f)
+    return facts
+
+
+def mdat_switches(path):
+    """How often the chunk order in the mdat switches between tracks (interleaving)."""
+    import struct
+    sys.path.insert(0, S)
+    import fmp4mod as m
+    moov = [b for b in m.parse(open(path, 'rb').read()) if b.type == b'moov'][0]
+    ev = []
+    for k, trak in enumerate(moov.find(b'trak')):
+        stbl = trak.find(b'mdia')[0].find(b'minf')[0].find(b'stbl')[0]
+        co = stbl.find(b'stco') or stbl.find(b'co64')
+        pl = co[0].payload
+        n = struct.unpack('>I', pl[4:8])[0]
+        w = 4 if co[0].type == b'stco' else 8
+        ev += [(int.from_bytes(pl[8 + w * i:8 + w * (i + 1)], 'big'), k) for i in range(n)]
+    seq = [k for _, k in sorted(ev)]
+    return sum(1 for a, b in zip(seq, seq[1:]) if a != b)
+
+
+def parity_issues(refgroups, out, name):
+    """ffmpeg -c copy of the same input against ours, box by box (see box_facts)."""
+    ff = out + '.ffmpeg.mp4'
+    inputs = []
+    for k, f in refgroups:
+        inputs += ['-allowed_extensions', 'ALL', '-i', f[0]] if f[0].endswith('.m3u8') else ['-i', 'concat:' + '|'.join(f)]
+    maps = sum((['-map', f'{i}:v?', '-map', f'{i}:a?'] for i in range(len(refgroups))), [])
+    r = subprocess.run(['ffmpeg', '-v', 'quiet', '-y', *PROBE, *inputs, *maps, '-c', 'copy', ff], capture_output=True)
+    if r.returncode != 0 or not os.path.exists(ff):
+        return []  # ffmpeg can't write this input as MP4: nothing to compare against
+    try:
+        theirs, ours = box_facts(ff), box_facts(out)
+        issues = []
+        for hdlr in sorted(set(theirs) | set(ours)):
+            for key in sorted(set(theirs.get(hdlr, {})) | set(ours.get(hdlr, {}))):
+                a, b = theirs.get(hdlr, {}).get(key), ours.get(hdlr, {}).get(key)
+                if a != b:
+                    issues.append(f'{hdlr} {key}: ffmpeg {a}, ours {b}')
+        if len(refgroups) > 1 and mdat_switches(out) < 3:
+            issues.append(f'separate streams not interleaved ({mdat_switches(out)} switches; ffmpeg {mdat_switches(ff)})')
+        return issues
+    finally:
+        os.remove(ff)
+
+
 def compare_config_runs(ref_inputs, out):
     """Discontinuity and config-change sets (parts back to back), checked per part:
     - packets: ours has exactly each part's audio and video packets, in order;
@@ -281,7 +367,7 @@ def ref_inputs_flat(refgroups):
 
 
 def verdict(row, disc):
-    if row['mux'] != 'OK' or row.get('decode_errors') or row.get('timing_issues'):
+    if row['mux'] != 'OK' or row.get('decode_errors') or row.get('timing_issues') or row.get('parity_issues'):
         return 'FAIL'
     if row['variant'] in DECODER_DIFFERS:
         v, diff = row.get('v'), row.get('pcm_max_diff')
@@ -341,6 +427,8 @@ def main():
                         row['pcm_max_diff'] = compare_pcm(ref_inputs, out)
             if not disc and name not in AUDIO_LEFT_OUT and name != 'separate' and name != 'f_separate':
                 row['timing_issues'] = timing_issues(refgroups, out)
+            if not disc and name not in PARITY_SKIP:
+                row['parity_issues'] = parity_issues(refgroups, out, name)
             e = subprocess.run(['ffmpeg', '-v', 'error', *PROBE, '-i', out, '-f', 'null', '-'], capture_output=True, text=True)
             row['decode_errors'] = len(e.stderr.strip().splitlines())
             src_files = (v or []) + (a or [])
@@ -352,7 +440,8 @@ def main():
               f"errors {row.get('decode_errors', '-'):<4} size {row.get('size_ratio', '-')}"
               + (f" pcm-diff {row['pcm_max_diff']}" if 'pcm_max_diff' in row else '')
               + ''.join(f"\n         {x}" for x in row.get('config_issues') or [])
-              + ''.join(f"\n         {x}" for x in row.get('timing_issues') or []), flush=True)
+              + ''.join(f"\n         {x}" for x in row.get('timing_issues') or [])
+              + ''.join(f"\n         parity: {x}" for x in row.get('parity_issues') or []), flush=True)
     json.dump(rows, open(f'{OUT}/results.json', 'w'), indent=1)
     print(f'{len(rows) - failed}/{len(rows)} passed ({OUT}/results.json)')
     sys.exit(1 if failed else 0)

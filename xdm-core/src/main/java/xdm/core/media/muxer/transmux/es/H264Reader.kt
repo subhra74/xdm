@@ -24,9 +24,37 @@ class H264Reader(sink: SampleSink) : AnnexBReader(sink) {
 
     override fun isKeyframe(buf: ByteArray, start: Int) = type(buf, start) == 5
 
-    /** first_mb_in_slice == 0: its ue(v) code is a single '1' bit right after the NAL header. */
+    /**
+     * first_mb_in_slice == 0: its ue(v) code is a single '1' bit right after the NAL header. Only
+     * slices and data partition A start with it (B and C start with slice_id), as in ffmpeg's parser.
+     */
     override fun isFirstSliceOfPicture(buf: ByteArray, start: Int, end: Int) =
-        start + 1 < end && (buf[start + 1].toInt() and 0x80) != 0
+        type(buf, start).let { it == 1 || it == 2 || it == 5 } &&
+            start + 1 < end && (buf[start + 1].toInt() and 0x80) != 0
+
+    /**
+     * A recovery point SEI (payload type 6) makes its picture a random access point: how open-GOP
+     * and intra-refresh streams mark where decoding can start, which ffmpeg's parser treats as a
+     * keyframe too. Without it such streams would have a single sync sample.
+     */
+    override fun marksRandomAccess(buf: ByteArray, start: Int, end: Int): Boolean {
+        if (type(buf, start) != 6) return false
+        val rbsp = NalUnitUtil.unescapeRbsp(buf, start + 1, end - start - 1)
+        var i = 0
+        while (i < rbsp.size && (rbsp[i].toInt() and 0xFF) != 0x80) { // 0x80: rbsp_trailing_bits
+            var payloadType = 0
+            while (i < rbsp.size && (rbsp[i].toInt() and 0xFF) == 0xFF) { payloadType += 255; i++ }
+            if (i >= rbsp.size) return false
+            payloadType += rbsp[i++].toInt() and 0xFF
+            var size = 0
+            while (i < rbsp.size && (rbsp[i].toInt() and 0xFF) == 0xFF) { size += 255; i++ }
+            if (i >= rbsp.size) return false
+            size += rbsp[i++].toInt() and 0xFF
+            if (payloadType == 6) return true
+            i += size
+        }
+        return false
+    }
 
     /** SEI, SPS, PPS, AUD and types 14..18 may only open an access unit (H.264 7.4.1.2.3). */
     override fun startsAccessUnit(buf: ByteArray, start: Int) = when (type(buf, start)) {
@@ -63,8 +91,8 @@ class H264Reader(sink: SampleSink) : AnnexBReader(sink) {
         if (profileIdc in intArrayOf(100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135)) {
             chromaFormatIdc = bit.readUe()
             if (chromaFormatIdc == 3) bit.skipBits(1) // separate_colour_plane_flag
-            bit.readUe()           // bit_depth_luma_minus8
-            bit.readUe()           // bit_depth_chroma_minus8
+            track.bitDepthLuma = bit.readUe() + 8
+            track.bitDepthChroma = bit.readUe() + 8
             bit.skipBits(1)        // qpprime_y_zero_transform_bypass_flag
             if (bit.readBit()) {   // seq_scaling_matrix_present_flag
                 val count = if (chromaFormatIdc != 3) 8 else 12
@@ -107,6 +135,8 @@ class H264Reader(sink: SampleSink) : AnnexBReader(sink) {
         val cropUnitY = (if (chromaFormatIdc == 0) 1 else subHeightC) * (if (frameMbsOnly) 1 else 2)
         track.width = width - cropUnitX * (cropLeft + cropRight)
         track.height = height - cropUnitY * (cropTop + cropBottom)
+        track.chromaFormat = chromaFormatIdc
+        if (bit.readBit()) Vui.read(bit, track) // vui_parameters_present_flag
     }
 
     companion object {

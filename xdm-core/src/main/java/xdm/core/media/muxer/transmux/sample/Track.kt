@@ -19,6 +19,23 @@ class Track(val codec: Codec) {
     var width: Int = 0
     var height: Int = 0
 
+    /** Sample (pixel) aspect ratio from the bitstream; 0 when unknown. Written as pasp, and scales tkhd. */
+    var sarNum: Int = 0
+    var sarDen: Int = 0
+
+    /** Colour description (ISO/IEC 23091-2 code points) from the bitstream; -1 when not signalled. */
+    var colourPrimaries: Int = -1
+    var transferCharacteristics: Int = -1
+    var matrixCoefficients: Int = -1
+    var fullRange: Boolean = false
+
+    /** H.264/H.265 sequence properties for avcC/hvcC. */
+    var chromaFormat: Int = 1
+    var bitDepthLuma: Int = 8
+    var bitDepthChroma: Int = 8
+    var temporalLayers: Int = 1
+    var temporalIdNested: Boolean = false
+
     // --- Audio ---
     var sampleRate: Int = 0
     var channelCount: Int = 0

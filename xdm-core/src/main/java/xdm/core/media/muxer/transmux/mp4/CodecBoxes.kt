@@ -25,6 +25,13 @@ object CodecBoxes {
             for (s in spsList) { u16(s.size); bytes(s) }
             u8(ppsList.size)
             for (p in ppsList) { u16(p.size); bytes(p) }
+            // ISO/IEC 14496-15 5.3.3.1: every profile but Baseline/Main/Extended adds these (as ffmpeg).
+            if ((sps[1].toInt() and 0xFF) !in intArrayOf(66, 77, 88)) {
+                u8(0xFC or (track.chromaFormat and 3))
+                u8(0xF8 or ((track.bitDepthLuma - 8) and 7))
+                u8(0xF8 or ((track.bitDepthChroma - 8) and 7))
+                u8(0)                   // numOfSequenceParameterSetExt
+            }
         }
     }
 
@@ -48,16 +55,18 @@ object CodecBoxes {
             u8(levelIdc)                // general_level_idc
             u16(0xF000)                 // min_spatial_segmentation_idc (reserved 1111 + 0)
             u8(0xFC)                    // parallelismType
-            u8(0xFC or 1)               // chromaFormat (assume 4:2:0)
-            u8(0xF8)                    // bitDepthLumaMinus8 = 0
-            u8(0xF8)                    // bitDepthChromaMinus8 = 0
+            u8(0xFC or (track.chromaFormat and 3))
+            u8(0xF8 or ((track.bitDepthLuma - 8) and 7))
+            u8(0xF8 or ((track.bitDepthChroma - 8) and 7))
             u16(0)                      // avgFrameRate
-            u8(0x0B)                    // constFrameRate(0)+numTempLayers(1)+nested(0)+lenSizeMinus1(3)
+            // constantFrameRate(2) = 0, numTemporalLayers(3), temporalIdNested(1), lengthSizeMinusOne(2) = 3
+            u8(((track.temporalLayers and 7) shl 3) or ((if (track.temporalIdNested) 1 else 0) shl 2) or 3)
             // numOfArrays + arrays for VPS/SPS/PPS that are present.
             val arrays = listOf(32 to vps, 33 to sps, 34 to pps).filter { it.second.isNotEmpty() }
             u8(arrays.size)
             for ((type, list) in arrays) {
-                u8(0x80 or type)        // array_completeness=1 + NAL_unit_type
+                // array_completeness 0: hev1 keeps parameter sets in-band too (ffmpeg writes 0 for hev1).
+                u8(type)
                 u16(list.size)
                 for (n in list) { u16(n.size); bytes(n) }
             }

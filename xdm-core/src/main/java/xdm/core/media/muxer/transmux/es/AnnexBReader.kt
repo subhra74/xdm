@@ -95,6 +95,11 @@ abstract class AnnexBReader(protected val sink: SampleSink) : ElementaryStreamRe
     }
 
     private fun onNal(buf: ByteArray, start: Int, end: Int, pts: Long, dts: Long) {
+        if (!isBaseLayer(buf, start)) {
+            // Enhancement-layer NAL units (MV-HEVC, SHVC) travel with the base picture, never split it.
+            if (auHasVcl || au.size > 0) { au.writeInt(end - start); au.write(buf, start, end - start) }
+            return
+        }
         val vcl = isVcl(buf, start)
         val startsAu = if (vcl) auHasVcl && isFirstSliceOfPicture(buf, start, end)
         else auHasVcl && startsAccessUnit(buf, start)
@@ -104,6 +109,8 @@ abstract class AnnexBReader(protected val sink: SampleSink) : ElementaryStreamRe
         if (vcl) {
             auHasVcl = true
             if (isKeyframe(buf, start)) auKeyframe = true
+        } else if (marksRandomAccess(buf, start, end)) {
+            auKeyframe = true
         }
         if (keepNal(buf, start, end)) {
             au.writeInt(end - start)
@@ -115,22 +122,52 @@ abstract class AnnexBReader(protected val sink: SampleSink) : ElementaryStreamRe
         if (!auHasVcl) return
         var pts = auPts
         var dts = auDts
-        if (pts == NO_TS) {
-            // No PES timestamp reached this picture: continue the previous cadence.
+        val real = pts != NO_TS
+        if (!real) {
+            // No PES timestamp reached this picture: continue the cadence for now; once the next real
+            // timestamp arrives these samples are spread evenly up to it (fields of an interlaced
+            // frame sharing one PES then get half a frame each).
             val step = if (lastInterval > 0) lastInterval else DEFAULT_INTERVAL
             dts = if (lastDts != NO_TS) lastDts + step else 0
             pts = if (lastPts != NO_TS) dts + (lastPts - lastDts) else dts
+        } else if (provisional.isNotEmpty() && lastRealDts != NO_TS && dts > lastRealDts) {
+            val n = provisional.size + 1
+            val span = dts - lastRealDts
+            for ((k, index) in provisional.withIndex()) {
+                val s = track.samples[index]
+                val offset = s.pts - s.dts
+                s.dts = lastRealDts + span * (k + 1) / n
+                s.pts = s.dts + offset
+            }
+            lastInterval = span / n
+        } else if (lastDts != NO_TS && dts > lastDts) {
+            lastInterval = dts - lastDts
         }
-        if (lastDts != NO_TS && dts > lastDts) lastInterval = dts - lastDts
         lastPts = pts; lastDts = dts
 
         val fileOffset = sink.writeSampleData(au.buffer, 0, au.size)
         track.samples.add(Sample(fileOffset, au.size, pts, dts, auKeyframe))
+        if (real) {
+            provisional.clear()
+            lastRealDts = dts
+        } else {
+            provisional += track.samples.size - 1
+        }
         au.reset()
         auHasVcl = false
         auKeyframe = false
         auPts = NO_TS; auDts = NO_TS
     }
+
+    /** Samples since the last real timestamp whose times were extrapolated (indices into track.samples). */
+    private val provisional = ArrayList<Int>()
+    private var lastRealDts = NO_TS
+
+    /** False for a NAL unit of an enhancement layer (nuh_layer_id > 0 in HEVC). */
+    protected open fun isBaseLayer(buf: ByteArray, start: Int): Boolean = true
+
+    /** True for a non-VCL NAL unit that makes its picture a random access point (a recovery-point SEI). */
+    protected open fun marksRandomAccess(buf: ByteArray, start: Int, end: Int): Boolean = false
 
     /** NAL header length in bytes (1 for H.264, 2 for H.265). */
     protected abstract fun headerSize(): Int

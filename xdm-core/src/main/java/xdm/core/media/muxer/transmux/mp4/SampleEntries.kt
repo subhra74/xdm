@@ -67,6 +67,18 @@ object SampleEntries {
             u16(0x0018)                     // depth
             u16(0xFFFF)                     // pre_defined
             config()
+            // As ffmpeg: colr when the bitstream describes its colours (HDR10 needs it to be shown as
+            // HDR), pasp when it gives a sample aspect ratio (anamorphic video).
+            if (t.colourPrimaries !in intArrayOf(-1, 2) && t.transferCharacteristics !in intArrayOf(-1, 2) &&
+                t.matrixCoefficients !in intArrayOf(-1, 2)
+            ) {
+                box("colr") {
+                    fourcc("nclx")
+                    u16(t.colourPrimaries); u16(t.transferCharacteristics); u16(t.matrixCoefficients)
+                    u8(if (t.fullRange) 0x80 else 0)
+                }
+            }
+            if (t.sarNum > 0 && t.sarDen > 0) box("pasp") { u32(t.sarNum); u32(t.sarDen) }
         }
     }
 

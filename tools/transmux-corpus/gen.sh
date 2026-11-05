@@ -187,3 +187,18 @@ xmk x_h264_mp3       $H -c:a libmp3lame
 # LATM AAC (stream type 0x11): the HLS muxer can't set it, so one plain TS file.
 mkdir -p "$C/x_h264_latm"
 ffmpeg $Q $XV $XA $H -c:a aac -f mpegts -mpegts_flags +latm "$C/x_h264_latm/s000.ts" && echo "made x_h264_latm"
+
+# ---- stream properties ffmpeg's MP4 muxer carries over (m_*): checked box by box against ffmpeg -c copy ----
+mmk() { # name, args (inputs + encode)
+  local n=$1; shift; mkdir -p "$C/$n"
+  ffmpeg $Q "$@" -f hls -hls_time 2 -hls_playlist_type vod -hls_segment_filename "$C/$n/s%03d.ts" "$C/$n/index.m3u8" && echo "made $n"
+}
+MV="-f lavfi -i testsrc2=s=720x576:r=25:d=6"; MA="-f lavfi -i sine=f=440:r=48000:d=6"
+mmk m_anamorphic $MV $MA -c:v libx264 -preset veryfast -g 50 -bf 2 -vf setsar=64/45 -c:a aac
+mmk m_high_bt709 $MV $MA -c:v libx264 -profile:v high -preset veryfast -g 50 -bf 2 \
+  -color_primaries bt709 -color_trc bt709 -colorspace bt709 -c:a aac
+mmk m_hdr10 $MV $MA -c:v libx265 -preset ultrafast -x265-params log-level=error:hdr10=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc \
+  -pix_fmt yuv420p10le -c:a aac
+mmk m_open_gop $MV $MA -c:v libx264 -preset veryfast -bf 2 -x264-params open-gop=1:keyint=25:min-keyint=25:scenecut=0 -c:a aac
+mmk m_aac_pce $MV -f lavfi -i "sine=f=440:r=48000:d=6" -c:v libx264 -preset veryfast -g 50 \
+  -af "pan=7.0|c0=c0|c1=c0|c2=c0|c3=c0|c4=c0|c5=c0|c6=c0" -c:a aac

@@ -97,6 +97,21 @@ Codecs beyond the HLS norm, as ffmpeg writes them in TS (`x_*`; broadcast/IPTV r
 Every variant without a discontinuity also has its packet timestamps (from the start of the file,
 so A/V offsets count) compared with the source's, within 2 ms.
 
+Stream properties ffmpeg's MP4 muxer carries over (`m_*`):
+
+| Variant | What it covers |
+|---|---|
+| `m_anamorphic` | SAR 64:45 in the SPS: `pasp` and the display width in `tkhd` |
+| `m_high_bt709` | High profile `avcC` extension fields, BT.709 colour description |
+| `m_hdr10` | HEVC Main 10 PQ: `hvcC` bit depth, `colr` nclx BT.2020/PQ |
+| `m_open_gop` | non-IDR I pictures with recovery-point SEIs as sync samples |
+| `m_aac_pce` | 7.0 AAC with channel_config 0: the PCE moves into the AudioSpecificConfig |
+
+Every variant without a discontinuity is also muxed by ffmpeg (`-c copy` to MP4, skipped where
+ffmpeg can't) and compared box by box: sync sample count, `tkhd` width, `pasp`, `colr`, `avcC`,
+`hvcC` chroma/bit depth/temporal layers, the esds DecoderSpecificInfo; separate audio/video
+playlists must also be interleaved in the mdat.
+
 ## Reading the result
 
 `PASS` means every decoded frame matches the source, in order, with no decode errors.

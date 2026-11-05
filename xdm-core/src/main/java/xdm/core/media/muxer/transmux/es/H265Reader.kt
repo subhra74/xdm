@@ -19,6 +19,10 @@ class H265Reader(sink: SampleSink) : AnnexBReader(sink) {
 
     override fun headerSize() = 2
 
+    /** nuh_layer_id 0: enhancement layers (MV-HEVC, SHVC) are carried along, never split frames (as ffmpeg). */
+    override fun isBaseLayer(buf: ByteArray, start: Int): Boolean =
+        (((buf[start].toInt() and 1) shl 5) or ((buf[start + 1].toInt() and 0xFF) shr 3)) == 0
+
     private fun type(buf: ByteArray, start: Int) = (buf[start].toInt() shr 1) and 0x3F
 
     override fun isVcl(buf: ByteArray, start: Int) = type(buf, start) in 0..31
@@ -53,7 +57,7 @@ class H265Reader(sink: SampleSink) : AnnexBReader(sink) {
         val bit = ParsableBitArray(rbsp)
         bit.skipBits(4)            // sps_video_parameter_set_id
         val maxSubLayersMinus1 = bit.readBits(3)
-        bit.skipBits(1)            // sps_temporal_id_nesting_flag
+        val temporalIdNesting = bit.readBit()
         skipProfileTierLevel(bit, maxSubLayersMinus1)
         bit.readUe()               // sps_seq_parameter_set_id
         val chromaFormatIdc = bit.readUe()
@@ -69,6 +73,69 @@ class H265Reader(sink: SampleSink) : AnnexBReader(sink) {
         val subHeightC = if (chromaFormatIdc == 1) 2 else 1
         track.width = picWidth - subWidthC * (left + right)
         track.height = picHeight - subHeightC * (top + bottom)
+        track.chromaFormat = chromaFormatIdc
+        track.bitDepthLuma = bit.readUe() + 8
+        track.bitDepthChroma = bit.readUe() + 8
+        track.temporalLayers = maxSubLayersMinus1 + 1
+        track.temporalIdNested = temporalIdNesting
+
+        // The rest of the SPS (H.265 7.3.2.2) only to reach the VUI: aspect ratio and colour.
+        val log2MaxPocLsb = bit.readUe() + 4
+        val orderingAll = bit.readBit()                    // sps_sub_layer_ordering_info_present_flag
+        for (i in (if (orderingAll) 0 else maxSubLayersMinus1)..maxSubLayersMinus1) {
+            bit.readUe(); bit.readUe(); bit.readUe()
+        }
+        repeat(6) { bit.readUe() }                         // block sizes, transform hierarchy depths
+        if (bit.readBit() && bit.readBit()) skipScalingListData(bit) // scaling_list_enabled, data present
+        bit.skipBits(2)                                    // amp, sample_adaptive_offset
+        if (bit.readBit()) {                               // pcm_enabled_flag
+            bit.skipBits(8); bit.readUe(); bit.readUe(); bit.skipBits(1)
+        }
+        skipShortTermRefPicSets(bit)
+        if (bit.readBit()) {                               // long_term_ref_pics_present_flag
+            repeat(bit.readUe()) { bit.skipBits(log2MaxPocLsb + 1) }
+        }
+        bit.skipBits(2)                                    // temporal_mvp, strong_intra_smoothing
+        if (bit.readBit()) Vui.read(bit, track)            // vui_parameters_present_flag
+    }
+
+    private fun skipScalingListData(bit: ParsableBitArray) {
+        for (sizeId in 0 until 4) {
+            var matrixId = 0
+            while (matrixId < 6) {
+                if (!bit.readBit()) {
+                    bit.readUe()                           // scaling_list_pred_matrix_id_delta
+                } else {
+                    val coefNum = minOf(64, 1 shl (4 + (sizeId shl 1)))
+                    if (sizeId > 1) bit.readSe()           // scaling_list_dc_coef_minus8
+                    repeat(coefNum) { bit.readSe() }
+                }
+                matrixId += if (sizeId == 3) 3 else 1
+            }
+        }
+    }
+
+    /** st_ref_pic_set() for every set in the SPS (7.3.7), including inter-RPS prediction. */
+    private fun skipShortTermRefPicSets(bit: ParsableBitArray) {
+        val count = bit.readUe()
+        var previousDeltaPocs = 0
+        for (idx in 0 until count) {
+            var deltaPocs = 0
+            if (idx != 0 && bit.readBit()) {               // inter_ref_pic_set_prediction_flag
+                bit.skipBits(1); bit.readUe()              // delta_rps_sign, abs_delta_rps_minus1
+                for (j in 0..previousDeltaPocs) {
+                    val used = bit.readBit()               // used_by_curr_pic_flag
+                    val useDelta = if (!used) bit.readBit() else true
+                    if (used || useDelta) deltaPocs++
+                }
+            } else {
+                val negative = bit.readUe()
+                val positive = bit.readUe()
+                repeat(negative + positive) { bit.readUe(); bit.skipBits(1) } // delta_poc_minus1, used
+                deltaPocs = negative + positive
+            }
+            previousDeltaPocs = deltaPocs
+        }
     }
 
     private fun skipProfileTierLevel(bit: ParsableBitArray, maxSubLayersMinus1: Int) {

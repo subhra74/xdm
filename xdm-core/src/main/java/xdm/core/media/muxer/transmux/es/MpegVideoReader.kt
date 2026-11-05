@@ -135,6 +135,7 @@ class MpegVideoReader(private val sink: SampleSink, private val mpeg4: Boolean) 
         if (config == null) {
             track.width = probe.width; track.height = probe.height
             track.objectTypeIndication = probe.objectTypeIndication
+            track.sarNum = probe.sarNum; track.sarDen = probe.sarDen
             track.decoderConfigRecord = dsi
         } else {
             if (track.sampleEntryBox == null) track.sampleEntryBox = SampleEntries.build(track)
@@ -175,6 +176,7 @@ class MpegVideoReader(private val sink: SampleSink, private val mpeg4: Boolean) 
         val bits = ParsableBitArray(h.copyOfRange(4, h.size))
         var width = bits.readBits(12)
         var height = bits.readBits(12)
+        val aspectCode = bits.readBits(4)
         var mpeg2 = false
         // A sequence extension (extension_start_code_identifier 1) makes it MPEG-2.
         var i = 4
@@ -194,6 +196,15 @@ class MpegVideoReader(private val sink: SampleSink, private val mpeg4: Boolean) 
         if (width == 0 || height == 0) return false
         t.width = width; t.height = height
         t.objectTypeIndication = if (mpeg2) CodecBoxes.OTI_MPEG2_VIDEO else CodecBoxes.OTI_MPEG1_VIDEO
+        // MPEG-2 codes the display aspect ratio (13818-2 table 6-3); the sample aspect follows from the size.
+        if (mpeg2) {
+            val dar = when (aspectCode) { 1 -> 0 to 0; 2 -> 4 to 3; 3 -> 16 to 9; 4 -> 221 to 100; else -> null }
+            if (dar != null) setSar(t, if (dar.first == 0) 1 else dar.first * height, if (dar.first == 0) 1 else dar.second * width)
+        } else if (aspectCode in 1..14) {
+            // MPEG-1 codes the pel aspect ratio (height/width, 11172-2 2.4.3.2); as ffmpeg: 1/ratio, terms <= 255.
+            val (n, d) = rational(1.0 / MPEG1_PEL_ASPECT[aspectCode - 1], 255)
+            setSar(t, n, d)
+        }
         return true
     }
 
@@ -209,7 +220,10 @@ class MpegVideoReader(private val sink: SampleSink, private val mpeg4: Boolean) 
                 b.skipBits(1)                               // random_accessible_vol
                 b.skipBits(8)                               // video_object_type_indication
                 if (b.readBit()) b.skipBits(4 + 3)          // is_object_layer_identifier: verid, priority
-                if (b.readBits(4) == 0xF) b.skipBits(16)    // aspect_ratio_info == extended_PAR
+                when (val aspect = b.readBits(4)) {         // aspect_ratio_info (14496-2 table 6-12)
+                    0xF -> setSar(t, b.readBits(8), b.readBits(8))
+                    in 1..5 -> PAR[aspect - 1].let { setSar(t, it.first, it.second) }
+                }
                 if (b.readBit()) {                          // vol_control_parameters
                     b.skipBits(2 + 1)                       // chroma_format, low_delay
                     if (b.readBit()) b.skipBits(15 + 1 + 15 + 1 + 15 + 1 + 3 + 11 + 1 + 15 + 1) // vbv_parameters
@@ -237,6 +251,31 @@ class MpegVideoReader(private val sink: SampleSink, private val mpeg4: Boolean) 
         }
     }
 
+    /** Closest fraction to [x] with numerator and denominator at most [max] (continued fractions). */
+    private fun rational(x: Double, max: Int): Pair<Int, Int> {
+        var bestN = Math.round(x).toInt().coerceIn(1, max); var bestD = 1
+        var h0 = 0L; var h1 = 1L; var k0 = 1L; var k1 = 0L
+        var v = x
+        repeat(20) {
+            val a = Math.floor(v).toLong()
+            val h2 = a * h1 + h0; val k2 = a * k1 + k0
+            if (h2 > max || k2 > max) return bestN to bestD
+            bestN = h2.toInt(); bestD = k2.toInt()
+            h0 = h1; h1 = h2; k0 = k1; k1 = k2
+            val frac = v - a
+            if (frac < 1e-9) return bestN to bestD
+            v = 1 / frac
+        }
+        return bestN to bestD
+    }
+
+    private fun setSar(t: Track, num: Int, den: Int) {
+        if (num <= 0 || den <= 0) return
+        var a = num; var b = den
+        while (b != 0) { val r = a % b; a = b; b = r }
+        t.sarNum = num / a; t.sarDen = den / a
+    }
+
     private fun findStartCode(data: ByteArray, start: Int, end: Int): Int {
         var i = start
         while (i + 2 < end) {
@@ -250,5 +289,11 @@ class MpegVideoReader(private val sink: SampleSink, private val mpeg4: Boolean) 
 
     private companion object {
         const val NO_TS = Long.MIN_VALUE
+        /** MPEG-4 Part 2 pixel aspect ratios for aspect_ratio_info 1..5. */
+        val PAR = arrayOf(1 to 1, 12 to 11, 10 to 11, 16 to 11, 40 to 33)
+        /** MPEG-1 pel aspect ratios (height/width) for aspect_ratio_information 1..14. */
+        val MPEG1_PEL_ASPECT = doubleArrayOf(
+            1.0, 0.6735, 0.7031, 0.7615, 0.8055, 0.8437, 0.8935, 0.9157, 0.9815, 1.0255, 1.0695, 1.0950, 1.1575, 1.2015
+        )
     }
 }

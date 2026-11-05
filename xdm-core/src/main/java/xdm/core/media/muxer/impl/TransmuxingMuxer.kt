@@ -81,11 +81,23 @@ class TransmuxingMuxer(@Suppress("UNUSED_PARAMETER") appDir: String) : Muxer {
         val total = (videoSegments.size + audioSegments.size).coerceAtLeast(1)
         val done = intArrayOf(0)
         val tick = { _: Int -> done[0]++; progressCallback(minOf(100, done[0] * 100 / total)) }
-        val tracks = ArrayList<Track>()
-        // Video first, then audio; both stream into the same mdat (one writer).
-        tracks += demuxList(videoSegments, writer, tick)
-        tracks += demuxList(audioSegments, writer, tick)
-        tracks
+        // Interleaved, as ffmpeg interleaves by timestamp: the list that is behind (by the share of its
+        // segments done; both cover the same time) goes next, so the mdat holds the two streams in
+        // segment-sized turns instead of all video then all audio. Players reading over a network or
+        // from a slow disk then don't have to jump between two distant halves of the file.
+        val video = SegmentSource(videoSegments, writer)
+        val audio = SegmentSource(audioSegments, writer)
+        while (!stopFlag.get() && (video.hasNext() || audio.hasNext())) {
+            val next = when {
+                !audio.hasNext() -> video
+                !video.hasNext() -> audio
+                video.done() <= audio.done() -> video
+                else -> audio
+            }
+            next.feedNext()
+            tick(0)
+        }
+        video.finish() + audio.finish()
     }
 
     override fun stop() {
@@ -121,61 +133,57 @@ class TransmuxingMuxer(@Suppress("UNUSED_PARAMETER") appDir: String) : Muxer {
 
     /** Demuxes a (homogeneous) list of segments into [writer], picking the demuxer by container. */
     private fun demuxList(segments: List<String>, writer: SampleSink, progress: (Int) -> Unit): List<Track> {
-        if (segments.isEmpty()) return emptyList()
-        return when (containerOf(segments.first())) {
-            Container.TS -> {
-                val demux = TsDemuxer(writer)
-                feedTs(segments, demux, progress)
-                demux.finish()
-                demux.tracks
-            }
-            Container.MKV -> {
-                val demux = MatroskaDemuxer(writer)
-                for ((i, seg) in segments.withIndex()) {
-                    if (stopFlag.get()) break
-                    demux.parseSegment(seg)
-                    progress(((i + 1) * 100) / segments.size)
-                }
-                demux.finish()
-                demux.tracks
-            }
-            Container.PACKED_AUDIO -> {
-                val demux = PackedAudioDemuxer(writer)
-                for ((i, seg) in segments.withIndex()) {
-                    if (stopFlag.get()) break
-                    demux.parseSegment(seg)
-                    progress(((i + 1) * 100) / segments.size)
-                }
-                demux.finish()
-                demux.tracks
-            }
-            Container.MP4 -> {
-                val demux = Mp4Demuxer(writer)
-                for ((i, seg) in segments.withIndex()) {
-                    if (stopFlag.get()) break
-                    demux.parseSegment(seg)
-                    progress(((i + 1) * 100) / segments.size)
-                }
-                demux.finish()
-                demux.tracks
-            }
+        val source = SegmentSource(segments, writer)
+        while (!stopFlag.get() && source.hasNext()) {
+            source.feedNext()
+            progress((source.fed * 100) / segments.size)
         }
+        return source.finish()
     }
 
-    private fun feedTs(segments: List<String>, demux: TsDemuxer, progress: (Int) -> Unit) {
-        val buffer = ByteArray(256 * 1024)
-        for ((i, seg) in segments.withIndex()) {
-            if (stopFlag.get()) return
-            FileInputStream(seg).use { input ->
-                while (true) {
-                    if (stopFlag.get()) return
-                    val n = input.read(buffer)
-                    if (n <= 0) break
-                    demux.feed(buffer, n)
+    /**
+     * One playlist's segments fed one at a time into the demuxer for their container (sniffed from
+     * the first segment); demuxer state carries across segments.
+     */
+    private inner class SegmentSource(private val segments: List<String>, writer: SampleSink) {
+        var fed = 0
+            private set
+        private val feedOne: (String) -> Unit
+        private val end: () -> List<Track>
+
+        init {
+            when (if (segments.isEmpty()) Container.MP4 else containerOf(segments.first())) {
+                Container.TS -> {
+                    val demux = TsDemuxer(writer)
+                    val buffer = ByteArray(256 * 1024)
+                    feedOne = { seg ->
+                        FileInputStream(seg).use { input ->
+                            while (!stopFlag.get()) {
+                                val n = input.read(buffer)
+                                if (n <= 0) break
+                                demux.feed(buffer, n)
+                            }
+                        }
+                    }
+                    end = { demux.finish(); demux.tracks }
                 }
+                Container.MKV -> MatroskaDemuxer(writer).let { d -> feedOne = { d.parseSegment(it) }; end = { d.finish(); d.tracks } }
+                Container.PACKED_AUDIO -> PackedAudioDemuxer(writer).let { d -> feedOne = { d.parseSegment(it) }; end = { d.finish(); d.tracks } }
+                Container.MP4 -> Mp4Demuxer(writer).let { d -> feedOne = { d.parseSegment(it) }; end = { d.finish(); d.tracks } }
             }
-            progress(((i + 1) * 100) / segments.size)
         }
+
+        fun hasNext() = fed < segments.size
+
+        /** Share of the segments fed so far. */
+        fun done() = if (segments.isEmpty()) 1.0 else fed.toDouble() / segments.size
+
+        fun feedNext() {
+            feedOne(segments[fed])
+            fed++
+        }
+
+        fun finish(): List<Track> = if (segments.isEmpty()) emptyList() else end()
     }
 
     private enum class Container { TS, MP4, MKV, PACKED_AUDIO }

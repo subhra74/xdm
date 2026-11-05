@@ -4,6 +4,7 @@
 
 package xdm.core.media.muxer.transmux.es
 
+import xdm.core.media.muxer.transmux.io.ParsableBitArray
 import xdm.core.media.muxer.transmux.mp4.SampleEntries
 import xdm.core.media.muxer.transmux.sample.Codec
 import xdm.core.media.muxer.transmux.sample.Sample
@@ -76,8 +77,11 @@ class AdtsReader(private val sink: SampleSink) : ElementaryStreamReader {
             val freqIndex = (buf[i + 2].toInt() and 0x3C) shr 2
             val channelConfig = ((buf[i + 2].toInt() and 0x01) shl 2) or ((buf[i + 3].toInt() and 0xC0) shr 6)
             val key = (profile shl 8) or (freqIndex shl 4) or channelConfig
+            val headerLen = if (protectionAbsent == 1) 7 else 9
+            var pceBytes = 0
             if (key != configKey) {
-                if (!switchConfig(key, profile, freqIndex, channelConfig)) { i++; inSync = false; continue }
+                pceBytes = switchConfig(key, profile, freqIndex, channelConfig, buf, i + headerLen, i + frameLength)
+                if (pceBytes < 0) { i++; inSync = false; continue }
             }
             val timescale = track.timescale
             val frameTicks = SAMPLES_PER_FRAME * timescale / rate
@@ -88,13 +92,16 @@ class AdtsReader(private val sink: SampleSink) : ElementaryStreamReader {
                 if (i < pesStart) carryAnchor = -1 else pesAnchor = -1 // only the first frame starting in that PES
             }
 
-            val headerLen = if (protectionAbsent == 1) 7 else 9
-            val rawLen = frameLength - headerLen
+            // A PCE moved into the AudioSpecificConfig is taken off the frame, as ffmpeg does.
+            val rawStart = i + headerLen + pceBytes
+            val rawLen = frameLength - headerLen - pceBytes
+            // number_of_raw_data_blocks_in_frame: a frame may carry up to 4 blocks of 1024 samples.
+            val samples = SAMPLES_PER_FRAME.toInt() * ((buf[i + 6].toInt() and 3) + 1)
             if (rawLen > 0) {
-                val fileOffset = sink.writeSampleData(buf, i + headerLen, rawLen)
+                val fileOffset = sink.writeSampleData(buf, rawStart, rawLen)
                 val ts = clock.current()
                 track.samples.add(Sample(fileOffset, rawLen, ts, ts, true).also { it.sampleDescriptionIndex = descriptionIndex })
-                clock.advance(SAMPLES_PER_FRAME.toInt(), rate, timescale)
+                clock.advance(samples, rate, timescale)
             }
             i += frameLength
             inSync = true
@@ -124,31 +131,92 @@ class AdtsReader(private val sink: SampleSink) : ElementaryStreamReader {
     /**
      * Starts reading frames of a new config. The first one configures the track; a later one (an ad
      * at another sampling rate or channel layout) freezes the first config's sample entry and points
-     * the following samples at an entry of their own. False for a reserved sampling frequency.
+     * the following samples at an entry of their own. With channel_config 0 the layout is in a
+     * program_config_element at the start of the frame's raw data ([rawStart] to [rawEnd]): it is
+     * moved into the AudioSpecificConfig, as ffmpeg's aac_adtstoasc does. Returns the PCE bytes to
+     * take off this frame (0 without one), or -1 for an unusable header.
      */
-    private fun switchConfig(key: Int, profile: Int, freqIndex: Int, channelConfig: Int): Boolean {
-        if (SAMPLE_RATES[freqIndex] == 0) return false
+    private fun switchConfig(key: Int, profile: Int, freqIndex: Int, channelConfig: Int,
+                             buf: ByteArray, rawStart: Int, rawEnd: Int): Int {
+        if (SAMPLE_RATES[freqIndex] == 0) return -1
+        val pce = if (channelConfig == 0) readPce(buf, rawStart, rawEnd) else null
+        val target = if (configKey == -1) track else Track(Codec.AAC)
+        configure(target, profile, freqIndex, channelConfig, pce)
         if (configKey == -1) {
-            configure(track, profile, freqIndex, channelConfig)
             track.timescale = track.sampleRate
         } else {
             if (track.sampleEntryBox == null) track.sampleEntryBox = SampleEntries.build(track)
-            val next = Track(Codec.AAC)
-            configure(next, profile, freqIndex, channelConfig)
-            descriptionIndex = track.descriptionIndexFor(SampleEntries.build(next)!!)
-            Logger.info("XDM", "AAC config changed to ${next.sampleRate} Hz, ${next.channelCount} ch (sample entry $descriptionIndex)")
+            descriptionIndex = track.descriptionIndexFor(SampleEntries.build(target)!!)
+            Logger.info("XDM", "AAC config changed to ${target.sampleRate} Hz, ${target.channelCount} ch (sample entry $descriptionIndex)")
         }
         configKey = key
         rate = SAMPLE_RATES[freqIndex]
-        return true
+        return pce?.consumedBytes ?: 0
     }
 
-    private fun configure(track: Track, profile: Int, freqIndex: Int, channelConfig: Int) {
+    private class Pce(val bits: ByteArray, val bitCount: Int, val channels: Int, val consumedBytes: Int)
+
+    /**
+     * Reads a program_config_element (14496-3 4.4.1.1) that opens a raw data block and re-packs it
+     * for an AudioSpecificConfig: its byte alignment is relative to where it starts, so it is copied
+     * field by field rather than as bytes (like ffmpeg's ff_copy_pce_data). Null if the block does
+     * not start with one.
+     */
+    private fun readPce(buf: ByteArray, start: Int, end: Int): Pce? {
+        if (end - start < 4) return null
+        val r = ParsableBitArray(buf.copyOfRange(start, end))
+        if (r.readBits(3) != 5) return null                      // id_syn_ele: ID_PCE
+        val w = BitPacker()
+        fun copy(n: Int) = r.readBits(n).also { w.put(it, n) }
+        copy(4); copy(2); copy(4)                                // element_instance_tag, object_type, sampling_frequency_index
+        val front = copy(4); val side = copy(4); val back = copy(4)
+        val lfe = copy(2); val assoc = copy(3); val cc = copy(4)
+        if (copy(1) == 1) copy(4)                                // mono_mixdown
+        if (copy(1) == 1) copy(4)                                // stereo_mixdown
+        if (copy(1) == 1) copy(3)                                // matrix_mixdown
+        var channels = 0
+        repeat(front + side + back) { channels += if (copy(1) == 1) 2 else 1; copy(4) } // is_cpe, tag_select
+        repeat(lfe) { copy(4) }
+        channels += lfe
+        repeat(assoc) { copy(4) }
+        repeat(cc) { copy(5) }
+        r.setPosition((r.position() + 7) and 7.inv())            // byte_alignment, in the source...
+        val asc = 16                                             // ...and after the 16-bit ASC head in the output
+        w.align(asc)
+        val comment = copy(8)
+        repeat(comment) { copy(8) }
+        return Pce(w.toByteArray(), w.bitCount, channels, r.position() / 8)
+    }
+
+    /** Minimal MSB-first bit packer for the re-packed PCE. */
+    private class BitPacker {
+        private val out = java.io.ByteArrayOutputStream()
+        private var cur = 0
+        private var n = 0
+        val bitCount get() = out.size() * 8 + n
+        fun put(v: Int, bits: Int) {
+            for (k in bits - 1 downTo 0) {
+                cur = (cur shl 1) or ((v shr k) and 1)
+                if (++n == 8) { out.write(cur); cur = 0; n = 0 }
+            }
+        }
+        /** Pads with zeros so that [offsetBits] + bitCount is a multiple of 8. */
+        fun align(offsetBits: Int) { while ((offsetBits + bitCount) % 8 != 0) put(0, 1) }
+        fun toByteArray(): ByteArray {
+            val r = java.io.ByteArrayOutputStream()
+            r.write(out.toByteArray())
+            if (n > 0) r.write(cur shl (8 - n))
+            return r.toByteArray()
+        }
+    }
+
+    private fun configure(track: Track, profile: Int, freqIndex: Int, channelConfig: Int, pce: Pce? = null) {
         val audioObjectType = profile + 1
         track.sampleRate = SAMPLE_RATES[freqIndex]
-        track.channelCount = if (channelConfig in 1..7) CHANNELS[channelConfig] else channelConfig
-        // AudioSpecificConfig: AOT(5) | freqIndex(4) | channelConfig(4) | GASpecificConfig(3) = 16 bits.
-        val asc = ByteArray(2)
+        track.channelCount = pce?.channels ?: if (channelConfig in 1..7) CHANNELS[channelConfig] else channelConfig
+        // AudioSpecificConfig: AOT(5) | freqIndex(4) | channelConfig(4) | GASpecificConfig(3) = 16 bits,
+        // then the program_config_element when channelConfig is 0 (it starts byte aligned).
+        val asc = ByteArray(2) + (pce?.bits ?: ByteArray(0))
         asc[0] = ((audioObjectType shl 3) or (freqIndex shr 1)).toByte()
         asc[1] = (((freqIndex and 0x1) shl 7) or (channelConfig shl 3)).toByte()
         track.audioSpecificConfig = asc
