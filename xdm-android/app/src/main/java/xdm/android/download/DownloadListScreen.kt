@@ -249,7 +249,8 @@ class DownloadListScreen(
 
     private fun selectedRecords(): List<DbRecord> = selected.orEmpty().mapNotNull { downloads.store.getById(it) }
 
-    private fun canPause(rec: DbRecord) = rec.status == RecordStatus.DOWNLOADING || rec.status == RecordStatus.READY
+    private fun canPause(rec: DbRecord) =
+        rec.status == RecordStatus.DOWNLOADING || rec.status == RecordStatus.READY || rec.status == RecordStatus.ASSEMBLING
 
     /** Files can go from the list only or from storage too; downloads go with their parts. */
     private fun confirmDeleteSelected() {
@@ -404,7 +405,7 @@ class DownloadListScreen(
     private fun onAction(rec: DbRecord) {
         when (rec.status) {
             RecordStatus.PAUSED, RecordStatus.ERROR -> resume(rec)
-            RecordStatus.DOWNLOADING, RecordStatus.READY -> downloads.manager.stopDownload(rec.id)
+            RecordStatus.DOWNLOADING, RecordStatus.READY, RecordStatus.ASSEMBLING -> downloads.manager.stopDownload(rec.id)
             else -> {}
         }
     }
@@ -499,7 +500,7 @@ class DownloadListScreen(
             failed = rec.status == RecordStatus.ERROR,
         )
         val (icon, label) = when (rec.status) {
-            RecordStatus.DOWNLOADING, RecordStatus.READY -> R.drawable.ic_pause_circle to R.string.action_pause
+            RecordStatus.DOWNLOADING, RecordStatus.READY, RecordStatus.ASSEMBLING -> R.drawable.ic_pause_circle to R.string.action_pause
             RecordStatus.PAUSED, RecordStatus.ERROR -> R.drawable.ic_play_circle to R.string.action_resume
             else -> 0 to 0
         }

@@ -35,7 +35,12 @@ import java.io.RandomAccessFile
  * References: Matroska element spec (https://www.matroska.org/technical/elements.html) and the
  * conventions used by libavformat's `matroskaenc` and the JS `webm-muxer`.
  */
-class MkvWriter(private val output: StorageFile, spoolDir: String? = null) : ContainerWriter {
+class MkvWriter(
+    private val output: StorageFile,
+    spoolDir: String? = null,
+    /** Checked between clusters while [finish] copies the spool out: true drops the output. */
+    private val cancelled: () -> Boolean = { false },
+) : ContainerWriter {
     constructor(outputPath: String, spoolDir: String? = null) : this(LocalStorage.file(outputPath), spoolDir)
 
     /**
@@ -117,15 +122,19 @@ class MkvWriter(private val output: StorageFile, spoolDir: String? = null) : Con
             spoolFile.delete()
             return true
         } catch (ex: Throwable) {
-            Logger.error("XDM", "MKV write failed", ex)
             // The handle itself, not [out]: it may have failed before [out] wrapped it, and an open
             // handle would keep Windows from deleting the output below. The output is dropped, so
             // [out]'s buffer needs no flush.
             try { handle?.close() } catch (_: Exception) {}
             output.delete(); spoolFile.delete()
-            return false
+            if (ex is Cancelled) return false
+            // Rethrown so the caller can tell a full disk from a muxing problem.
+            throw ex
         }
     }
+
+    /** Thrown out of the cluster loop when [cancelled] says stop. */
+    private class Cancelled : Exception()
 
     override fun abort() {
         try { spool.close() } catch (_: Exception) {}
@@ -249,6 +258,7 @@ class MkvWriter(private val output: StorageFile, spoolDir: String? = null) : Con
                     (anyVideo && isVideoKey && clusterHasContent) ||
                     (!anyVideo && rel > 2_000)
                 if (needNewCluster) {
+                    if (cancelled()) throw Cancelled()
                     closeCluster()
                     clusterTimeMs = e.absMs
                     writeRaw(Ebml.idBytes(Ebml.CLUSTER))

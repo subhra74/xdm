@@ -43,6 +43,10 @@ class TransmuxingMuxer(@Suppress("UNUSED_PARAMETER") appDir: String) : Muxer {
     override var timelineStartSec: Double? = null
         private set
 
+    @Volatile
+    override var lastError: Throwable? = null
+        private set
+
     // ---- single list of (possibly A+V) segments ----
     override fun mux(
         segments: List<String>,
@@ -110,8 +114,9 @@ class TransmuxingMuxer(@Suppress("UNUSED_PARAMETER") appDir: String) : Muxer {
     private inline fun transmux(
         output: StorageFile, tempDir: String, discontinuous: Boolean = false, body: (ContainerWriter) -> List<Track>
     ): Boolean {
+        lastError = null
         val writer: ContainerWriter =
-            if (output.name.endsWith(".mkv", ignoreCase = true)) MkvWriter(output, tempDir)
+            if (output.name.endsWith(".mkv", ignoreCase = true)) MkvWriter(output, tempDir) { stopFlag.get() }
             else Mp4Writer(output, repairTimeline = discontinuous)
         return try {
             val tracks = body(writer)
@@ -125,8 +130,12 @@ class TransmuxingMuxer(@Suppress("UNUSED_PARAMETER") appDir: String) : Muxer {
                 ok
             }
         } catch (ex: Throwable) {
-            Logger.error("XDM", "Transmux failed", ex)
             writer.abort()
+            // A stop can surface as an error from a closed handle: that is a pause, not a failure.
+            if (!stopFlag.get()) {
+                Logger.error("XDM", "Transmux failed", ex)
+                lastError = ex
+            }
             false
         }
     }

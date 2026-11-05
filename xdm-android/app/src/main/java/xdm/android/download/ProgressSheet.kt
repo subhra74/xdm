@@ -121,7 +121,7 @@ class ProgressSheet private constructor(private val activity: Activity, private 
     private fun onAction(): Boolean {
         val rec = downloads.store.getById(id) ?: return true
         when (rec.status) {
-            RecordStatus.DOWNLOADING, RecordStatus.READY -> downloads.manager.stopDownload(id)
+            RecordStatus.DOWNLOADING, RecordStatus.READY, RecordStatus.ASSEMBLING -> downloads.manager.stopDownload(id)
             RecordStatus.PAUSED, RecordStatus.ERROR -> {
                 val folder = downloads.targetFolderOf(id)
                 if (folder != null && downloads.storage.needsGrant(folder)) (activity as? MainActivity)?.grantFolderFor(id)
@@ -198,13 +198,13 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         hide.visibility = if (finished) View.GONE else View.VISIBLE
         sheet.setNeutralApart(!finished)
         val label = when (rec.status) {
-            RecordStatus.DOWNLOADING, RecordStatus.READY -> R.string.action_pause
+            RecordStatus.DOWNLOADING, RecordStatus.READY, RecordStatus.ASSEMBLING -> R.string.action_pause
             RecordStatus.PAUSED -> R.string.action_resume
             RecordStatus.ERROR -> R.string.action_retry
             RecordStatus.FINISHED -> R.string.action_open_file
             else -> 0
         }
-        // Joining or moving can't be paused from here.
+        // A move can't be paused from here.
         action.visibility = if (label == 0) View.GONE else View.VISIBLE
         if (label != 0) action.setText(label)
     }
