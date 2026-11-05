@@ -182,11 +182,12 @@ class TransmuxingMuxer(@Suppress("UNUSED_PARAMETER") appDir: String) : Muxer {
 
     /**
      * Sniffs the container from the file header: EBML magic => Matroska, MP4 box type => MP4,
-     * 0x47 => TS, ID3 tag or a raw audio sync word => packed audio, else MP4.
+     * 0x47 => TS (or 0x47 after M2TS's 4-byte header, repeating every 192 bytes), ID3 tag or a raw
+     * audio sync word => packed audio, else MP4.
      */
     private fun containerOf(path: String): Container {
         RandomAccessFile(path, "r").use { raf ->
-            val head = ByteArray(minOf(10, raf.length().toInt()))
+            val head = ByteArray(minOf((M2TS_PACKET + 5).toLong(), raf.length()).toInt())
             raf.readFully(head)
             // EBML magic (0x1A45DFA3) => Matroska/WebM.
             if (head.size >= 4 && (head[0].toInt() and 0xFF) == 0x1A && (head[1].toInt() and 0xFF) == 0x45 &&
@@ -201,6 +202,9 @@ class TransmuxingMuxer(@Suppress("UNUSED_PARAMETER") appDir: String) : Muxer {
                 (head[2].toInt() and 0xFF) == 0xB6 && (head[3].toInt() and 0xFF) == 0x75
             ) return Container.MKV
             if (head.isNotEmpty() && (head[0].toInt() and 0xFF) == 0x47) return Container.TS
+            if (head.size > M2TS_PACKET + 4 && (head[4].toInt() and 0xFF) == 0x47 &&
+                (head[M2TS_PACKET + 4].toInt() and 0xFF) == 0x47
+            ) return Container.TS
             if (PackedAudioDemuxer.isId3(head, 0) || isAudioSync(head)) return Container.PACKED_AUDIO
             return Container.MP4
         }
@@ -215,6 +219,7 @@ class TransmuxingMuxer(@Suppress("UNUSED_PARAMETER") appDir: String) : Muxer {
     }
 
     private companion object {
+        const val M2TS_PACKET = 192
         val MP4_TOP_LEVEL_TYPES = setOf("ftyp", "styp", "moov", "moof", "sidx", "free", "skip", "mdat")
     }
 }

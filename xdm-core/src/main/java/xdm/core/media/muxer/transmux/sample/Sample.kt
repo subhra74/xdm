@@ -14,8 +14,9 @@ package xdm.core.media.muxer.transmux.sample
 class Sample(
     val fileOffset: Long,
     val size: Int,
-    val pts: Long,
-    val dts: Long,
+    /** Shifted in place when discontinuity sections are aligned (see alignSections). */
+    var pts: Long,
+    var dts: Long,
     val isKeyframe: Boolean
 ) {
     /** Duration in track timescale, filled in once the next sample's DTS is known. */

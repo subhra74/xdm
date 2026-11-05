@@ -7,73 +7,47 @@ package xdm.core.media.muxer.transmux.es
 import xdm.core.media.muxer.transmux.io.NalUnitUtil
 import xdm.core.media.muxer.transmux.io.ParsableBitArray
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 
 /**
- * H.264/AVC elementary stream reader.
- *
- * For each PES (one access unit in HLS) it scans Annex-B NAL units, harvests SPS/PPS for the
- * avcC config, detects IDR frames as keyframes, and re-emits the NAL units length-prefixed
- * (4-byte) into the mdat as a single MP4 sample carrying the PES timestamps.
+ * H.264/AVC elementary stream reader: harvests SPS/PPS for the avcC config, marks IDR access units
+ * as keyframes and lets [AnnexBReader] split the stream into length-prefixed MP4 samples.
  */
-class H264Reader(private val sink: SampleSink) : ElementaryStreamReader {
+class H264Reader(sink: SampleSink) : AnnexBReader(sink) {
     override val track = Track(Codec.H264)
 
-    private val out = ByteArrayBuilder()
+    override fun headerSize() = 1
 
-    override fun consume(data: ByteArray, offset: Int, length: Int, pts: Long, dts: Long) {
-        val end = offset + length
-        out.reset()
-        var isKeyframe = false
-        var hasVcl = false
+    private fun type(buf: ByteArray, start: Int) = buf[start].toInt() and 0x1F
 
-        var pos = NalUnitUtil.findStartCode(data, offset, end)
-        while (pos < end) {
-            // findStartCode returns the index of a 3-byte 00 00 01, so the NAL begins at pos+3.
-            val nalStart = pos + 3
-            val next = NalUnitUtil.findStartCode(data, nalStart, end)
-            // Trim the extra leading zero of a following 4-byte start code.
-            val nalEnd = if (next < end && next > nalStart && data[next - 1].toInt() == 0) next - 1 else next
-            if (nalStart < nalEnd) {
-                val nalType = data[nalStart].toInt() and 0x1F
-                when (nalType) {
-                    7 -> addParameterSet(data, nalStart, nalEnd) { parseSps(it) }
-                    8 -> addParameterSet(data, nalStart, nalEnd) { /* PPS: no fields we need */ }
-                    9, 12 -> { /* drop AUD / filler */ }
-                    else -> {
-                        if (nalType == 5) isKeyframe = true
-                        if (nalType in 1..5) hasVcl = true
-                        appendLengthPrefixed(data, nalStart, nalEnd)
-                    }
-                }
-            }
-            pos = next
-        }
+    override fun isVcl(buf: ByteArray, start: Int) = type(buf, start) in 1..5
 
-        if (out.size == 0 && !hasVcl) return
-        val fileOffset = sink.writeSampleData(out.buffer, 0, out.size)
-        val sampleDts = if (dts >= 0) dts else pts
-        track.samples.add(Sample(fileOffset, out.size, pts, sampleDts, isKeyframe))
+    override fun isKeyframe(buf: ByteArray, start: Int) = type(buf, start) == 5
+
+    /** first_mb_in_slice == 0: its ue(v) code is a single '1' bit right after the NAL header. */
+    override fun isFirstSliceOfPicture(buf: ByteArray, start: Int, end: Int) =
+        start + 1 < end && (buf[start + 1].toInt() and 0x80) != 0
+
+    /** SEI, SPS, PPS, AUD and types 14..18 may only open an access unit (H.264 7.4.1.2.3). */
+    override fun startsAccessUnit(buf: ByteArray, start: Int) = when (type(buf, start)) {
+        6, 7, 8, 9, in 14..18 -> true
+        else -> false
     }
 
-    override fun finish() { /* nothing buffered across PES */ }
+    override fun keepNal(buf: ByteArray, start: Int, end: Int): Boolean = when (type(buf, start)) {
+        7 -> { addParameterSet(buf, start, end) { parseSps(it) }; true }
+        8 -> { addParameterSet(buf, start, end) { /* PPS: no fields we need */ }; true }
+        9, 12 -> false // AUD / filler
+        else -> true
+    }
 
     private inline fun addParameterSet(data: ByteArray, start: Int, end: Int, parse: (ByteArray) -> Unit) {
         val nal = data.copyOfRange(start, end)
-        // Deduplicate: parameter sets repeat on every keyframe.
+        // Deduplicate: parameter sets repeat on every keyframe. They also stay in-band.
         if (track.parameterSets.none { it.contentEquals(nal) }) {
             track.parameterSets.add(nal)
             try { parse(nal) } catch (_: Exception) { /* tolerate malformed SPS */ }
         }
-        // Keep parameter sets in-band as well for player robustness.
-        appendLengthPrefixed(data, start, end)
-    }
-
-    private fun appendLengthPrefixed(data: ByteArray, start: Int, end: Int) {
-        val len = end - start
-        out.writeInt(len)
-        out.write(data, start, len)
     }
 
     private fun parseSps(nal: ByteArray) {

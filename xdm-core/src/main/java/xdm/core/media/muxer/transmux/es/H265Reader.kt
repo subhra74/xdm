@@ -7,7 +7,6 @@ package xdm.core.media.muxer.transmux.es
 import xdm.core.media.muxer.transmux.io.NalUnitUtil
 import xdm.core.media.muxer.transmux.io.ParsableBitArray
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 
 /**
@@ -15,55 +14,37 @@ import xdm.core.media.muxer.transmux.sample.Track
  * bytes (type = (firstByte >> 1) & 0x3F), parameter sets are VPS(32)/SPS(33)/PPS(34), and an
  * IRAP NAL (16..23) marks a keyframe.
  */
-class H265Reader(private val sink: SampleSink) : ElementaryStreamReader {
+class H265Reader(sink: SampleSink) : AnnexBReader(sink) {
     override val track = Track(Codec.H265)
-    private val out = ByteArrayBuilder()
 
-    override fun consume(data: ByteArray, offset: Int, length: Int, pts: Long, dts: Long) {
-        val end = offset + length
-        out.reset()
-        var isKeyframe = false
-        var hasVcl = false
+    override fun headerSize() = 2
 
-        var pos = NalUnitUtil.findStartCode(data, offset, end)
-        while (pos < end) {
-            val nalStart = pos + 3
-            val next = NalUnitUtil.findStartCode(data, nalStart, end)
-            val nalEnd = if (next < end && next > nalStart && data[next - 1].toInt() == 0) next - 1 else next
-            if (nalStart < nalEnd) {
-                val nalType = (data[nalStart].toInt() shr 1) and 0x3F
-                when (nalType) {
-                    32, 33, 34 -> {
-                        val nal = data.copyOfRange(nalStart, nalEnd)
-                        if (track.parameterSets.none { it.contentEquals(nal) }) {
-                            track.parameterSets.add(nal)
-                            if (nalType == 33) try { parseSps(nal) } catch (_: Exception) {}
-                        }
-                        appendLengthPrefixed(data, nalStart, nalEnd)
-                    }
-                    35, 38 -> { /* drop AUD / filler */ }
-                    else -> {
-                        if (nalType in 16..23) isKeyframe = true
-                        if (nalType in 0..31) hasVcl = true
-                        appendLengthPrefixed(data, nalStart, nalEnd)
-                    }
-                }
-            }
-            pos = next
-        }
+    private fun type(buf: ByteArray, start: Int) = (buf[start].toInt() shr 1) and 0x3F
 
-        if (out.size == 0 && !hasVcl) return
-        val fileOffset = sink.writeSampleData(out.buffer, 0, out.size)
-        val sampleDts = if (dts >= 0) dts else pts
-        track.samples.add(Sample(fileOffset, out.size, pts, sampleDts, isKeyframe))
+    override fun isVcl(buf: ByteArray, start: Int) = type(buf, start) in 0..31
+
+    override fun isKeyframe(buf: ByteArray, start: Int) = type(buf, start) in 16..23
+
+    /** first_slice_segment_in_pic_flag: the first bit after the 2-byte NAL header. */
+    override fun isFirstSliceOfPicture(buf: ByteArray, start: Int, end: Int) =
+        start + 2 < end && (buf[start + 2].toInt() and 0x80) != 0
+
+    /** VPS/SPS/PPS/AUD, prefix SEI and types 41..44, 48..55 open an access unit (H.265 7.4.2.4.4). */
+    override fun startsAccessUnit(buf: ByteArray, start: Int) = when (type(buf, start)) {
+        in 32..35, 39, in 41..44, in 48..55 -> true
+        else -> false
     }
 
-    override fun finish() {}
-
-    private fun appendLengthPrefixed(data: ByteArray, start: Int, end: Int) {
-        val len = end - start
-        out.writeInt(len)
-        out.write(data, start, len)
+    override fun keepNal(buf: ByteArray, start: Int, end: Int): Boolean {
+        val t = type(buf, start)
+        if (t in 32..34) {
+            val nal = buf.copyOfRange(start, end)
+            if (track.parameterSets.none { it.contentEquals(nal) }) {
+                track.parameterSets.add(nal)
+                if (t == 33) try { parseSps(nal) } catch (_: Exception) {}
+            }
+        }
+        return t != 35 && t != 38 // AUD / filler
     }
 
     private fun parseSps(nal: ByteArray) {

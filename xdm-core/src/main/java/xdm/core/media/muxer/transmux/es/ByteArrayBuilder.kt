@@ -13,6 +13,14 @@ class ByteArrayBuilder(initial: Int = 64 * 1024) {
 
     fun reset() { size = 0 }
 
+    /** Drops the first [from] bytes, moving the rest to the start of the buffer. */
+    fun compact(from: Int) {
+        if (from <= 0) return
+        val keep = size - from
+        if (keep > 0) System.arraycopy(buffer, from, buffer, 0, keep)
+        size = maxOf(keep, 0)
+    }
+
     private fun ensure(extra: Int) {
         val need = size + extra
         if (need > buffer.size) {

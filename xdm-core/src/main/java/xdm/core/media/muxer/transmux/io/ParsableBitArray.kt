@@ -25,6 +25,14 @@ class ParsableBitArray(
 
     fun bitsLeft(): Int = (byteLimit - byteOffset) * 8 - bitOffset
 
+    /** Read position in bits from the start of the data. */
+    fun position(): Int = byteOffset * 8 + bitOffset
+
+    fun setPosition(bits: Int) {
+        byteOffset = bits / 8
+        bitOffset = bits % 8
+    }
+
     fun skipBits(numBits: Int) {
         val total = bitOffset + numBits
         byteOffset += total ushr 3

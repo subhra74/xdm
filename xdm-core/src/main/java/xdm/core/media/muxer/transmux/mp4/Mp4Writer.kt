@@ -106,6 +106,8 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
         /** Media time (from the first DTS) of the first presented sample: the edit's media_time. */
         val mediaTime: Long,
         val mediaDuration: Long,
+        /** Media ticks from [mediaTime] to the end of the last presented sample: the edit's length. */
+        val presentedDuration: Long,
         val emptyEditMovie: Long,
         val trackDurationMovie: Long
     )
@@ -114,20 +116,26 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
         // A/V sync: each track's content becomes visible at its earliest PTS (not its first DTS,
         // which precedes it by the B-frame reorder delay). Align tracks on that, then let the edit
         // list skip the reorder delay inside each track.
+        // After a discontinuity the timestamps restart: move each section as a whole (all tracks by
+        // one offset) so it follows the previous one and keeps its own A/V sync.
+        val sectionsAligned = repairTimeline && alignSections(tracks)
         val startPts = tracks.map { presentationStart(it.samples) }
         val globalStartSec = tracks.indices.minOf { startPts[it].toDouble() / tracks[it].timescale }
 
         val plans = ArrayList<TrackPlan>()
         for ((idx, t) in tracks.withIndex()) {
             // durations from successive DTS deltas (repairing discontinuity gaps when enabled).
-            assignSampleDurations(t.samples, repairTimeline)
+            assignSampleDurations(t.samples, repairTimeline && !sectionsAligned)
 
             val mediaDuration = t.samples.sumOf { it.durationTicks }
             val mediaTime = (startPts[idx] - t.samples[0].dts).coerceIn(0, mediaDuration)
+            val presentedDuration = (presentationEnd(t.samples) - mediaTime).coerceAtLeast(0)
             val startSec = startPts[idx].toDouble() / t.timescale
             val emptyEditMovie = ((startSec - globalStartSec) * movieTimescale).toLong().coerceAtLeast(0)
-            val presentedMovie = (mediaDuration - mediaTime) * movieTimescale / t.timescale
-            plans.add(TrackPlan(t, idx + 1, mediaTime, mediaDuration, emptyEditMovie, emptyEditMovie + presentedMovie))
+            val presentedMovie = toMovieUnitsCeil(presentedDuration, t.timescale)
+            plans.add(
+                TrackPlan(t, idx + 1, mediaTime, mediaDuration, presentedDuration, emptyEditMovie, emptyEditMovie + presentedMovie)
+            )
         }
         val movieDuration = plans.maxOf { it.trackDurationMovie }
 
@@ -139,12 +147,19 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
         return buf.toByteArray()
     }
 
+    private fun toMovieUnitsCeil(mediaTicks: Long, mediaTimescale: Int): Long =
+        (mediaTicks * movieTimescale + mediaTimescale - 1) / mediaTimescale
+
     private fun writeMvhd(buf: BoxBuf, duration: Long, nextTrackId: Int) {
         buf.box("mvhd") {
-            fullBoxHeader(0, 0)
-            u32(0); u32(0)                 // creation/modification time
-            u32(movieTimescale)
-            u32(duration)
+            if (duration > U32_MAX) {
+                fullBoxHeader(1, 0); u64(0); u64(0); u32(movieTimescale); u64(duration)
+            } else {
+                fullBoxHeader(0, 0)
+                u32(0); u32(0)                 // creation/modification time
+                u32(movieTimescale)
+                u32(duration)
+            }
             u32(0x00010000)                // rate 1.0
             u16(0x0100)                    // volume 1.0
             u16(0); u32(0); u32(0)         // reserved
@@ -158,11 +173,15 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
         val t = p.track
         buf.box("trak") {
             box("tkhd") {
-                fullBoxHeader(0, 0x000007)  // enabled | in movie | in preview
-                u32(0); u32(0)
-                u32(p.trackId)
-                u32(0)                      // reserved
-                u32(p.trackDurationMovie)
+                if (p.trackDurationMovie > U32_MAX) {
+                    fullBoxHeader(1, 0x000007); u64(0); u64(0); u32(p.trackId); u32(0); u64(p.trackDurationMovie)
+                } else {
+                    fullBoxHeader(0, 0x000007)  // enabled | in movie | in preview
+                    u32(0); u32(0)
+                    u32(p.trackId)
+                    u32(0)                      // reserved
+                    u32(p.trackDurationMovie)
+                }
                 u32(0); u32(0)              // reserved
                 u16(0)                      // layer
                 u16(0)                      // alternate_group
@@ -177,13 +196,15 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
                 box("elst") {
                     val entries = ArrayList<Triple<Long, Long, Int>>() // segDur(movie), mediaTime(media), rate
                     if (p.emptyEditMovie > 0) entries.add(Triple(p.emptyEditMovie, -1L, 0x00010000))
-                    val normalDur = (p.mediaDuration - p.mediaTime) * movieTimescale / t.timescale
+                    // Rounded up: rounding down would trim the tail of the last frame.
+                    val normalDur = toMovieUnitsCeil(p.presentedDuration, t.timescale)
                     entries.add(Triple(normalDur, p.mediaTime, 0x00010000))
-                    fullBoxHeader(0, 0)
+                    // Version 1 (64-bit) when a value outgrows the 32-bit fields, as ffmpeg does.
+                    val wide = entries.any { (seg, mt, _) -> seg > U32_MAX || mt > Int.MAX_VALUE }
+                    fullBoxHeader(if (wide) 1 else 0, 0)
                     u32(entries.size)
                     for ((seg, mt, rate) in entries) {
-                        u32(seg)
-                        u32(mt.toInt())     // version0 32-bit signed media_time
+                        if (wide) { u64(seg); u64(mt) } else { u32(seg); u32(mt.toInt()) } // media_time is signed
                         u32(rate)
                     }
                 }
@@ -196,10 +217,12 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
         val t = p.track
         buf.box("mdia") {
             box("mdhd") {
-                fullBoxHeader(0, 0)
-                u32(0); u32(0)
-                u32(t.timescale)
-                u32(p.mediaDuration)
+                // Version 1 (64-bit times) once the duration outgrows 32 bits: 13.2 h at 90 kHz.
+                if (p.mediaDuration > U32_MAX) {
+                    fullBoxHeader(1, 0); u64(0); u64(0); u32(t.timescale); u64(p.mediaDuration)
+                } else {
+                    fullBoxHeader(0, 0); u32(0); u32(0); u32(t.timescale); u32(p.mediaDuration)
+                }
                 u16(0x55C4)                 // language 'und'
                 u16(0)
             }
@@ -283,64 +306,15 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
             fullBoxHeader(0, 0)
             val entry = t.sampleEntryBox
             if (entry != null) {
-                // Copy the input MP4's sample entries (avc1/mp4a/...) verbatim.
+                // Sample entries copied from an MP4 input (avc1/mp4a/...) or frozen by a reader when the
+                // stream's config changed mid-way (see Track.additionalSampleEntries).
                 u32(1 + t.additionalSampleEntries.size)
                 bytes(entry)
                 for (extra in t.additionalSampleEntries) bytes(extra)
                 return@box
             }
             u32(1)
-            when (t.codec) {
-                Codec.H264 -> visualSampleEntry(this, "avc1", t) { CodecBoxes.writeAvcC(this, t) }
-                Codec.H265 -> visualSampleEntry(this, "hev1", t) { CodecBoxes.writeHvcC(this, t) }
-                Codec.AAC -> audioSampleEntry(this, "mp4a", t) {
-                    CodecBoxes.writeEsds(this, CodecBoxes.OTI_AAC, t.audioSpecificConfig)
-                }
-                Codec.MP3 -> audioSampleEntry(this, "mp4a", t) {
-                    val oti = if (t.sampleRate >= 32000) CodecBoxes.OTI_MPEG1_AUDIO else CodecBoxes.OTI_MPEG2_AUDIO
-                    CodecBoxes.writeEsds(this, oti, null)
-                }
-                Codec.AC3 -> audioSampleEntry(this, "ac-3", t) {
-                    box("dac3") { bytes(t.decoderConfigRecord ?: ByteArray(3)) }
-                }
-                Codec.EAC3 -> audioSampleEntry(this, "ec-3", t) {
-                    box("dec3") { bytes(t.decoderConfigRecord ?: ByteArray(5)) }
-                }
-                Codec.OPUS -> t.decoderConfigRecord?.let { head ->
-                    audioSampleEntry(this, "Opus", t) { CodecBoxes.writeDOps(this, head) }
-                }
-                else -> {}
-            }
-        }
-    }
-
-    private inline fun visualSampleEntry(buf: BoxBuf, type: String, t: Track, config: BoxBuf.() -> Unit) {
-        buf.box(type) {
-            repeat(6) { u8(0) }             // reserved
-            u16(1)                          // data_reference_index
-            u16(0); u16(0)                  // pre_defined, reserved
-            u32(0); u32(0); u32(0)          // pre_defined
-            u16(t.width); u16(t.height)
-            u32(0x00480000); u32(0x00480000) // resolution 72dpi
-            u32(0)
-            u16(1)                          // frame_count
-            repeat(32) { u8(0) }            // compressorname
-            u16(0x0018)                     // depth
-            u16(0xFFFF)                     // pre_defined
-            config()
-        }
-    }
-
-    private inline fun audioSampleEntry(buf: BoxBuf, type: String, t: Track, config: BoxBuf.() -> Unit) {
-        buf.box(type) {
-            repeat(6) { u8(0) }             // reserved
-            u16(1)                          // data_reference_index
-            u32(0); u32(0)                  // version/revision/vendor
-            u16(if (t.channelCount > 0) t.channelCount else 2)
-            u16(16)                         // samplesize
-            u16(0); u16(0)                  // pre_defined, reserved
-            u32((t.sampleRate.toLong() and 0xFFFF) shl 16)
-            config()
+            SampleEntries.write(this, t)
         }
     }
 
@@ -379,7 +353,8 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
         }
         if (!any) return
         buf.box("ctts") {
-            fullBoxHeader(1, 0)             // version 1: signed offsets
+            // Version 1 (signed offsets) only when one is negative, as ffmpeg does; version 0 otherwise.
+            fullBoxHeader(if (offsets.any { it < 0 }) 1 else 0, 0)
             u32(offsets.size)
             for (i in offsets.indices) { u32(counts[i]); u32(offsets[i]) }
         }
@@ -404,6 +379,8 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
     }
 }
 
+private const val U32_MAX = 0xFFFFFFFFL
+
 /** Samples scanned for the earliest PTS; far deeper than any real B-frame reorder window. */
 private const val REORDER_WINDOW = 64
 
@@ -415,6 +392,100 @@ internal fun presentationStart(samples: List<Sample>): Long {
     var min = Long.MAX_VALUE
     for (i in 0 until minOf(samples.size, REORDER_WINDOW)) min = minOf(min, samples[i].pts)
     return min
+}
+
+/**
+ * End of the last presented sample on the written timeline (decode times are the running sum of
+ * [Sample.durationTicks], composition adds pts - dts), in media ticks from the first sample's DTS.
+ * With B-frames the last frames in decode order are presented after the last DTS, so an edit that
+ * ended at the decode duration would cut them off.
+ */
+internal fun presentationEnd(samples: List<Sample>): Long {
+    var decodeTime = 0L
+    var end = 0L
+    for (s in samples) {
+        end = maxOf(end, decodeTime + (s.pts - s.dts) + s.durationTicks)
+        decodeTime += s.durationTicks
+    }
+    return end
+}
+
+/**
+ * Places the sections of a stream with discontinuities (timestamps restarting or jumping at
+ * each one) back to back on one timeline, as players do: every track of section k is shifted by
+ * the same amount, so the A/V offset inside a section is kept, and by just enough that no track
+ * overlaps its previous section. A track that ended earlier is left with a small gap (a video
+ * frame shown a little longer, or audio timestamps resuming a little later).
+ *
+ * Sections are found per track as the timestamp jumps of [isJump]; the tracks must agree on
+ * their number, else nothing is changed and false is returned (the caller then repairs each
+ * track on its own).
+ */
+internal fun alignSections(tracks: List<Track>): Boolean {
+    val usable = tracks.filter { it.samples.size > 1 && it.timescale > 0 }
+    if (usable.isEmpty()) return false
+    val starts = usable.map { sectionStarts(it.samples) }
+    val count = starts.first().size
+    if (count <= 1 || starts.any { it.size != count }) return false
+
+    // Seconds where the previous section ended, after its shift (the latest end over all tracks).
+    var previousEnd = Double.NEGATIVE_INFINITY
+    for (k in 0 until count) {
+        var shift = 0.0
+        if (k > 0) {
+            // Smallest shift that puts every track's section start at or after its previous end.
+            shift = Double.NEGATIVE_INFINITY
+            for ((i, t) in usable.withIndex()) {
+                val from = starts[i][k]
+                val sectionStart = sectionFirstPresented(t.samples, from, starts[i].getOrElse(k + 1) { t.samples.size })
+                val trackEnd = sectionEnd(t, starts[i][k - 1], from)
+                shift = maxOf(shift, trackEnd - sectionStart.toDouble() / t.timescale)
+            }
+        }
+        var end = previousEnd
+        for ((i, t) in usable.withIndex()) {
+            val from = starts[i][k]
+            val to = starts[i].getOrElse(k + 1) { t.samples.size }
+            val ticks = Math.round(shift * t.timescale)
+            for (j in from until to) {
+                t.samples[j].pts += ticks
+                t.samples[j].dts += ticks
+            }
+            end = maxOf(end, sectionEnd(t, from, to))
+        }
+        previousEnd = end
+    }
+    return true
+}
+
+/** Indices where each section of [samples] starts: 0, then every timestamp jump. */
+private fun sectionStarts(samples: List<Sample>): List<Int> {
+    val deltas = (1 until samples.size).map { samples[it].dts - samples[it - 1].dts }
+    val positives = deltas.filter { it > 0 }.sorted()
+    if (positives.isEmpty()) return listOf(0)
+    val typical = positives[positives.size / 2]
+    val out = arrayListOf(0)
+    for ((k, d) in deltas.withIndex()) if (d < 0 || d > typical * DISCONTINUITY_GAP_FACTOR) out += k + 1
+    return out
+}
+
+/** Earliest PTS among the first samples of the section [from, to). */
+private fun sectionFirstPresented(samples: List<Sample>, from: Int, to: Int): Long {
+    var min = Long.MAX_VALUE
+    for (j in from until minOf(to, from + REORDER_WINDOW)) min = minOf(min, samples[j].pts)
+    return min
+}
+
+/** Seconds at which the section [from, to) of [t] stops being presented: its latest PTS plus one frame. */
+private fun sectionEnd(t: Track, from: Int, to: Int): Double {
+    var maxPts = Long.MIN_VALUE
+    for (j in maxOf(from, to - REORDER_WINDOW) until to) maxPts = maxOf(maxPts, t.samples[j].pts)
+    // One frame: the section's typical DTS step.
+    val step = if (to - from >= 2) {
+        val d = (from + 1 until to).map { t.samples[it].dts - t.samples[it - 1].dts }.filter { it > 0 }.sorted()
+        if (d.isEmpty()) 0 else d[d.size / 2]
+    } else 0
+    return (maxPts + step).toDouble() / t.timescale
 }
 
 /** A discontinuity gap is an inter-sample delta larger than this multiple of the typical frame. */

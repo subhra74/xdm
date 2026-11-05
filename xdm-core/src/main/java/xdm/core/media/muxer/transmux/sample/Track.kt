@@ -55,9 +55,10 @@ class Track(val codec: Codec) {
     var sampleEntryBox: ByteArray? = null
 
     /**
-     * Further sample entries (stsd index 2, 3, ...) when a later init segment changes the codec
-     * config mid-stream, e.g. an HLS `EXT-X-MAP` after a discontinuity. Samples point at theirs via
-     * [Sample.sampleDescriptionIndex].
+     * Further sample entries (stsd index 2, 3, ...) when the codec config changes mid-stream: a later
+     * init segment (an HLS `EXT-X-MAP` after a discontinuity), or an elementary stream whose audio
+     * config changes (e.g. 48 to 44.1 kHz at an ad break; the reader then also freezes the first
+     * config into [sampleEntryBox]). Samples point at theirs via [Sample.sampleDescriptionIndex].
      */
     val additionalSampleEntries = ArrayList<ByteArray>()
 
@@ -67,6 +68,9 @@ class Track(val codec: Codec) {
      * `CodecPrivate` (used by the Matroska demux path, and the natural output form for MKV).
      */
     var matroskaCodecId: String? = null
+
+    /** MPEG-4 Systems objectTypeIndication for esds-described codecs (MPEG-1/2 video). */
+    var objectTypeIndication: Int = 0
 
     /** Audio bit depth (Matroska `BitDepth`), when known — used for raw/PCM tracks. */
     var audioBitDepth: Int = 0
@@ -80,9 +84,20 @@ class Track(val codec: Codec) {
             Codec.AAC -> audioSpecificConfig != null && sampleRate > 0
             Codec.AC3, Codec.EAC3, Codec.MP3 -> sampleRate > 0
             Codec.OPUS -> decoderConfigRecord != null
+            Codec.MPEG_VIDEO, Codec.MPEG4_VISUAL -> width > 0 && height > 0 && decoderConfigRecord != null
+            Codec.DTS -> sampleRate > 0
             else -> true
         }
     }
 
     fun durationTicks(): Long = samples.sumOf { it.durationTicks }
+
+    /** 1-based stsd index of [entry], registering it as a further sample entry if unseen. */
+    fun descriptionIndexFor(entry: ByteArray): Int {
+        if (sampleEntryBox?.contentEquals(entry) == true) return 1
+        val i = additionalSampleEntries.indexOfFirst { it.contentEquals(entry) }
+        if (i >= 0) return i + 2
+        additionalSampleEntries.add(entry)
+        return additionalSampleEntries.size + 1
+    }
 }

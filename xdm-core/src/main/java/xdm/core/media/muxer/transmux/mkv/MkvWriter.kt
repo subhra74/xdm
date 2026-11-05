@@ -306,6 +306,10 @@ class MkvWriter(private val output: StorageFile, spoolDir: String? = null) : Con
 
     /** Resolves the Matroska CodecID + CodecPrivate for [t], or null if it can't be mapped. */
     private fun resolveCodec(t: Track): Pair<String, ByteArray?>? {
+        if (t.additionalSampleEntries.isNotEmpty()) {
+            // Matroska has one CodecPrivate per track; samples in later configs keep the first one.
+            Logger.error("XDM", "MKV: track changes codec config mid-stream; using the first one")
+        }
         // 1) Verbatim passthrough from a Matroska/WebM input.
         t.matroskaCodecId?.let { return it to t.decoderConfigRecord }
 
@@ -322,17 +326,15 @@ class MkvWriter(private val output: StorageFile, spoolDir: String? = null) : Con
             Codec.EAC3 -> return "A_EAC3" to null
             Codec.OPUS -> return "A_OPUS" to t.decoderConfigRecord
             Codec.VORBIS -> return "A_VORBIS" to t.decoderConfigRecord
+            Codec.MPEG_VIDEO ->
+                return (if (t.objectTypeIndication == CodecBoxes.OTI_MPEG1_VIDEO) "V_MPEG1" else "V_MPEG2") to t.decoderConfigRecord
+            Codec.MPEG4_VISUAL -> return "V_MPEG4/ISO/ASP" to t.decoderConfigRecord
+            Codec.DTS -> return "A_DTS" to null
             else -> {}
         }
 
         // 3) MP4 sample entry copied verbatim (OTHER_VIDEO/OTHER_AUDIO): map by its fourcc.
-        t.sampleEntryBox?.let {
-            if (t.additionalSampleEntries.isNotEmpty()) {
-                // Matroska has one CodecPrivate per track; later configs are dropped.
-                Logger.error("XDM", "MKV: track changes codec config mid-stream; using the first one")
-            }
-            return fromSampleEntry(t, it)
-        }
+        t.sampleEntryBox?.let { return fromSampleEntry(t, it) }
         return null
     }
 
