@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import xdm.android.AppServices
 import xdm.android.BottomSheet
 import xdm.android.R
 import xdm.capture.AudioMode
@@ -45,6 +46,9 @@ object StreamDownloadDialog {
     }
 
     fun show(activity: Activity, url: String, mimeType: String?, headers: HeaderMap?, cookie: String?, origin: String?, onClose: () -> Unit) {
+        // The playlist loaders read CaptureContext, which the capture host sets up. A link shared while the
+        // app wasn't running arrives before the browser has created it.
+        AppServices.captureHost
         val dash = Uri.parse(url).path.orEmpty().lowercase(Locale.ROOT).endsWith(".mpd") || "dash+xml" in mimeType.orEmpty()
         val cancelled = AtomicBoolean()
         var loaded = false
