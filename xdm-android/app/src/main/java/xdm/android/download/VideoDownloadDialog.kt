@@ -170,7 +170,7 @@ object VideoDownloadDialog {
                         else ProgressSheet.show(activity, id)
                     }
                 }; Unit }
-                MobileData.downloadButton(activity, sheet, add)
+                MobileData.downloadButton(activity, sheet, folder, add)
             }
         sheet.show()
     }

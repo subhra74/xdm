@@ -64,6 +64,8 @@ object StorageDialog {
             .buttons(R.string.action_done) {
                 settings.sortByType = sort.isChecked
                 settings.segmentsOnPhone = segments.isChecked
+                // Sorting by type may have been switched on: its folders exist from now.
+                Downloads.instance.prepareFolders()
                 val checked = group.checkedRadioButtonId
                 when {
                     checked == other.id -> pickAnywhere(activity)
@@ -79,9 +81,18 @@ object StorageDialog {
     private fun choose(activity: MainActivity, v: Volume) {
         val downloads = Downloads.instance
         val target = xdmFolder(v)
+        // Android 7–10, the phone's storage: the storage permission is all it needs, no folder picker.
+        if (v.primary && downloads.storage.needsPermission(target)) {
+            StorageAccess.ensure(activity, target) {
+                downloads.settings.setBaseFolder(target)
+                downloads.prepareFolders()
+            }
+            return
+        }
         val byPath = downloads.storage.pathWritable(target) && (File(target).isDirectory || File(target).mkdirs())
         if (v.primary && byPath) {
             downloads.settings.setBaseFolder(target)
+            downloads.prepareFolders()
             return
         }
         // The picker refuses Download/ itself on 11+; with Download/XDM created by path it opens right there.
@@ -99,7 +110,10 @@ object StorageDialog {
 
     /** Keeps the grant and saves into that folder. */
     private fun useGrantedFolder(activity: Context, treeUri: android.net.Uri) {
-        grantedLocation(activity, treeUri)?.let { Downloads.instance.settings.setBaseFolder(it) }
+        grantedLocation(activity, treeUri)?.let {
+            Downloads.instance.settings.setBaseFolder(it)
+            Downloads.instance.prepareFolders()
+        }
     }
 
     /**
@@ -120,12 +134,61 @@ object StorageDialog {
 
 /** Short, readable names for locations: "SD card › Download/XDM". */
 object LocationLabels {
+    /**
+     * Just the folder's own name ("Video" for `…/Download/XDM/Video`), short enough for a one-line
+     * message; a storage's top folder is named by the storage ("SDCARD", "Internal shared storage").
+     */
+    fun name(context: Context, location: String): String {
+        val volumes = Downloads.instance.storage.volumes()
+        val volume: xdm.android.storage.Volume?
+        val path: String
+        if (location.startsWith("content:")) {
+            val tree = location.substringBefore('#')
+            val rel = location.substringAfter('#', "")
+            val treeUri = android.net.Uri.parse(tree)
+            // Other providers (the picker's Downloads, cloud drives) have opaque ids such as "12": ask the
+            // provider for the folder's name.
+            if (treeUri.authority != EXTERNAL_STORAGE) {
+                return rel.trimEnd('/').substringAfterLast('/').ifEmpty { displayName(context, treeUri) ?: rel.ifEmpty { location } }
+            }
+            val docId = android.net.Uri.decode(tree.substringAfterLast('/'))
+            volume = volumes.firstOrNull { it.docRoot == docId.substringBefore(':') }
+            path = listOf(docId.substringAfter(':'), rel).filter { it.isNotEmpty() }.joinToString("/")
+        } else {
+            volume = xdm.android.storage.StorageVolumes.forPath(volumes, location)
+            path = volume?.relative(location) ?: location
+        }
+        val name = path.trimEnd('/').substringAfterLast('/')
+        return name.ifEmpty { volume?.label ?: location }
+    }
+
+    private const val EXTERNAL_STORAGE = "com.android.externalstorage.documents"
+
+    /** Display names asked of providers, by tree; folder lists draw them often. */
+    private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The display name the provider gives a granted folder, or null if it won't say. */
+    private fun displayName(context: Context, treeUri: android.net.Uri): String? =
+        names[treeUri.toString()] ?: queryName(context, treeUri)?.also { names[treeUri.toString()] = it }
+
+    private fun queryName(context: Context, treeUri: android.net.Uri): String? = runCatching {
+        val doc = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+            treeUri, android.provider.DocumentsContract.getTreeDocumentId(treeUri),
+        )
+        context.contentResolver.query(doc, arrayOf(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
+
     fun of(context: Context, location: String): String {
         val storage = Downloads.instance.storage
         if (location.startsWith("content:")) {
             val tree = location.substringBefore('#')
             val rel = location.substringAfter('#', "")
-            val name = android.net.Uri.decode(tree.substringAfterLast('/')).substringAfter(':')
+            val treeUri = android.net.Uri.parse(tree)
+            // The storage provider's ids are paths ("primary:Download/XDM"); others' are opaque (the
+            // Downloads section's "msd:12"), so their folder is named by the provider.
+            val name = if (treeUri.authority == EXTERNAL_STORAGE) android.net.Uri.decode(tree.substringAfterLast('/')).substringAfter(':')
+            else displayName(context, treeUri) ?: android.net.Uri.decode(tree.substringAfterLast('/'))
             return listOf(name, rel).filter { it.isNotEmpty() }.joinToString("/")
         }
         val v = xdm.android.storage.StorageVolumes.forPath(storage.volumes(), location) ?: return location

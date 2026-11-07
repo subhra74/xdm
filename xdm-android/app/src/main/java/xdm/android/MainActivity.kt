@@ -26,14 +26,15 @@ import xdm.android.browser.BrowserScreen
 import xdm.android.browser.TabManager
 import xdm.android.download.AndroidUiSink
 import xdm.android.download.DownloadListScreen
+import xdm.android.download.LocationLabels
 import xdm.android.download.Notifications
+import xdm.android.download.StorageAccess
 import xdm.android.download.isActive
 import xdm.android.settings.BrowserLauncher
 import xdm.android.settings.KeepRunning
 import xdm.android.settings.SettingsScreen
 import xdm.android.settings.StartupChecks
 import xdm.manager.RecordStatus
-import xdm.android.storage.AndroidStorage
 import xdm.android.storage.DocIds
 import xdm.android.storage.FolderPicker
 import xdm.android.storage.FolderPickerHost
@@ -198,6 +199,10 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
         browser.setVisible(current == 0)
         // A card may have been swapped, or a grant lost, while XDM was away.
         AppServices.downloads.storage.refresh()
+        // The storage permission may have been changed in Settings meanwhile.
+        downloadList.refreshFolderBanner()
+        // Where XDM may write, its folders exist before any download (and show in the system picker).
+        AppServices.downloads.prepareFolders()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -263,20 +268,8 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQUEST_STORAGE) {
-            val id = permissionFor ?: return
-            permissionFor = null
-            val folder = AppServices.downloads.targetFolderOf(id) ?: return
-            when {
-                grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } -> {
-                    // Android remounts storage for the running app, so the download can write at once.
-                    AppServices.downloads.storage.clearRefused(folder)
-                    Notifications.cancel(this, id)
-                    xdm.android.download.MobileData.resume(this, listOf(id)) { AppServices.downloads.manager.resumeDownload(it) }
-                }
-                // Denied for good: the system won't ask again, so the folder picker is the way left.
-                permissions.any { !shouldShowRequestPermissionRationale(it) } -> pickFolderFor(id, folder)
-            }
+        if (StorageAccess.onRequestPermissionsResult(this, requestCode, permissions, grantResults)) {
+            downloadList.refreshFolderBanner()
             return
         }
         if (requestCode == REQUEST_PERMISSIONS && startupChecksPending) {
@@ -287,39 +280,61 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
 
     override fun pickFolder(initialDocId: String?, callback: (Uri?) -> Unit) = folderPicker.pick(initialDocId, callback)
 
-    /** The download waiting for the storage permission [grantFolderFor] asked for. */
-    private var permissionFor: Long? = null
-
-    /**
-     * XDM can't write download [id]'s folder. On Android 7–10, when the storage permission is what's
-     * missing, asks for it again and resumes once allowed; if it is denied for good, or the folder needs a
-     * grant for other reasons (an SD card, Android 11+, files left by an earlier install), asks the user to
-     * pick the folder in the system picker, then resumes the download through that grant.
-     */
+    /** XDM can't write download [id]'s folder: makes it writable ([fixFolder]), then resumes the download. */
     fun grantFolderFor(id: Long) {
         val downloads = AppServices.downloads
         val folder = downloads.targetFolderOf(id) ?: return
-        if (downloads.storage.needsPermission(folder) && permissionFor == null) {
-            permissionFor = id
-            requestPermissions(AndroidStorage.STORAGE_PERMISSIONS, REQUEST_STORAGE)
-            return
+        fixFolder(folder) {
+            Notifications.cancel(this, id)
+            xdm.android.download.MobileData.resume(this, listOf(id)) { downloads.manager.resumeDownload(it) }
         }
-        pickFolderFor(id, folder)
     }
 
-    private fun pickFolderFor(id: Long, folder: String) {
-        val downloads = AppServices.downloads
-        val docId = if (folder.startsWith("content:")) null else DocIds.forPath(downloads.storage.volumes(), folder)
+    /**
+     * Makes [folder] writable for XDM, then runs [onFixed]. On Android 7–10 in the phone's storage that is
+     * the storage permission ([StorageAccess]: Allow, or Open settings once refused for good). The folder
+     * picker is only for what the permission can't open: SD cards and USB drives, Android 11+ outside
+     * Download/ and Documents/, and files left by an earlier install. Used for a failed download and for
+     * the Downloading tab's "can't save here" banner.
+     */
+    fun fixFolder(folder: String, onFixed: () -> Unit) {
+        if (AppServices.downloads.storage.needsPermission(folder)) {
+            StorageAccess.ensure(this, folder) {
+                onFixed()
+                downloadList.refreshFolderBanner()
+            }
+            return
+        }
+        pickFolderFor(folder, onFixed)
+    }
+
+    /**
+     * The system picker, opened at [folder]. A pick that doesn't cover [folder] is given back (unless it
+     * was granted before) and the user is told which folder was picked and which is needed.
+     */
+    private fun pickFolderFor(folder: String, onFixed: () -> Unit) {
+        val storage = AppServices.downloads.storage
+        val docId = if (folder.startsWith("content:")) null else DocIds.forPath(storage.volumes(), folder)
         Toast.makeText(this, R.string.folder_pick_hint, Toast.LENGTH_LONG).show()
         pickFolder(docId) { uri ->
             if (uri == null) return@pickFolder
-            downloads.storage.grants.take(uri)
-            if (!downloads.storage.needsGrant(folder)) {
-                Notifications.cancel(this, id)
-                xdm.android.download.MobileData.resume(this, listOf(id)) { downloads.manager.resumeDownload(it) }
-            } else {
-                Toast.makeText(this, R.string.folder_not_usable, Toast.LENGTH_LONG).show()
+            val hadIt = storage.grants.trees().any { it.uri == uri }
+            storage.grants.take(uri)
+            if (!storage.needsGrant(folder)) {
+                AppServices.downloads.prepareFolders()
+                onFixed()
+                downloadList.refreshFolderBanner()
+                return@pickFolder
             }
+            // Another folder: keep no grant XDM can't use, and say what's needed.
+            if (!hadIt) storage.grants.release(uri)
+            BottomSheet(this, getString(R.string.folder_wrong_title))
+                .message(getString(R.string.folder_wrong_body, LocationLabels.name(this, uri.toString()), LocationLabels.name(this, folder)))
+                .buttons(R.string.folder_choose_again) {
+                    pickFolderFor(folder, onFixed)
+                    true
+                }
+                .show()
         }
     }
 
@@ -387,6 +402,5 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
         const val STATE_TAB = "tab"
         const val STATE_SETTINGS = "settings"
         const val REQUEST_PERMISSIONS = 7102
-        const val REQUEST_STORAGE = 7103
     }
 }

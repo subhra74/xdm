@@ -218,6 +218,17 @@
     <string name="sort_by_type">Sort into folders by type</string>
     <string name="folder_pick_hint">Tap \"Use this folder\" so XDM can keep writing here.</string>
     <string name="folder_not_usable">XDM can\'t write to that folder</string>
+    <string name="folder_banner">XDM can\'t save in “%1$s”. Tap to fix.</string>
+    <string name="folder_banner_permission">XDM needs storage access to save downloads. Tap to allow it.</string>
+    <string name="folder_wrong_title">Not the folder XDM needs</string>
+    <string name="folder_wrong_body">You allowed “%1$s”, but downloads here save in “%2$s”. Choose “%2$s” or a folder that contains it.</string>
+    <string name="folder_choose_again">Choose again</string>
+    <string name="storage_needed_title">Storage access needed</string>
+    <string name="storage_needed_body">XDM needs storage access to save downloads.</string>
+    <string name="storage_needed_settings">Storage access is off for XDM. Turn on Storage in XDM\'s settings to save downloads.</string>
+    <string name="storage_allow">Allow</string>
+    <string name="storage_open_settings">Open settings</string>
+    <string name="destination_needs_storage">XDM will ask for storage access to save here.</string>
     <!-- New download and video download sheets -->
     <string name="field_address">Address</string>
     <string name="field_file">File</string>

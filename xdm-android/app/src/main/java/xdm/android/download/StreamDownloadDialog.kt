@@ -158,7 +158,7 @@ object StreamDownloadDialog {
                 }
                 id
             }; Unit }
-            MobileData.downloadButton(activity, sheet, add)
+            MobileData.downloadButton(activity, sheet, folder, add)
         }
         sheet.show()
     }

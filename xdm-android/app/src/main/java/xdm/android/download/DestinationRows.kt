@@ -43,7 +43,8 @@ class DestinationRows(
     private val downloads = Downloads.instance
     private val density = activity.resources.displayMetrics.density
     private val categories = downloads.settings.categories
-    private var category: DownloadCategory? = if (autoCategory) match(fileName) else null
+    // As on the desktop: captures start at the rule match unless None is remembered; the rest at None.
+    private var category: DownloadCategory? = if (autoCategory && !downloads.settings.rememberNone) match(fileName) else null
     private var categoryPicked = false
     private var pickedFolder: String? = null
     private val main = Handler(Looper.getMainLooper())
@@ -96,10 +97,18 @@ class DestinationRows(
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
     }
 
+    /** Android 7–10, the phone's storage without the permission: Download will ask for it. */
+    private val storageNote = TextView(activity).apply {
+        setText(R.string.destination_needs_storage)
+        setTextColor(activity.getColor(R.color.text_secondary))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        visibility = View.GONE
+    }
+
     /** The rows, to add to the sheet's content under the name field. */
     val view: LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        listOf(categoryRow(), label(R.string.field_save_to), folderRow(), space, segmentsRow())
+        listOf(categoryRow(), label(R.string.field_save_to), folderRow(), space, storageNote, segmentsRow())
             .forEach { addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
     }
 
@@ -109,7 +118,7 @@ class DestinationRows(
 
     /** The name was edited: until the user picks a category, a capture's category follows it. */
     fun fileNameChanged(name: String) {
-        if (!autoCategory || categoryPicked) return
+        if (!autoCategory || categoryPicked || downloads.settings.rememberNone) return
         val matched = match(name)
         if (matched?.id == category?.id) return
         category = matched
@@ -121,6 +130,7 @@ class DestinationRows(
     private fun show() {
         categoryValue.text = FileTypes.categoryName(activity, category)
         folderValue.text = LocationLabels.of(activity, folder)
+        storageNote.visibility = if (downloads.storage.needsPermission(folder)) View.VISIBLE else View.GONE
         refreshSpace()
     }
 
@@ -130,6 +140,8 @@ class DestinationRows(
             .choices(choices.map { FileTypes.categoryName(activity, it) }, choices.indexOfFirst { it?.id == category?.id }) {
                 category = choices[it]
                 categoryPicked = true
+                // Only None is remembered: a hand-picked None sticks, a hand-picked category clears it.
+                downloads.settings.rememberNone = category == null
                 show()
             }
             .show()

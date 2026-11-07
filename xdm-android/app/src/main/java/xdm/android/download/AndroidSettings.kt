@@ -44,6 +44,16 @@ class AndroidSettings(context: Context) : EngineConfig {
     val noneFolder: String
         get() = prefs.getString(KEY_NONE_FOLDER, null) ?: baseFolder
 
+    /**
+     * The only remembered category state, as on the desktop: true once the user hand-picks None, false
+     * again when they hand-pick a category. While true, the rules preselect nothing for captures.
+     */
+    var rememberNone: Boolean
+        get() = prefs.getBoolean(KEY_REMEMBER_NONE, false)
+        set(value) {
+            if (value != rememberNone) prefs.edit().putBoolean(KEY_REMEMBER_NONE, value).apply()
+        }
+
     /** The last [HISTORY_SIZE] folders picked by hand in the download sheets, most recent first. */
     val folderHistory: List<String>
         get() = prefs.getString(KEY_FOLDER_HISTORY, null)?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
@@ -195,6 +205,7 @@ class AndroidSettings(context: Context) : EngineConfig {
         private const val KEY_MAX_SEGMENTS = "max_segments"
         private const val KEY_NONE_FOLDER = "none_folder"
         private const val KEY_FOLDER_HISTORY = "folder_history"
+        private const val KEY_REMEMBER_NONE = "remember_none"
         private const val KEY_DETECT_SUBTITLES = "detect_subtitles"
         private const val KEY_SAVE_SUBTITLES_AS_SRT = "save_subtitles_as_srt"
         private const val HISTORY_SIZE = 10

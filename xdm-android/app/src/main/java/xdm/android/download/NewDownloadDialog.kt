@@ -100,8 +100,15 @@ object NewDownloadDialog {
                     else Toast.makeText(activity, added, Toast.LENGTH_SHORT).show()
                 }
             }; Unit }
-            // On mobile data with Wi-Fi only on, Download asks first.
-            if (now) return MobileData.downloadButton(activity, sheet, add)
+            // On mobile data with Wi-Fi only on, Download asks first; both ask for storage when it's needed.
+            if (now) return MobileData.downloadButton(activity, sheet, folder, add)
+            if (Downloads.instance.storage.needsPermission(folder)) {
+                StorageAccess.ensure(activity, folder) {
+                    add()
+                    sheet.dismiss()
+                }
+                return false
+            }
             add()
             return true
         }

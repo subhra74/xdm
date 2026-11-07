@@ -50,6 +50,10 @@ class AndroidStorage(private val context: Context) : Storage {
     fun refresh() {
         cachedVolumes = null
         grants.refresh()
+        // Access may have been given meanwhile (Storage turned on in Settings, a card put back): forget
+        // refusals, so the folder isn't sent to the picker for nothing. A folder still refused is marked again
+        // on its next write.
+        refused.clear()
     }
 
     override fun folder(location: String): StorageFolder =
@@ -119,7 +123,9 @@ class AndroidStorage(private val context: Context) : Storage {
         if (Build.VERSION.SDK_INT >= 30 || location.startsWith("content:")) return false
         val v = StorageVolumes.forPath(volumes(), location) ?: return false
         if (!v.primary || v.appDir?.let { location == it.path || location.startsWith(it.path + "/") } == true) return false
-        return STORAGE_PERMISSIONS.any { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (STORAGE_PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) return false
+        // A folder grant covering it works without the permission: writes go through the grant.
+        return safFolderFor(location) == null
     }
 
     internal fun isSafOnly(path: String) = path in safOnly

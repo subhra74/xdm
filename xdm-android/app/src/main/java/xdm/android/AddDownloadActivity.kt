@@ -15,6 +15,7 @@ import android.widget.Toast
 import xdm.android.browser.UrlInput
 import xdm.android.download.Downloads
 import xdm.android.download.NewDownloadDialog
+import xdm.android.download.StorageAccess
 import kotlin.concurrent.thread
 import xdm.android.download.StreamDownloadDialog
 import xdm.android.storage.FolderPicker
@@ -61,10 +62,8 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
         when {
             StreamDownloadDialog.isStream(url, type) ->
                 StreamDownloadDialog.show(this, url, type, headers.takeIf { it.isNotEmpty() }, cookie, referrer) { finish() }
-            namesFile(url, type) && !AppServices.downloads.settings.askForSharedLinks -> {
+            namesFile(url, type) && !AppServices.downloads.settings.askForSharedLinks ->
                 downloadAtOnce(url, type, headers.takeIf { it.isNotEmpty() }, cookie, referrer)
-                finish()
-            }
             namesFile(url, type) -> NewDownloadDialog.show(
                 this, url, headers = headers.takeIf { it.isNotEmpty() }, cookie = cookie, origin = referrer,
                 mimeType = type, onClose = { finish() },
@@ -88,14 +87,26 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
     private fun openInBrowser(url: String) =
         startActivity(Intent(this, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url)))
 
-    /** Adds the download with its usual category and folder, without the sheet. */
+    /**
+     * Adds the download with its usual category and folder, without the sheet (asking for storage first
+     * when that folder needs it), then closes.
+     */
     private fun downloadAtOnce(url: String, type: String?, headers: Map<String, List<String>>?, cookie: String?, referrer: String?) {
         val app = applicationContext
-        thread(name = "add-shared") {
-            Downloads.instance.addHttp(url, null, headers = headers, cookie = cookie, origin = referrer, mimeType = type)
-        }
         val name = android.webkit.URLUtil.guessFileName(url, null, type)
-        Toast.makeText(app, app.getString(R.string.shared_link_started, name), Toast.LENGTH_SHORT).show()
+        val folder = Downloads.instance.destination(name, url, referrer).second
+        StorageAccess.ensure(this, folder, onCancel = { finish() }) {
+            thread(name = "add-shared") {
+                Downloads.instance.addHttp(url, null, headers = headers, cookie = cookie, origin = referrer, mimeType = type)
+            }
+            Toast.makeText(app, app.getString(R.string.shared_link_started, name), Toast.LENGTH_SHORT).show()
+            finish()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        StorageAccess.onRequestPermissionsResult(this, requestCode, permissions, grantResults)
     }
 
     override fun pickFolder(initialDocId: String?, callback: (Uri?) -> Unit) = folderPicker.pick(initialDocId, callback)

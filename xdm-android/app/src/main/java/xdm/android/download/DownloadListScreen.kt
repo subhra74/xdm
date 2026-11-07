@@ -81,6 +81,7 @@ class DownloadListScreen(
     private val searchBar: View = root.findViewById(R.id.list_search_bar)
     private val searchField: EditText = root.findViewById(R.id.list_search)
     private val searchClear: View = root.findViewById(R.id.list_search_clear)
+    private val folderBanner: TextView = root.findViewById(R.id.list_folder_banner)
 
     /** Whether the search bar is open; [query] is what it filters by (blank: nothing). */
     private var searching = false
@@ -342,7 +343,33 @@ class DownloadListScreen(
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
     }
 
-    override fun onListChanged() = reload()
+    override fun onListChanged() {
+        reload()
+        refreshFolderBanner()
+    }
+
+    /**
+     * Downloading tab: a banner when a folder new downloads save to can't be written (storage permission
+     * missing, or refused with no folder grant), so the user can fix it before a download fails. Shows the
+     * folder's name only; tapping it asks for the permission or opens the folder picker.
+     */
+    fun refreshFolderBanner() {
+        if (finished) return
+        val settings = downloads.settings
+        val storage = downloads.storage
+        val folder = (listOf(settings.baseFolder, settings.noneFolder) + settings.categories.map { it.folder })
+            .distinct()
+            .firstOrNull { storage.needsPermission(it) || storage.needsGrant(it) }
+        if (folder == null) {
+            folderBanner.visibility = View.GONE
+            return
+        }
+        // The permission is about storage as a whole, so no folder name then; a folder grant names its folder.
+        folderBanner.text = if (storage.needsPermission(folder)) activity.getString(R.string.folder_banner_permission)
+        else activity.getString(R.string.folder_banner, LocationLabels.name(activity, folder))
+        folderBanner.setOnClickListener { activity.fixFolder(folder) { refreshFolderBanner() } }
+        folderBanner.visibility = View.VISIBLE
+    }
 
     /** The volume a starting download writes to looks too small (shown once, by the Downloading tab). */
     override fun onSpaceWarning(folder: String, needed: Long, free: Long) {

@@ -27,6 +27,7 @@ import java.io.File
  * from any thread.
  */
 class Downloads private constructor(context: Context) {
+    private val app: Context = context.applicationContext
     val settings = AndroidSettings(context)
     val storage = AndroidStorage(context)
     val store = SqliteDownloadStore(context)
@@ -49,10 +50,42 @@ class Downloads private constructor(context: Context) {
         manager = DownloadManager(store = store, taskInfoDB = taskInfoDB, configDir = dataDir)
     }
 
-    /** The category (null = None) and folder a new download named [fileName] goes to. */
+    /**
+     * Where a capture added without a sheet goes (a shared link started at once, a captured video started
+     * directly), as on the desktop: the rule match unless None is remembered, in its category's folder,
+     * else the None folder. Returns `categoryId to folder`.
+     */
     fun destination(fileName: String?, url: String?, pageUrl: String?): Pair<String?, String> {
-        val category = CategoryRules.match(fileName, url, pageUrl, settings.categories)
-        return category?.id to (category?.folder ?: settings.baseFolder)
+        val category = if (settings.rememberNone) null else CategoryRules.match(fileName, url, pageUrl, settings.categories)
+        return category?.id to (category?.folder?.takeIf { it.isNotBlank() } ?: settings.noneFolder)
+    }
+
+    private val folderPrep = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "prepare-folders").apply { isDaemon = true } }
+
+    /**
+     * Creates the download folder, the None folder and every category's folder wherever XDM may write now,
+     * so they exist before any download and can be found in the system picker. Run after access is given
+     * (the storage permission, a folder grant), at start and when the folders change; off the main thread.
+     * A folder XDM can't write yet is skipped: the download that needs it asks. On Android 10 and older the
+     * new folders go to the media scanner too, so the picker's Downloads section lists them.
+     */
+    fun prepareFolders() {
+        // One at a time: a folder grant's create makes "Video (1)" when another run has just made "Video".
+        folderPrep.execute {
+            val folders = (listOf(settings.baseFolder, settings.noneFolder) + settings.categories.map { it.folder })
+                .filter { it.isNotBlank() }
+                .distinct()
+            val made = ArrayList<String>()
+            for (location in folders) {
+                if (storage.needsPermission(location) || storage.needsGrant(location)) continue
+                val existed = !location.startsWith("content:") && File(location).isDirectory
+                val ok = runCatching { storage.folder(location).create() }.getOrDefault(false)
+                if (ok && !existed && !location.startsWith("content:")) made += location
+            }
+            if (made.isNotEmpty() && android.os.Build.VERSION.SDK_INT <= 29) {
+                android.media.MediaScannerConnection.scanFile(app, made.toTypedArray(), null, null)
+            }
+        }
     }
 
     /**

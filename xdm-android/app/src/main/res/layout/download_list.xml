@@ -184,6 +184,21 @@
 
     <View style="@style/Xdm.Divider" />
 
+    <!-- Downloading tab only: the folder new downloads go to can't be written; tapping fixes it. -->
+    <TextView
+        android:id="@+id/list_folder_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/accent_tint"
+        android:foreground="?android:attr/selectableItemBackground"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp"
+        android:textColor="@color/text_primary"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"

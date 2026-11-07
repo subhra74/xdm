@@ -47,9 +47,14 @@ object MobileData {
 
     /**
      * A sheet's Download button: with nothing to ask, runs [add] and returns true (the sheet closes);
-     * otherwise asks over [sheet], which closes after the choice, and returns false.
+     * otherwise asks over [sheet], which closes after the choice, and returns false. Asks first for the
+     * storage permission when saving in [folder] needs it (Android 7–10, the phone's shared storage).
      */
-    fun downloadButton(activity: Activity, sheet: android.app.Dialog, add: () -> Unit): Boolean {
+    fun downloadButton(activity: Activity, sheet: android.app.Dialog, folder: String, add: () -> Unit): Boolean {
+        if (Downloads.instance.storage.needsPermission(folder)) {
+            StorageAccess.ensure(activity, folder) { if (downloadButton(activity, sheet, folder, add)) sheet.dismiss() }
+            return false
+        }
         if (!AppServices.networkWatcher.mustWait()) {
             add()
             return true
