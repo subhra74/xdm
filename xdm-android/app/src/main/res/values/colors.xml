@@ -13,7 +13,11 @@
     <color name="badge_shield_text">#FF2E6B2A</color>
     <color name="badge_popup_bg">#FFFBEBD3</color>
     <color name="badge_popup_text">#FF85500B</color>
-    <color name="launcher_background">#FF2F6FDE</color>
+    <!-- Launcher icon: the XDM logo's two blues, each a top-to-bottom gradient. -->
+    <color name="launcher_light_top">#FF5DB3EE</color>
+    <color name="launcher_light">#FF3498DB</color>
+    <color name="launcher_dark">#FF2A80BA</color>
+    <color name="launcher_dark_bottom">#FF1A5A88</color>
     <!-- Floating video button: the accent with white on it, and a contrasting count badge. -->
     <!-- Video picker thumbnail stand-in: a dim frame, as in the extension's popup. -->
     <color name="thumb_from">#FFDFE3E9</color>

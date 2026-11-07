@@ -1,10 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- API 24-25: a plain round icon. API 26+ uses drawable-anydpi-v26/ic_launcher.xml. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="oval">
-            <solid android:color="@color/launcher_background" />
-        </shape>
-    </item>
-    <item android:drawable="@drawable/ic_launcher_foreground" />
-</layer-list>
+<!-- API 24-25 launcher icon: the adaptive icon's artwork (gradient blues, thick arrow) inside the logo's
+     rounded square, in xdm-logo-512.png's 512 px coordinates. API 26+ uses drawable-anydpi-v26/ic_launcher.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <clip-path android:pathData="M111,47H401A60,60 0,0 1,461 107V408A60,60 0,0 1,401 468H111A60,60 0,0 1,51 408V107A60,60 0,0 1,111 47Z" />
+    <path android:pathData="M51,47H461V468H51Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0" android:startY="52.5"
+                android:endX="0" android:endY="234.7"
+                android:startColor="@color/launcher_light_top"
+                android:endColor="@color/launcher_light" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M51,212.6Q256,268.2 461,212.6V468H51Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0" android:startY="177.8"
+                android:endX="0" android:endY="462.5"
+                android:startColor="@color/launcher_dark"
+                android:endColor="@color/launcher_dark_bottom" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="11.4"
+        android:strokeLineJoin="round"
+        android:pathData="M204.75,155H307.25V257.5H364.2L256,371.4 147.8,257.5H204.75Z" />
+</vector>
