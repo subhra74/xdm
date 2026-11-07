@@ -21,12 +21,15 @@ import xdm.android.storage.AndroidFileOps
 import xdm.capture.CaptureContext
 import xdm.capture.CapturedVideoTracker
 import xdm.core.storage.PlatformFiles
+import xdm.core.util.Gc
 
 class XdmApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         // Before any xdm-core call: Android 7 has no java.nio.file.
         PlatformFiles.install(AndroidFileOps)
+        // ART sizes its heap itself; xdm-core's explicit GCs only cost CPU here.
+        Gc.install {}
         AppServices.init(this)
     }
 }

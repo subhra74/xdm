@@ -19,6 +19,7 @@ import xdm.app.utils.linux.LinuxPlaces
 import xdm.app.utils.windowIconImages
 import xdm.core.downloaders.TaskInfoDB
 import xdm.core.util.FileUtils
+import xdm.core.util.Gc
 import xdm.core.util.Logger
 import xdm.manager.DownloadManager
 import java.awt.Insets
@@ -89,7 +90,8 @@ object AppMain {
         }.init(args, configDir, tempDir)
 
         AppContext.scheduler.start()
-        if (!args.contains("--no-gc")) GcScheduler.start()
+        // --no-gc: none of XDM's explicit GCs, the periodic ones nor xdm-core's after a client closes.
+        if (args.contains("--no-gc")) Gc.install {} else GcScheduler.start()
     }
 
     /** Whether [theme] means dark; [systemIsDark] is only asked for "system". */

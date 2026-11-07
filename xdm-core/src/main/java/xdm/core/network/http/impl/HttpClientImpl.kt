@@ -9,6 +9,7 @@ import okio.ByteString.Companion.decodeBase64
 import okio.ByteString.Companion.toByteString
 import xdm.core.CoreConfig
 import xdm.core.network.http.*
+import xdm.core.util.Gc
 import xdm.core.util.Logger
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -207,7 +208,7 @@ class HttpClientImpl @JvmOverloads constructor(
             Logger.info("XDM", "Trying connection pool clean up..")
             client.cache?.close()
             Logger.info("XDM", "Connection pool clean up.. triggering GC")
-            System.gc()
+            Gc.collect()
         }.apply { isDaemon = true }.start()
     }
 
