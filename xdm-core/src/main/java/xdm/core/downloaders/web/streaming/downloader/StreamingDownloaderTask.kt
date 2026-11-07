@@ -15,6 +15,7 @@ import xdm.core.media.subtitle.WebVtt
 import xdm.core.network.http.isTlsVerificationError
 import xdm.core.storage.LocalStorage
 import xdm.core.storage.StorageFile
+import xdm.core.storage.prepareForWriting
 import xdm.core.util.FileUtils
 import xdm.core.util.Logger
 import xdm.core.util.ManifestUtils.downloadManifestAsFile
@@ -192,6 +193,12 @@ abstract class StreamingDownloaderTask(
                 context.init.set(true)
                 saveContext()
                 context.downloadHost.onDownloadInit(initInfo, downloadType())
+            }
+            // The output is assembled in the target folder: check it takes writes now, before any
+            // segment is fetched, not after the whole video has downloaded.
+            if (!outputFile().folder.prepareForWriting()) {
+                context.downloadHost.onDownloadFailed(context.id, DownloadError.OutputWriteError)
+                return
             }
             downloadChunks()
         } catch (ex: Exception) {

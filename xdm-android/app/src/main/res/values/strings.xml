@@ -180,6 +180,7 @@
     <string name="notify_completed">Download complete. Tap to open.</string>
     <string name="notify_paused_title">Downloads paused</string>
     <string name="notify_paused_body">Android paused downloads after running a long time in the background. Tap to continue.</string>
+    <string name="error_needs_permission">XDM needs storage access to save here. Tap to allow it.</string>
     <string name="error_needs_grant">XDM can\'t write to this folder. Tap to choose it in the system picker and allow access.</string>
     <string name="error_disk">Could not write the file. The storage may be full or removed.</string>
     <string name="error_network">Network error. Retry when you\'re online.</string>

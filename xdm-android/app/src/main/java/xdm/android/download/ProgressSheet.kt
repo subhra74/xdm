@@ -185,7 +185,10 @@ class ProgressSheet private constructor(private val activity: Activity, private 
 
         if (rec.status == RecordStatus.ERROR) {
             val folder = downloads.targetFolderOf(id)
-            error.text = Notifications.errorText(activity, downloads.host.ui.error(id), folder != null && downloads.storage.needsGrant(folder))
+            error.text = Notifications.errorText(
+                activity, downloads.host.ui.error(id),
+                folder != null && downloads.storage.needsGrant(folder), folder != null && downloads.storage.needsPermission(folder),
+            )
             error.visibility = View.VISIBLE
         } else {
             error.visibility = View.GONE

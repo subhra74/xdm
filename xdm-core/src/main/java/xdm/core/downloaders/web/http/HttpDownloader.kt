@@ -12,6 +12,7 @@ import xdm.core.downloaders.web.loadState
 import xdm.core.network.http.HttpResponse
 import xdm.core.network.http.PoolingHttpClient
 import xdm.core.network.http.impl.HttpClientImpl
+import xdm.core.storage.prepareForWriting
 import xdm.core.util.Logger
 import xdm.core.util.CoreUtils
 import java.net.Proxy
@@ -205,9 +206,9 @@ class HttpDownloaderTask : ChunkController {
         startRequested.set(true)
         Thread {
             context.downloadHost.onDownloadActivated(context.id)
-            // The part file is written straight into the target folder, so it has to exist before the
-            // first write. Failing here surfaces as a write error on that first write.
-            context.partFile.folder.create()
+            // The part file is written straight into the target folder: make sure that works before
+            // connecting, so a refused folder fails at once and not as a disk error on the first write.
+            if (!targetWritable()) return@Thread
             context.fillsGaps = context.partFile.folder.fillsGaps()
             val id = CoreUtils.uniqueId()
             val chunk1 = Chunk(
@@ -240,6 +241,8 @@ class HttpDownloaderTask : ChunkController {
             if (context.completed.get() || context.chunks.values.all { it.status.get() == ChunkStatus.Finished }) {
                 finishDownload()
             } else {
+                // The folder may have been refused since the pause (permission taken back, card removed).
+                if (!targetWritable()) return@Thread
                 context.fillsGaps = context.partFile.folder.fillsGaps()
                 val size = context.totalSize
                 // Paused while the part file was being filled: go on filling from where it got to.
@@ -250,6 +253,14 @@ class HttpDownloaderTask : ChunkController {
                 if (filling) startAllocation()
             }
         }.start()
+    }
+
+    /** False after reporting [DownloadError.OutputWriteError] when the target folder refuses writes. */
+    private fun targetWritable(): Boolean {
+        if (context.partFile.folder.prepareForWriting()) return true
+        context.httpClient.close()
+        context.downloadHost.onDownloadFailed(context.id, DownloadError.OutputWriteError)
+        return false
     }
 
     override fun deleteTemp() {

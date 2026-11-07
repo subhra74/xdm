@@ -154,7 +154,9 @@ class AndroidUiSink(private val context: Context, private val storage: AndroidSt
         val downloads = Downloads.instance
         val rec = downloads.store.getById(id) ?: return
         val folder = downloads.targetFolderOf(id)
-        Notifications.failed(context, id, rec.fileName, error, folder != null && storage.needsGrant(folder))
+        Notifications.failed(
+            context, id, rec.fileName, error, folder != null && storage.needsGrant(folder), folder != null && storage.needsPermission(folder),
+        )
     }
 
     override fun spaceWarning(folder: String, needed: Long, free: Long, isTempFolder: Boolean) =

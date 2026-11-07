@@ -86,6 +86,8 @@ class AndroidStorage(private val context: Context) : Storage {
      * Whether files can be written in [path] with `java.io` as this app: on Android
      * 11+ only in `Download/` and `Documents/` of a volume and this app's own folder; before that the
      * phone's shared storage with the storage permission, and only the app's own folder on an SD card.
+     * Before 11 both storage permissions are needed: Android 7–10 mounts the writable view of shared
+     * storage only when reading is allowed too, so write alone still refuses every write.
      */
     fun pathWritable(path: String): Boolean {
         val v = StorageVolumes.forPath(volumes(), path) ?: return true // app-private storage
@@ -94,8 +96,7 @@ class AndroidStorage(private val context: Context) : Storage {
             val top = v.relative(path).substringBefore('/')
             return top == "Download" || top == "Documents"
         }
-        return v.primary && context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-                PackageManager.PERMISSION_GRANTED
+        return v.primary && STORAGE_PERMISSIONS.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     }
 
     /**
@@ -107,6 +108,18 @@ class AndroidStorage(private val context: Context) : Storage {
         if (location.startsWith("content:")) return grants.trees().none { location.startsWith(it.uri.toString()) }
         if (safFolderFor(location) != null) return false
         return location in refused || !pathWritable(location)
+    }
+
+    /**
+     * True when [location] is on the phone's own shared storage on Android 7–10 and the storage
+     * permission (read and write) is missing: asking for it again is the one-tap fix, rather than
+     * picking the folder in the system picker.
+     */
+    fun needsPermission(location: String): Boolean {
+        if (Build.VERSION.SDK_INT >= 30 || location.startsWith("content:")) return false
+        val v = StorageVolumes.forPath(volumes(), location) ?: return false
+        if (!v.primary || v.appDir?.let { location == it.path || location.startsWith(it.path + "/") } == true) return false
+        return STORAGE_PERMISSIONS.any { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
     }
 
     internal fun isSafOnly(path: String) = path in safOnly
@@ -125,6 +138,9 @@ class AndroidStorage(private val context: Context) : Storage {
 
     companion object {
         const val TAG = "XdmStorage"
+
+        /** Shared storage on Android 7–10 needs both: writes are refused unless reading is allowed too. */
+        val STORAGE_PERMISSIONS = arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 }
 
@@ -171,7 +187,12 @@ private class PathFolder(private val storage: AndroidStorage, private val path: 
 
     override fun exists(): Boolean = local.exists() || (saf()?.exists() == true)
 
-    override fun create(): Boolean = (!onSaf() && local.create()) || (saf()?.create() == true)
+    override fun create(): Boolean {
+        if ((!onSaf() && local.create()) || saf()?.create() == true) return true
+        // Refused with no grant to fall back on: the UI then asks the user to pick the folder.
+        if (saf() == null) storage.markRefused(path)
+        return false
+    }
 
     /** A file another app holds (or ours before a reinstall) is invisible to paths on 11+; SAF sees it. */
     override fun length(name: String): Long {

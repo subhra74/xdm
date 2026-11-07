@@ -109,8 +109,9 @@ object Notifications {
     }
 
     /** What went wrong, in words; also shown by the progress sheet. */
-    fun errorText(context: Context, error: DownloadError?, needsGrant: Boolean): String = context.getString(
+    fun errorText(context: Context, error: DownloadError?, needsGrant: Boolean, needsPermission: Boolean = false): String = context.getString(
         when {
+            needsPermission -> R.string.error_needs_permission
             needsGrant -> R.string.error_needs_grant
             error == DownloadError.DiskSpaceError -> R.string.error_disk
             error == DownloadError.NetworkError -> R.string.error_network
@@ -120,8 +121,8 @@ object Notifications {
         }
     )
 
-    fun failed(context: Context, id: Long, fileName: String, error: DownloadError, needsGrant: Boolean) {
-        val text = errorText(context, error, needsGrant)
+    fun failed(context: Context, id: Long, fileName: String, error: DownloadError, needsGrant: Boolean, needsPermission: Boolean = false) {
+        val text = errorText(context, error, needsGrant, needsPermission)
         val n = builder(context, CHANNEL_PROBLEMS)
             .setSmallIcon(R.drawable.ic_download)
             .setContentTitle(fileName)

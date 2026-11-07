@@ -33,6 +33,7 @@ import xdm.android.settings.KeepRunning
 import xdm.android.settings.SettingsScreen
 import xdm.android.settings.StartupChecks
 import xdm.manager.RecordStatus
+import xdm.android.storage.AndroidStorage
 import xdm.android.storage.DocIds
 import xdm.android.storage.FolderPicker
 import xdm.android.storage.FolderPickerHost
@@ -248,7 +249,11 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
      */
     private fun requestPermissions(): Boolean {
         val wanted = ArrayList<String>()
-        if (Build.VERSION.SDK_INT <= 29) wanted.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        // Both: Android 7–10 gives the writable view of shared storage only when reading is allowed too.
+        if (Build.VERSION.SDK_INT <= 29) {
+            wanted.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+            wanted.add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
         if (Build.VERSION.SDK_INT >= 33) wanted.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = wanted.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) return false
@@ -258,6 +263,22 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_STORAGE) {
+            val id = permissionFor ?: return
+            permissionFor = null
+            val folder = AppServices.downloads.targetFolderOf(id) ?: return
+            when {
+                grantResults.isNotEmpty() && grantResults.all { it == PackageManager.PERMISSION_GRANTED } -> {
+                    // Android remounts storage for the running app, so the download can write at once.
+                    AppServices.downloads.storage.clearRefused(folder)
+                    Notifications.cancel(this, id)
+                    xdm.android.download.MobileData.resume(this, listOf(id)) { AppServices.downloads.manager.resumeDownload(it) }
+                }
+                // Denied for good: the system won't ask again, so the folder picker is the way left.
+                permissions.any { !shouldShowRequestPermissionRationale(it) } -> pickFolderFor(id, folder)
+            }
+            return
+        }
         if (requestCode == REQUEST_PERMISSIONS && startupChecksPending) {
             startupChecksPending = false
             StartupChecks.show(this)
@@ -266,13 +287,28 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
 
     override fun pickFolder(initialDocId: String?, callback: (Uri?) -> Unit) = folderPicker.pick(initialDocId, callback)
 
+    /** The download waiting for the storage permission [grantFolderFor] asked for. */
+    private var permissionFor: Long? = null
+
     /**
-     * XDM can't write download [id]'s folder (refused, or files left by an earlier install): asks the user to
-     * pick it in the system picker, then resumes the download through that grant.
+     * XDM can't write download [id]'s folder. On Android 7–10, when the storage permission is what's
+     * missing, asks for it again and resumes once allowed; if it is denied for good, or the folder needs a
+     * grant for other reasons (an SD card, Android 11+, files left by an earlier install), asks the user to
+     * pick the folder in the system picker, then resumes the download through that grant.
      */
     fun grantFolderFor(id: Long) {
         val downloads = AppServices.downloads
         val folder = downloads.targetFolderOf(id) ?: return
+        if (downloads.storage.needsPermission(folder) && permissionFor == null) {
+            permissionFor = id
+            requestPermissions(AndroidStorage.STORAGE_PERMISSIONS, REQUEST_STORAGE)
+            return
+        }
+        pickFolderFor(id, folder)
+    }
+
+    private fun pickFolderFor(id: Long, folder: String) {
+        val downloads = AppServices.downloads
         val docId = if (folder.startsWith("content:")) null else DocIds.forPath(downloads.storage.volumes(), folder)
         Toast.makeText(this, R.string.folder_pick_hint, Toast.LENGTH_LONG).show()
         pickFolder(docId) { uri ->
@@ -351,5 +387,6 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
         const val STATE_TAB = "tab"
         const val STATE_SETTINGS = "settings"
         const val REQUEST_PERMISSIONS = 7102
+        const val REQUEST_STORAGE = 7103
     }
 }
