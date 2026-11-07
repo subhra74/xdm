@@ -5,7 +5,6 @@
 package xdm.core.media.muxer.transmux.es
 
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 
 /**
@@ -120,7 +119,7 @@ class OpusReader(private val sink: SampleSink, channelConfigCode: Int?) : Elemen
             if (nextPtsTicks == Long.MIN_VALUE) nextPtsTicks = 0
 
             val fileOffset = sink.writeSampleData(data, p, auSize)
-            track.samples.add(Sample(fileOffset, auSize, nextPtsTicks, nextPtsTicks, true))
+            track.samples.add(fileOffset, auSize, nextPtsTicks, nextPtsTicks, true)
             nextPtsTicks += samples
             i = p + auSize
         }

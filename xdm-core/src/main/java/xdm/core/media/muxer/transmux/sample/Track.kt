@@ -10,7 +10,7 @@ package xdm.core.media.muxer.transmux.sample
  * MP4 timescale, and the list of staged [Sample]s. The MP4 writer turns this into a `trak`.
  */
 class Track(val codec: Codec) {
-    val samples = ArrayList<Sample>()
+    val samples = SampleTable()
 
     /** MP4 media timescale. Video: 90000 (TS clock). Audio: sampling rate. */
     var timescale: Int = 90000
@@ -107,7 +107,7 @@ class Track(val codec: Codec) {
         }
     }
 
-    fun durationTicks(): Long = samples.sumOf { it.durationTicks }
+    fun durationTicks(): Long { var sum = 0L; for (i in 0 until samples.size) sum += samples.duration(i); return sum }
 
     /** 1-based stsd index of [entry], registering it as a further sample entry if unseen. */
     fun descriptionIndexFor(entry: ByteArray): Int {

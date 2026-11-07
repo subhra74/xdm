@@ -7,7 +7,6 @@ package xdm.core.media.muxer.transmux.es
 import xdm.core.media.muxer.transmux.io.ParsableBitArray
 import xdm.core.media.muxer.transmux.mp4.SampleEntries
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 import xdm.core.util.Logger
 
@@ -100,7 +99,7 @@ class AdtsReader(private val sink: SampleSink) : ElementaryStreamReader {
             if (rawLen > 0) {
                 val fileOffset = sink.writeSampleData(buf, rawStart, rawLen)
                 val ts = clock.current()
-                track.samples.add(Sample(fileOffset, rawLen, ts, ts, true).also { it.sampleDescriptionIndex = descriptionIndex })
+                track.samples.add(fileOffset, rawLen, ts, ts, true, descriptionIndex)
                 clock.advance(samples, rate, timescale)
             }
             i += frameLength

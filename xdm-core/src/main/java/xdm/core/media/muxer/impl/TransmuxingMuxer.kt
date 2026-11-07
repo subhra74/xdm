@@ -13,6 +13,7 @@ import xdm.core.media.muxer.transmux.mkv.MatroskaDemuxer
 import xdm.core.media.muxer.transmux.mkv.MkvWriter
 import xdm.core.media.muxer.transmux.mp4.Mp4Writer
 import xdm.core.media.muxer.transmux.mp4.presentationStart
+import xdm.core.media.muxer.transmux.sample.SampleSpill
 import xdm.core.media.muxer.transmux.packed.PackedAudioDemuxer
 import xdm.core.media.muxer.transmux.sample.Track
 import xdm.core.media.muxer.transmux.ts.TsDemuxer
@@ -118,6 +119,8 @@ class TransmuxingMuxer(@Suppress("UNUSED_PARAMETER") appDir: String) : Muxer {
         val writer: ContainerWriter =
             if (output.name.endsWith(".mkv", ignoreCase = true)) MkvWriter(output, tempDir) { stopFlag.get() }
             else Mp4Writer(output, repairTimeline = discontinuous)
+        // Sample records of long streams spill to scratch files here; dropped when muxing ends.
+        val spill = SampleSpill.open(File(tempDir))
         return try {
             val tracks = body(writer)
             if (stopFlag.get()) { writer.abort(); false }
@@ -137,6 +140,8 @@ class TransmuxingMuxer(@Suppress("UNUSED_PARAMETER") appDir: String) : Muxer {
                 lastError = ex
             }
             false
+        } finally {
+            spill.close()
         }
     }
 

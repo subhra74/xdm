@@ -14,7 +14,7 @@ import xdm.core.media.muxer.transmux.es.H264Reader
 import xdm.core.media.muxer.transmux.es.H265Reader
 import xdm.core.media.muxer.transmux.mp4.presentationEnd
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
+import xdm.core.media.muxer.transmux.sample.SampleTable
 import xdm.core.media.muxer.transmux.ts.TsDemuxer
 import java.io.ByteArrayOutputStream
 import kotlin.random.Random
@@ -337,9 +337,9 @@ class TestTsPesLayouts {
     @Test
     fun presentationEndCoversReorderedTail() {
         // I P B B decode order; pts runs two frames ahead at the end.
-        val samples = listOf(0L to 6000L, 3000L to 15000L, 6000L to 9000L, 9000L to 12000L).map { (dts, pts) ->
-            Sample(0, 1, pts, dts, false).also { it.durationTicks = 3000 }
-        }
+        val samples = SampleTable()
+        for ((dts, pts) in listOf(0L to 6000L, 3000L to 15000L, 6000L to 9000L, 9000L to 12000L)) samples.add(0, 1, pts, dts, false)
+        samples.deriveDurations() // 3000 each
         // Presented: pts 6000..15000 + 3000 => ends 18000 - first dts 0 = 18000; decode span is only 12000.
         assertEquals(18000L, presentationEnd(samples), "edit must reach the last presented frame's end")
     }

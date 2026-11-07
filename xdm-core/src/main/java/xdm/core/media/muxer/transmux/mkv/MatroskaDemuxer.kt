@@ -222,7 +222,7 @@ class MatroskaDemuxer(private val sink: SampleSink) {
             if (sz <= 0) continue
             val outOffset = copyFrame(offset, sz, scratch)
             val pts = basePtsMs + i * frameDurMs
-            state.track.samples.add(Sample(outOffset, sz, pts, pts, keyframe))
+            state.track.samples.add(outOffset, sz, pts, pts, keyframe)
             offset += sz
         }
     }

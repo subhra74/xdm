@@ -7,7 +7,6 @@ package xdm.core.media.muxer.transmux.es
 import xdm.core.media.muxer.transmux.io.ParsableBitArray
 import xdm.core.media.muxer.transmux.mp4.SampleEntries
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 import xdm.core.util.Logger
 
@@ -114,7 +113,7 @@ class DtsReader(private val sink: SampleSink) : ElementaryStreamReader {
     private fun emitUnit() {
         if (unit.size == 0) return
         val at = sink.writeSampleData(unit.buffer, 0, unit.size)
-        track.samples.add(Sample(at, unit.size, unitTs, unitTs, true).also { it.sampleDescriptionIndex = unitDescription })
+        track.samples.add(at, unit.size, unitTs, unitTs, true, unitDescription)
         unit.reset()
     }
 

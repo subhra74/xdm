@@ -6,7 +6,8 @@ package xdm.core.media.muxer.transmux.mp4
 
 import xdm.core.media.muxer.transmux.ContainerWriter
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
+import xdm.core.media.muxer.transmux.sample.SampleTable
+import xdm.core.media.muxer.transmux.sample.upperMedian
 import xdm.core.media.muxer.transmux.sample.Track
 import xdm.core.storage.LocalStorage
 import xdm.core.storage.StorageFile
@@ -18,7 +19,8 @@ import java.io.BufferedOutputStream
  *
  * Layout: `ftyp` then a streaming `mdat` (64-bit largesize) then `moov`. Sample bytes are appended
  * to mdat as the demuxer produces them (this class is the [SampleSink]); only lightweight sample
- * records are kept in memory, so the `moov` sample tables can be built in one pass at the end.
+ * records are kept (in [xdm.core.media.muxer.transmux.sample.SampleTable]s, spilled to scratch files
+ * for long streams), and the `moov` sample tables are streamed from them at the end.
  * Each sample is emitted as its own MP4 chunk, which correctly handles audio/video interleaving.
  */
 class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boolean = false) : ContainerWriter {
@@ -58,8 +60,10 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
             return false
         }
         val mdatEnd = position
+        // Streamed: the sample tables are written from the tracks' sample tables as they go out.
         val moov = buildMoov(usable)
-        writeRaw(moov)
+        moov.writeTo(bos)
+        position += moov.totalSize()
         bos.flush()
 
         // Patch the mdat largesize. Forced before the publish rename: the segments are deleted once the
@@ -112,7 +116,7 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
         val trackDurationMovie: Long
     )
 
-    private fun buildMoov(tracks: List<Track>): ByteArray {
+    private fun buildMoov(tracks: List<Track>): BoxBuf {
         // A/V sync: each track's content becomes visible at its earliest PTS (not its first DTS,
         // which precedes it by the B-frame reorder delay). Align tracks on that, then let the edit
         // list skip the reorder delay inside each track.
@@ -127,8 +131,8 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
             // durations from successive DTS deltas (repairing discontinuity gaps when enabled).
             assignSampleDurations(t.samples, repairTimeline && !sectionsAligned)
 
-            val mediaDuration = t.samples.sumOf { it.durationTicks }
-            val mediaTime = (startPts[idx] - t.samples[0].dts).coerceIn(0, mediaDuration)
+            val mediaDuration = t.durationTicks()
+            val mediaTime = (startPts[idx] - t.samples.dts(0)).coerceIn(0, mediaDuration)
             val presentedDuration = (presentationEnd(t.samples) - mediaTime).coerceAtLeast(0)
             val startSec = startPts[idx].toDouble() / t.timescale
             val emptyEditMovie = ((startSec - globalStartSec) * movieTimescale).toLong().coerceAtLeast(0)
@@ -144,7 +148,7 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
             writeMvhd(this, movieDuration, plans.size + 1)
             for (p in plans) writeTrak(this, p)
         }
-        return buf.toByteArray()
+        return buf
     }
 
     private fun toMovieUnitsCeil(mediaTicks: Long, mediaTimescale: Int): Long =
@@ -266,40 +270,9 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
             writeStts(this, t)
             writeCtts(this, t)
             if (t.codec.isVideo) writeStss(this, t)
-            // stsc: one sample per chunk; a new run wherever the sample description changes.
-            box("stsc") {
-                fullBoxHeader(0, 0)
-                val runs = ArrayList<IntArray>() // [first_chunk, sample_desc_index]
-                for ((i, s) in t.samples.withIndex()) {
-                    if (runs.isEmpty() || runs.last()[1] != s.sampleDescriptionIndex) {
-                        runs.add(intArrayOf(i + 1, s.sampleDescriptionIndex))
-                    }
-                }
-                u32(runs.size)
-                for ((firstChunk, descIndex) in runs) { u32(firstChunk); u32(1); u32(descIndex) }
-            }
-            // stsz
-            box("stsz") {
-                fullBoxHeader(0, 0)
-                u32(0)                      // sample_size = 0 (varying)
-                u32(t.samples.size)
-                for (s in t.samples) u32(s.size.toLong())
-            }
-            // stco / co64
-            val needs64 = t.samples.any { it.fileOffset > 0xFFFFFFFFL }
-            if (needs64) {
-                box("co64") {
-                    fullBoxHeader(0, 0)
-                    u32(t.samples.size)
-                    for (s in t.samples) u64(s.fileOffset)
-                }
-            } else {
-                box("stco") {
-                    fullBoxHeader(0, 0)
-                    u32(t.samples.size)
-                    for (s in t.samples) u32(s.fileOffset)
-                }
-            }
+            writeStsc(this, t)
+            writeStsz(this, t)
+            writeStco(this, t)
         }
     }
 
@@ -320,60 +293,142 @@ class Mp4Writer(private val output: StorageFile, private val repairTimeline: Boo
         }
     }
 
+    // The tables below are counted in one pass and streamed in a second (see BoxBuf.deferred), so
+    // neither the tables nor their run lists are held in memory.
+
     private fun writeStts(buf: BoxBuf, t: Track) {
         // Run-length encode equal durations.
-        val counts = ArrayList<Long>()
-        val deltas = ArrayList<Long>()
-        for (s in t.samples) {
-            val d = s.durationTicks
-            if (deltas.isNotEmpty() && deltas.last() == d) {
-                counts[counts.size - 1] = counts.last() + 1
-            } else {
-                deltas.add(d); counts.add(1)
-            }
+        val s = t.samples
+        val n = s.size
+        var runs = 0
+        var last = 0L
+        for (i in 0 until n) {
+            val d = s.duration(i)
+            if (i == 0 || d != last) { runs++; last = d }
         }
         buf.box("stts") {
             fullBoxHeader(0, 0)
-            u32(deltas.size)
-            for (i in deltas.indices) { u32(counts[i]); u32(deltas[i]) }
+            u32(runs)
+            deferred(8L * runs) { out ->
+                var count = 0L
+                var delta = 0L
+                for (i in 0 until n) {
+                    val d = s.duration(i)
+                    if (count > 0 && d == delta) count++
+                    else {
+                        if (count > 0) { out.u32(count); out.u32(delta) }
+                        delta = d; count = 1
+                    }
+                }
+                if (count > 0) { out.u32(count); out.u32(delta) }
+            }
         }
     }
 
     private fun writeCtts(buf: BoxBuf, t: Track) {
-        val base = t.samples[0].dts
+        val s = t.samples
+        val n = s.size
         var any = false
-        val counts = ArrayList<Long>()
-        val offsets = ArrayList<Int>()
-        for (s in t.samples) {
-            val cts = (s.pts - s.dts).toInt()
+        var negative = false
+        var runs = 0
+        var last = 0
+        for (i in 0 until n) {
+            val cts = (s.pts(i) - s.dts(i)).toInt()
             if (cts != 0) any = true
-            if (offsets.isNotEmpty() && offsets.last() == cts) {
-                counts[counts.size - 1] = counts.last() + 1
-            } else {
-                offsets.add(cts); counts.add(1)
-            }
+            if (cts < 0) negative = true
+            if (i == 0 || cts != last) { runs++; last = cts }
         }
         if (!any) return
         buf.box("ctts") {
             // Version 1 (signed offsets) only when one is negative, as ffmpeg does; version 0 otherwise.
-            fullBoxHeader(if (offsets.any { it < 0 }) 1 else 0, 0)
-            u32(offsets.size)
-            for (i in offsets.indices) { u32(counts[i]); u32(offsets[i]) }
+            fullBoxHeader(if (negative) 1 else 0, 0)
+            u32(runs)
+            deferred(8L * runs) { out ->
+                var count = 0L
+                var offset = 0
+                for (i in 0 until n) {
+                    val cts = (s.pts(i) - s.dts(i)).toInt()
+                    if (count > 0 && cts == offset) count++
+                    else {
+                        if (count > 0) { out.u32(count); out.u32(offset) }
+                        offset = cts; count = 1
+                    }
+                }
+                if (count > 0) { out.u32(count); out.u32(offset) }
+            }
         }
-        @Suppress("UNUSED_EXPRESSION") base
     }
 
     private fun writeStss(buf: BoxBuf, t: Track) {
-        val keys = ArrayList<Int>()
-        for (i in t.samples.indices) if (t.samples[i].isKeyframe) keys.add(i + 1)
-        if (keys.size == t.samples.size) return // all sync -> omit
-        // No keyframe found: an absent stss would declare every sample a sync point (seeking into
-        // P-frames); decoding can only start at the beginning, so list just the first sample.
-        if (keys.isEmpty()) keys.add(1)
+        val s = t.samples
+        val n = s.size
+        var keys = 0
+        for (i in 0 until n) if (s.isKeyframe(i)) keys++
+        if (keys == n) return // all sync -> omit
         buf.box("stss") {
             fullBoxHeader(0, 0)
-            u32(keys.size)
-            for (k in keys) u32(k.toLong())
+            if (keys == 0) {
+                // No keyframe found: an absent stss would declare every sample a sync point (seeking into
+                // P-frames); decoding can only start at the beginning, so list just the first sample.
+                u32(1); u32(1)
+            } else {
+                u32(keys)
+                deferred(4L * keys) { out -> for (i in 0 until n) if (s.isKeyframe(i)) out.u32(i + 1) }
+            }
+        }
+    }
+
+    /** One sample per chunk; a new run wherever the sample description changes. */
+    private fun writeStsc(buf: BoxBuf, t: Track) {
+        val s = t.samples
+        val n = s.size
+        var runs = 0
+        var last = -1
+        for (i in 0 until n) {
+            val d = s.descriptionIndex(i)
+            if (d != last) { runs++; last = d }
+        }
+        buf.box("stsc") {
+            fullBoxHeader(0, 0)
+            u32(runs)
+            deferred(12L * runs) { out ->
+                var prev = -1
+                for (i in 0 until n) {
+                    val d = s.descriptionIndex(i)
+                    if (d != prev) { out.u32(i + 1); out.u32(1); out.u32(d); prev = d } // first_chunk, samples, desc
+                }
+            }
+        }
+    }
+
+    private fun writeStsz(buf: BoxBuf, t: Track) {
+        val s = t.samples
+        val n = s.size
+        buf.box("stsz") {
+            fullBoxHeader(0, 0)
+            u32(0)                      // sample_size = 0 (varying)
+            u32(n)
+            deferred(4L * n) { out -> for (i in 0 until n) out.u32(s.sampleSize(i)) }
+        }
+    }
+
+    private fun writeStco(buf: BoxBuf, t: Track) {
+        val s = t.samples
+        val n = s.size
+        var needs64 = false
+        for (i in 0 until n) if (s.fileOffset(i) > 0xFFFFFFFFL) { needs64 = true; break }
+        if (needs64) {
+            buf.box("co64") {
+                fullBoxHeader(0, 0)
+                u32(n)
+                deferred(8L * n) { out -> for (i in 0 until n) out.u64(s.fileOffset(i)) }
+            }
+        } else {
+            buf.box("stco") {
+                fullBoxHeader(0, 0)
+                u32(n)
+                deferred(4L * n) { out -> for (i in 0 until n) out.u32(s.fileOffset(i)) }
+            }
         }
     }
 
@@ -393,24 +448,25 @@ private const val REORDER_WINDOW = 64
  * Earliest presentation time among the first samples in decode order. Only the leading window is
  * scanned: later samples may sit on a reset timeline after a discontinuity.
  */
-internal fun presentationStart(samples: List<Sample>): Long {
+internal fun presentationStart(samples: SampleTable): Long {
     var min = Long.MAX_VALUE
-    for (i in 0 until minOf(samples.size, REORDER_WINDOW)) min = minOf(min, samples[i].pts)
+    for (i in 0 until minOf(samples.size, REORDER_WINDOW)) min = minOf(min, samples.pts(i))
     return min
 }
 
 /**
  * End of the last presented sample on the written timeline (decode times are the running sum of
- * [Sample.durationTicks], composition adds pts - dts), in media ticks from the first sample's DTS.
+ * [SampleTable.duration], composition adds pts - dts), in media ticks from the first sample's DTS.
  * With B-frames the last frames in decode order are presented after the last DTS, so an edit that
  * ended at the decode duration would cut them off.
  */
-internal fun presentationEnd(samples: List<Sample>): Long {
+internal fun presentationEnd(samples: SampleTable): Long {
     var decodeTime = 0L
     var end = 0L
-    for (s in samples) {
-        end = maxOf(end, decodeTime + (s.pts - s.dts) + s.durationTicks)
-        decodeTime += s.durationTicks
+    for (i in 0 until samples.size) {
+        val d = samples.duration(i)
+        end = maxOf(end, decodeTime + (samples.pts(i) - samples.dts(i)) + d)
+        decodeTime += d
     }
     return end
 }
@@ -451,11 +507,7 @@ internal fun alignSections(tracks: List<Track>): Boolean {
         for ((i, t) in usable.withIndex()) {
             val from = starts[i][k]
             val to = starts[i].getOrElse(k + 1) { t.samples.size }
-            val ticks = Math.round(shift * t.timescale)
-            for (j in from until to) {
-                t.samples[j].pts += ticks
-                t.samples[j].dts += ticks
-            }
+            t.samples.shift(from, to, Math.round(shift * t.timescale))
             end = maxOf(end, sectionEnd(t, from, to))
         }
         previousEnd = end
@@ -463,33 +515,39 @@ internal fun alignSections(tracks: List<Track>): Boolean {
     return true
 }
 
+/** Upper median of the positive DTS steps into the samples [from, to) (each from the one before), or -1. */
+private fun typicalStep(samples: SampleTable, from: Int, to: Int): Long = upperMedian { sink ->
+    for (k in from until to) {
+        val d = samples.dts(k) - samples.dts(k - 1)
+        if (d > 0) sink.accept(d)
+    }
+}
+
 /** Indices where each section of [samples] starts: 0, then every timestamp jump. */
-private fun sectionStarts(samples: List<Sample>): List<Int> {
-    val deltas = (1 until samples.size).map { samples[it].dts - samples[it - 1].dts }
-    val positives = deltas.filter { it > 0 }.sorted()
-    if (positives.isEmpty()) return listOf(0)
-    val typical = positives[positives.size / 2]
+private fun sectionStarts(samples: SampleTable): List<Int> {
+    val typical = typicalStep(samples, 1, samples.size)
+    if (typical < 0) return listOf(0)
     val out = arrayListOf(0)
-    for ((k, d) in deltas.withIndex()) if (d < 0 || d > typical * DISCONTINUITY_GAP_FACTOR) out += k + 1
+    for (k in 1 until samples.size) {
+        val d = samples.dts(k) - samples.dts(k - 1)
+        if (d < 0 || d > typical * DISCONTINUITY_GAP_FACTOR) out += k
+    }
     return out
 }
 
 /** Earliest PTS among the first samples of the section [from, to). */
-private fun sectionFirstPresented(samples: List<Sample>, from: Int, to: Int): Long {
+private fun sectionFirstPresented(samples: SampleTable, from: Int, to: Int): Long {
     var min = Long.MAX_VALUE
-    for (j in from until minOf(to, from + REORDER_WINDOW)) min = minOf(min, samples[j].pts)
+    for (j in from until minOf(to, from + REORDER_WINDOW)) min = minOf(min, samples.pts(j))
     return min
 }
 
 /** Seconds at which the section [from, to) of [t] stops being presented: its latest PTS plus one frame. */
 private fun sectionEnd(t: Track, from: Int, to: Int): Double {
     var maxPts = Long.MIN_VALUE
-    for (j in maxOf(from, to - REORDER_WINDOW) until to) maxPts = maxOf(maxPts, t.samples[j].pts)
+    for (j in maxOf(from, to - REORDER_WINDOW) until to) maxPts = maxOf(maxPts, t.samples.pts(j))
     // One frame: the section's typical DTS step.
-    val step = if (to - from >= 2) {
-        val d = (from + 1 until to).map { t.samples[it].dts - t.samples[it - 1].dts }.filter { it > 0 }.sorted()
-        if (d.isEmpty()) 0 else d[d.size / 2]
-    } else 0
+    val step = if (to - from >= 2) typicalStep(t.samples, from + 1, to).coerceAtLeast(0) else 0
     return (maxPts + step).toDouble() / t.timescale
 }
 
@@ -497,37 +555,26 @@ private fun sectionEnd(t: Track, from: Int, to: Int): Double {
 private const val DISCONTINUITY_GAP_FACTOR = 8
 
 /**
- * Fills in each sample's [Sample.durationTicks] from successive DTS deltas.
+ * Derives each sample's duration ([SampleTable.duration]) from successive DTS deltas.
  *
  * When [repairTimeline] is true (the manifest signalled a discontinuity), inter-sample gaps that
  * are negative or implausibly large — the artefact of a mid-stream timestamp reset — are replaced
  * with the track's typical (median) frame duration, so the output timeline stays monotonic and
  * continuous across the boundary. When false, behaviour is unchanged (negative gaps clamp to 0,
- * legitimate large gaps are preserved).
+ * legitimate large gaps are preserved). The last sample reuses the previous duration (or 1).
  */
-internal fun assignSampleDurations(samples: List<Sample>, repairTimeline: Boolean) {
-    val n = samples.size
-    if (n == 0) return
-    val base = samples[0].dts
-    for (i in 0 until n) {
-        val cur = samples[i].dts - base
-        val durTo = if (i < n - 1) (samples[i + 1].dts - base) - cur else -1L
-        samples[i].durationTicks = durTo
+internal fun assignSampleDurations(samples: SampleTable, repairTimeline: Boolean) {
+    if (samples.isEmpty()) return
+    if (!repairTimeline) {
+        samples.deriveDurations()
+        return
     }
-    // Last sample: reuse previous duration (or 1) since there's no following DTS.
-    if (n >= 2) samples[n - 1].durationTicks = samples[n - 2].durationTicks
-    else samples[n - 1].durationTicks = 1
-
-    if (repairTimeline) {
-        val positives = samples.mapNotNull { if (it.durationTicks > 0) it.durationTicks else null }.sorted()
-        if (positives.isNotEmpty()) {
-            val typical = positives[positives.size / 2]
-            val threshold = typical * DISCONTINUITY_GAP_FACTOR
-            for (i in 0 until n) {
-                val d = samples[i].durationTicks
-                if (d < 0 || d > threshold) samples[i].durationTicks = typical
-            }
+    val typical = upperMedian { sink ->
+        for (i in 0 until samples.size) {
+            val d = samples.rawDuration(i)
+            if (d > 0) sink.accept(d)
         }
     }
-    for (i in 0 until n) if (samples[i].durationTicks < 0) samples[i].durationTicks = 0
+    if (typical > 0) samples.deriveDurations(typical, typical * DISCONTINUITY_GAP_FACTOR)
+    else samples.deriveDurations()
 }

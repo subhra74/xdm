@@ -21,7 +21,6 @@ import xdm.core.media.muxer.transmux.mp4.CodecBoxes
 import xdm.core.media.muxer.transmux.mp4.Mp4Writer
 import xdm.core.media.muxer.transmux.mp4.alignSections
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -370,7 +369,7 @@ class TestTsCodecs {
         t.sampleRate = 48000; t.channelCount = 2; t.timescale = 48000; t.audioSpecificConfig = byteArrayOf(0x11, 0x90.toByte())
         for (x in dts) {
             val at = writer.writeSampleData(ByteArray(10), 0, 10)
-            t.samples.add(Sample(at, 10, x, x, true))
+            t.samples.add(at, 10, x, x, true)
         }
     }
 
@@ -389,7 +388,7 @@ class TestTsCodecs {
         t.width = 320; t.height = 240; t.decoderConfigRecord = sc(0xB0) + byteArrayOf(1)
         for ((i, c) in ctsOffsets.withIndex()) {
             val at = writer.writeSampleData(ByteArray(10), 0, 10)
-            t.samples.add(Sample(at, 10, 3000L * i + c, 3000L * i, i == 0))
+            t.samples.add(at, 10, 3000L * i + c, 3000L * i, i == 0)
         }
     }
 
@@ -407,7 +406,7 @@ class TestTsCodecs {
     fun discontinuitySectionsKeepTheirAvOffset() {
         fun track(ts: Int, step: Long, starts: List<Long>, perSection: Int) = Track(Codec.AAC).also { t ->
             t.timescale = ts
-            for (s in starts) for (k in 0 until perSection) t.samples.add(Sample(0, 1, s + k * step, s + k * step, true))
+            for (s in starts) for (k in 0 until perSection) t.samples.add(0, 1, s + k * step, s + k * step, true)
         }
         // Section 2 restarts its clock; there its audio starts 0.1 s after its video.
         val video = track(90_000, 3000, listOf(90_000L, 0L), 100)        // 30 fps

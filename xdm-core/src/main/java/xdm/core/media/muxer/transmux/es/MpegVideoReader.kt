@@ -8,7 +8,6 @@ import xdm.core.media.muxer.transmux.io.ParsableBitArray
 import xdm.core.media.muxer.transmux.mp4.CodecBoxes
 import xdm.core.media.muxer.transmux.mp4.SampleEntries
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 import xdm.core.util.Logger
 
@@ -114,7 +113,7 @@ class MpegVideoReader(private val sink: SampleSink, private val mpeg4: Boolean) 
             if (lastDts != NO_TS && d > lastDts) lastInterval = d - lastDts
             lastPts = p; lastDts = d
             val at = sink.writeSampleData(picture.buffer, 0, picture.size)
-            track.samples.add(Sample(at, picture.size, p, d, keyframe).also { it.sampleDescriptionIndex = descriptionIndex })
+            track.samples.add(at, picture.size, p, d, keyframe, descriptionIndex)
         }
         // Pictures before the first stream header can't be decoded: dropped.
         picture.reset()

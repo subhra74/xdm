@@ -6,7 +6,6 @@ package xdm.core.media.muxer.transmux.es
 
 import xdm.core.media.muxer.transmux.mp4.SampleEntries
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 import xdm.core.util.Logger
 
@@ -105,7 +104,7 @@ class MpegAudioReader(private val sink: SampleSink) : ElementaryStreamReader {
 
             val fileOffset = sink.writeSampleData(buf, i, frame.size)
             val ts = clock.current()
-            track.samples.add(Sample(fileOffset, frame.size, ts, ts, true).also { it.sampleDescriptionIndex = descriptionIndex })
+            track.samples.add(fileOffset, frame.size, ts, ts, true, descriptionIndex)
             clock.advance(frame.samples, rate, timescale)
             i += frame.size
             inSync = true

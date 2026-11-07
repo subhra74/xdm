@@ -7,7 +7,6 @@ package xdm.core.media.muxer.transmux.iso
 import xdm.core.media.muxer.transmux.es.SampleSink
 import xdm.core.media.muxer.transmux.io.ParsableByteArray
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 import xdm.core.util.Logger
 import java.io.RandomAccessFile
@@ -366,8 +365,7 @@ class Mp4Demuxer(private val sink: SampleSink) {
             val isKey = (sFlags and 0x00010000L) == 0L
             val outOffset = copySample(raf, sz, buf)
             state.track.samples.add(
-                Sample(outOffset, sz, state.scale(dts + cto + state.editShift), state.scale(dts + state.editShift), isKey)
-                    .also { it.sampleDescriptionIndex = state.descriptionIndex }
+                outOffset, sz, state.scale(dts + cto + state.editShift), state.scale(dts + state.editShift), isKey, state.descriptionIndex
             )
             dts += dur
             filePos += sz
@@ -461,8 +459,7 @@ class Mp4Demuxer(private val sink: SampleSink) {
             raf.seek(sampleFileOffsets[i])
             val outOffset = copySample(raf, sizes[i], buf)
             track.samples.add(
-                Sample(outOffset, sizes[i], state.scale(dts + cto + state.editShift), state.scale(dts + state.editShift), isKey)
-                    .also { it.sampleDescriptionIndex = state.descriptionIndex }
+                outOffset, sizes[i], state.scale(dts + cto + state.editShift), state.scale(dts + state.editShift), isKey, state.descriptionIndex
             )
             dts += dur
             sttsRem--

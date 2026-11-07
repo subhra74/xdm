@@ -7,7 +7,6 @@ package xdm.core.media.muxer.transmux.es
 import xdm.core.media.muxer.transmux.io.ParsableBitArray
 import xdm.core.media.muxer.transmux.mp4.SampleEntries
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 import xdm.core.util.Logger
 
@@ -86,7 +85,7 @@ class LatmReader(private val sink: SampleSink) : ElementaryStreamReader {
                 }
                 val at = sink.writeSampleData(payload, 0, payload.size)
                 val ts = clock.current()
-                track.samples.add(Sample(at, payload.size, ts, ts, true).also { it.sampleDescriptionIndex = descriptionIndex })
+                track.samples.add(at, payload.size, ts, ts, true, descriptionIndex)
                 clock.advance(samplesPerFrame, rate, timescale)
             }
             i = next

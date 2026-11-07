@@ -85,8 +85,16 @@ class MkvWriter(
         if (plans.isEmpty()) { spoolFile.delete(); return false }
 
         // Normalize all tracks to a common zero so no absolute Matroska timecode is negative.
-        val globalMinMs = plans.minOf { p -> p.track.samples.minOf { msOf(it.pts, p.track.timescale) } }
-        val durationMs = plans.maxOf { p -> p.track.samples.maxOf { endMsOf(it, p.track) } } - globalMinMs
+        var globalMinMs = Long.MAX_VALUE
+        var endMs = Long.MIN_VALUE
+        for (p in plans) {
+            val s = p.track.samples
+            for (i in 0 until s.size) {
+                globalMinMs = minOf(globalMinMs, msOf(s.pts(i), p.track.timescale))
+                endMs = maxOf(endMs, msOf(s.pts(i) + s.duration(i).coerceAtLeast(0), p.track.timescale))
+            }
+        }
+        val durationMs = endMs - globalMinMs
 
         var handle: RandomAccessOutput? = null
         try {
@@ -217,21 +225,22 @@ class MkvWriter(
      * B-frame's reference frames come first) while each block's timestamp is its *presentation*
      * time, so each track keeps its own (decode) order and tracks are interleaved by DTS.
      */
-    private fun interleave(plans: List<TrackPlan>, globalMinMs: Long): List<Entry> {
+    private fun interleave(plans: List<TrackPlan>, globalMinMs: Long): Iterator<Entry> = iterator {
+        // Produced one at a time: a long stream's entries are not all held at once.
         val cursors = IntArray(plans.size)
-        val entries = ArrayList<Entry>(plans.sumOf { it.track.samples.size })
         while (true) {
             var best = -1
             var bestDtsMs = Long.MAX_VALUE
             for ((i, p) in plans.withIndex()) {
-                val s = p.track.samples.getOrNull(cursors[i]) ?: continue
-                val dtsMs = msOf(s.dts, p.track.timescale)
+                val samples = p.track.samples
+                if (cursors[i] >= samples.size) continue
+                val dtsMs = msOf(samples.dts(cursors[i]), p.track.timescale)
                 if (dtsMs < bestDtsMs) { best = i; bestDtsMs = dtsMs }
             }
-            if (best < 0) return entries
+            if (best < 0) return@iterator
             val p = plans[best]
             val s = p.track.samples[cursors[best]++]
-            entries.add(Entry(p, s, msOf(s.pts, p.track.timescale) - globalMinMs))
+            yield(Entry(p, s, msOf(s.pts, p.track.timescale) - globalMinMs))
         }
     }
 
@@ -468,8 +477,6 @@ class MkvWriter(
         val ts = if (timescale > 0) timescale else 1000
         return (ticks * 1000 + ts / 2) / ts
     }
-
-    private fun endMsOf(s: Sample, t: Track): Long = msOf(s.pts + s.durationTicks.coerceAtLeast(0), t.timescale)
 
     private fun writeRaw(bytes: ByteArray) { out.write(bytes); position += bytes.size }
 

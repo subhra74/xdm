@@ -16,7 +16,6 @@ import xdm.core.media.muxer.transmux.es.H265Reader
 import xdm.core.media.muxer.transmux.es.MpegVideoReader
 import xdm.core.media.muxer.transmux.mp4.Mp4Writer
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -141,7 +140,7 @@ class TestFfmpegParity {
         val w = Mp4Writer(f.absolutePath)
         for (k in 0 until 3) {
             val at = w.writeSampleData(ByteArray(16), 0, 16)
-            t.samples.add(Sample(at, 16, 3000L * k, 3000L * k, k == 0))
+            t.samples.add(at, 16, 3000L * k, 3000L * k, k == 0)
         }
         assertTrue(w.finish(listOf(t)), "written")
         return f

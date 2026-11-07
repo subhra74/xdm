@@ -7,7 +7,6 @@ package xdm.core.media.muxer.transmux.es
 import xdm.core.media.muxer.transmux.io.ParsableBitArray
 import xdm.core.media.muxer.transmux.mp4.SampleEntries
 import xdm.core.media.muxer.transmux.sample.Codec
-import xdm.core.media.muxer.transmux.sample.Sample
 import xdm.core.media.muxer.transmux.sample.Track
 import xdm.core.util.Logger
 
@@ -125,7 +124,7 @@ class Ac3Reader(private val sink: SampleSink, eac3: Boolean) : ElementaryStreamR
     private fun emitUnit() {
         if (unit.size == 0) return
         val fileOffset = sink.writeSampleData(unit.buffer, 0, unit.size)
-        track.samples.add(Sample(fileOffset, unit.size, unitTs, unitTs, true).also { it.sampleDescriptionIndex = unitDescription })
+        track.samples.add(fileOffset, unit.size, unitTs, unitTs, true, unitDescription)
         unit.reset()
     }
 

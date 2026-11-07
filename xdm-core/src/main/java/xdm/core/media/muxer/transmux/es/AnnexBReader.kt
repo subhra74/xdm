@@ -4,7 +4,6 @@
 
 package xdm.core.media.muxer.transmux.es
 
-import xdm.core.media.muxer.transmux.sample.Sample
 
 /**
  * Base for H.264/H.265 readers: turns an Annex-B byte stream into MP4 samples (one per access
@@ -146,7 +145,7 @@ abstract class AnnexBReader(protected val sink: SampleSink) : ElementaryStreamRe
         lastPts = pts; lastDts = dts
 
         val fileOffset = sink.writeSampleData(au.buffer, 0, au.size)
-        track.samples.add(Sample(fileOffset, au.size, pts, dts, auKeyframe))
+        track.samples.add(fileOffset, au.size, pts, dts, auKeyframe)
         if (real) {
             provisional.clear()
             lastRealDts = dts
