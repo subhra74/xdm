@@ -165,6 +165,17 @@
         <item quantity="other">Show the video button, %d videos found</item>
     </plurals>
     <string name="video_close_target">Drop here to move the video button into the address bar</string>
+    <string name="cert_error_title">Connection not secure</string>
+    <string name="cert_error_untrusted">The site\'s certificate isn\'t from an authority this phone trusts.</string>
+    <string name="cert_error_expired">The site\'s certificate has expired.</string>
+    <string name="cert_error_not_yet_valid">The site\'s certificate isn\'t valid yet. Check the phone\'s date and time.</string>
+    <string name="cert_error_date">The site\'s certificate has an invalid date. Check the phone\'s date and time.</string>
+    <string name="cert_error_wrong_host">The site\'s certificate is for a different site.</string>
+    <string name="cert_error_invalid">The site\'s certificate isn\'t valid.</string>
+    <string name="cert_error_issuer">Issued by %1$s</string>
+    <string name="cert_error_risk">Someone may be trying to read or change what you send and receive. Go on only if you trust this network and site.</string>
+    <string name="cert_error_proceed">Proceed anyway</string>
+    <string name="cert_error_back">Go back</string>
     <string name="page_crashed">The page stopped working and was reloaded</string>
     <string name="no_app_for_link">No app can open this link</string>
 
@@ -186,6 +197,7 @@
     <string name="error_network">Network error. Retry when you\'re online.</string>
     <string name="error_link_expired">The link expired. Open the page again to get a fresh one.</string>
     <string name="error_output">Could not save the finished file in its folder.</string>
+    <string name="error_tls">Secure connection failed: the site\'s certificate isn\'t trusted.</string>
     <string name="error_generic">Download failed.</string>
     <string name="new_download">New download</string>
     <string name="storage_settings">Storage</string>
@@ -197,6 +209,7 @@
     <string name="action_pause">Pause</string>
     <string name="action_resume">Resume</string>
     <string name="action_retry">Retry</string>
+    <string name="action_retry_ignore_cert">Retry anyway</string>
     <string name="space_warning">%1$s may be too full: the file needs %2$s, %3$s is free</string>
     <string name="action_delete">Remove from list</string>
     <string name="action_delete_file">Delete file</string>

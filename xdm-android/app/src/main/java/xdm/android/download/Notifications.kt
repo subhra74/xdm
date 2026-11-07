@@ -117,6 +117,7 @@ object Notifications {
             error == DownloadError.NetworkError -> R.string.error_network
             error == DownloadError.LinkExpired || error == DownloadError.SessionExpired -> R.string.error_link_expired
             error == DownloadError.OutputWriteError -> R.string.error_output
+            error == DownloadError.TlsError -> R.string.error_tls
             else -> R.string.error_generic
         }
     )

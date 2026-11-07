@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Trust anchors for the WebView and the download engine (the platform's default trust manager follows
+     this file on Android 7+): the system's roots plus Mozilla's current list, so older Android versions
+     reach sites whose roots came after them. User-added certificates stay untrusted. Cleartext is
+     allowed, as the manifest's usesCleartextTraffic said before this file existed (a browser and a
+     download manager open http:// links). Regenerate the roots with tools/update-ca-roots.sh. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/mozilla_roots" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

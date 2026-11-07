@@ -16,7 +16,9 @@ import android.widget.TextView
 import xdm.android.BottomSheet
 import xdm.android.MainActivity
 import xdm.android.R
+import xdm.core.downloaders.DownloadError
 import xdm.core.util.FormatHelper
+import xdm.manager.DbRecord
 import xdm.manager.RecordStatus
 
 /**
@@ -124,8 +126,12 @@ class ProgressSheet private constructor(private val activity: Activity, private 
             RecordStatus.DOWNLOADING, RecordStatus.READY, RecordStatus.ASSEMBLING -> downloads.manager.stopDownload(id)
             RecordStatus.PAUSED, RecordStatus.ERROR -> {
                 val folder = downloads.targetFolderOf(id)
-                if (folder != null && downloads.storage.needsGrant(folder)) (activity as? MainActivity)?.grantFolderFor(id)
-                else MobileData.resume(activity, listOf(id)) { downloads.manager.resumeDownload(it) }
+                when {
+                    folder != null && downloads.storage.needsGrant(folder) -> (activity as? MainActivity)?.grantFolderFor(id)
+                    // Failed on the certificate: the retry goes on without checking it, for this download only.
+                    certFailed(rec) -> MobileData.resume(activity, listOf(id)) { downloads.manager.resumeIgnoringCertErrors(it) }
+                    else -> MobileData.resume(activity, listOf(id)) { downloads.manager.resumeDownload(it) }
+                }
             }
             RecordStatus.FINISHED -> {
                 FileActions.open(activity, rec)
@@ -203,7 +209,7 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         val label = when (rec.status) {
             RecordStatus.DOWNLOADING, RecordStatus.READY, RecordStatus.ASSEMBLING -> R.string.action_pause
             RecordStatus.PAUSED -> R.string.action_resume
-            RecordStatus.ERROR -> R.string.action_retry
+            RecordStatus.ERROR -> if (certFailed(rec)) R.string.action_retry_ignore_cert else R.string.action_retry
             RecordStatus.FINISHED -> R.string.action_open_file
             else -> 0
         }
@@ -211,6 +217,10 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         action.visibility = if (label == 0) View.GONE else View.VISIBLE
         if (label != 0) action.setText(label)
     }
+
+    /** Stopped by a certificate error that checks are still on for. */
+    private fun certFailed(rec: DbRecord) =
+        rec.status == RecordStatus.ERROR && !rec.ignoreCertErrors && downloads.host.ui.error(id) == DownloadError.TlsError
 
     private fun stat(label: Int, value: TextView) = stat(text(14f, R.color.text_secondary).apply { setText(label) }, value)
 

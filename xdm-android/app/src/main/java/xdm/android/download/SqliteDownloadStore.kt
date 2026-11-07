@@ -22,7 +22,7 @@ import xdm.manager.RecordStatus
  * read-modify-write sequences.
  */
 class SqliteDownloadStore(context: Context) : DownloadStore {
-    private val helper = object : SQLiteOpenHelper(context, "downloads.db", null, 1) {
+    private val helper = object : SQLiteOpenHelper(context, "downloads.db", null, 2) {
         override fun onConfigure(db: SQLiteDatabase) {
             db.enableWriteAheadLogging()
         }
@@ -31,12 +31,15 @@ class SqliteDownloadStore(context: Context) : DownloadStore {
             db.execSQL(
                 "CREATE TABLE downloads (id INTEGER PRIMARY KEY, file_name TEXT NOT NULL, size INTEGER NOT NULL, " +
                         "downloaded INTEGER NOT NULL, progress INTEGER NOT NULL, date INTEGER NOT NULL, " +
-                        "status TEXT NOT NULL, type TEXT NOT NULL, category TEXT, failed_files INTEGER NOT NULL)"
+                        "status TEXT NOT NULL, type TEXT NOT NULL, category TEXT, failed_files INTEGER NOT NULL, " +
+                        "ignore_cert_errors INTEGER NOT NULL DEFAULT 0)"
             )
             db.execSQL("CREATE INDEX downloads_status ON downloads(status)")
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) db.execSQL("ALTER TABLE downloads ADD COLUMN ignore_cert_errors INTEGER NOT NULL DEFAULT 0")
+        }
     }
 
     private val records = ArrayList<DbRecord>()
@@ -49,7 +52,7 @@ class SqliteDownloadStore(context: Context) : DownloadStore {
     private fun load() {
         helper.readableDatabase.query(
             "downloads",
-            arrayOf("id", "file_name", "size", "downloaded", "progress", "date", "status", "type", "category", "failed_files"),
+            arrayOf("id", "file_name", "size", "downloaded", "progress", "date", "status", "type", "category", "failed_files", "ignore_cert_errors"),
             null, null, null, null, "date, id",
         ).use { c ->
             while (c.moveToNext()) {
@@ -61,6 +64,7 @@ class SqliteDownloadStore(context: Context) : DownloadStore {
                     // Nothing runs after a restart: what was in flight comes back paused, as on the desktop.
                     status = if (saved == RecordStatus.FINISHED || saved == RecordStatus.ERROR) saved else RecordStatus.PAUSED,
                     downloadType = type, failedFiles = c.getInt(9), categoryId = c.getString(8),
+                    ignoreCertErrors = c.getInt(10) != 0,
                 )
                 records.add(rec)
                 byId[rec.id] = rec
@@ -79,6 +83,7 @@ class SqliteDownloadStore(context: Context) : DownloadStore {
         put("type", rec.downloadType.name)
         put("category", rec.categoryId)
         put("failed_files", rec.failedFiles)
+        put("ignore_cert_errors", if (rec.ignoreCertErrors) 1 else 0)
     }
 
     @Synchronized

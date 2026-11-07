@@ -61,6 +61,11 @@ data class DbRecord(
      * without holes (FAT32, exFAT) before the download splits, or -1 when it isn't being filled. Not persisted.
      */
     var allocating: Int = -1,
+    /**
+     * Certificate checks are off for this download alone: the user retried it ignoring a certificate
+     * error. Persisted.
+     */
+    var ignoreCertErrors: Boolean = false,
 )
 
 data class QueueItem(val id: Long, val resume: Boolean)

@@ -642,28 +642,41 @@ class DownloadManager(
         }
     }
 
+    /**
+     * Resumes [id] with certificate checks off for this download only, from now on: the user chose to
+     * go on after a certificate error. The rest of the downloads keep checking.
+     */
+    fun resumeIgnoringCertErrors(id: Long) {
+        val rec = store.getById(id) ?: return
+        if (!rec.ignoreCertErrors) {
+            rec.ignoreCertErrors = true
+            store.update(rec)
+        }
+        resumeDownload(id)
+    }
+
     /** The real engine task for [type], built from its persisted task info. */
     private fun createTask(type: DownloadType, id: Long, host: DownloadHost): DownloaderTask? = when (type) {
         DownloadType.Http -> taskInfoDB.getHttpTask(id)?.let {
-            HttpDownloaderTask(it, host, newHttpClient(), configDir, config)
+            HttpDownloaderTask(it, host, newHttpClient(id), configDir, config)
         }
 
         DownloadType.Hls -> taskInfoDB.getHlsTask(id)?.let {
             HlsDownloaderTask(
-                taskInfo = it, http = newHttpClient(), muxer = TransmuxingMuxer(configDir),
+                taskInfo = it, http = newHttpClient(id), muxer = TransmuxingMuxer(configDir),
                 host = host, configDir = configDir, config = config
             )
         }
 
         DownloadType.Dash -> taskInfoDB.getDashTask(id)?.let {
             DashDownloaderTask(
-                taskInfo = it, http = newHttpClient(), muxer = TransmuxingMuxer(configDir),
+                taskInfo = it, http = newHttpClient(id), muxer = TransmuxingMuxer(configDir),
                 host = host, configDir = configDir, config = config
             )
         }
 
         DownloadType.Batch -> taskInfoDB.getBatchTask(id)?.let {
-            BatchDownloaderTask(it, newHttpClient(), host, configDir, config) {
+            BatchDownloaderTask(it, newHttpClient(id), host, configDir, config) {
                 TransmuxingMuxer(configDir)
             }
         }
@@ -1285,9 +1298,11 @@ class DownloadManager(
         }
     }
 
-    private fun newHttpClient() =
+    /** Certificate checks are off when the setting says so, or for [id] alone after [resumeIgnoringCertErrors]. */
+    private fun newHttpClient(id: Long) =
         HttpClientImpl(
-            CoreConfig.MAX_SEGMENTS, config.toProxy(), config.ignoreCertErrors, config.readTimeoutSeconds,
+            CoreConfig.MAX_SEGMENTS, config.toProxy(), config.ignoreCertErrors || store.getById(id)?.ignoreCertErrors == true,
+            config.readTimeoutSeconds,
             config.proxyUser, config.proxyPass,
             auth = hooks.httpAuth, serverAuth = true,
         )

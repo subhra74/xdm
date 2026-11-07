@@ -42,6 +42,12 @@ interface BrowserUi {
 
     fun showFileChooser(callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean
 
+    /**
+     * The page's own site failed the certificate check: ask whether to go back or proceed anyway, and
+     * call [decide] with true for proceed. Closing the sheet any other way is going back.
+     */
+    fun showCertificateError(tab: BrowserTab, host: String, reason: String, issuer: String, decide: (Boolean) -> Unit)
+
     /** A link to a non-web scheme (intent:, market:, tel:, ...). Returns true if it was handled. */
     fun openExternal(tab: BrowserTab, uri: Uri, userGesture: Boolean): Boolean
 }
@@ -72,6 +78,11 @@ internal class TabWebViewClient(private val manager: TabManager, private val tab
             return false
         }
         if (scheme in WEB_SCHEMES) return false
+        // "Proceed anyway" on the certificate error page.
+        if (manager.certErrors.isOwnLink(request.url)) {
+            if (request.isForMainFrame && request.hasGesture()) manager.certErrors.proceedTarget(request.url)?.let { view.loadUrl(it) }
+            return true
+        }
         // "Continue anyway" on the page the ad blocker put in place of a blocked one.
         manager.adBlocker?.continueTarget(request.url)?.let { target ->
             if (request.isForMainFrame && request.hasGesture()) {
@@ -93,6 +104,9 @@ internal class TabWebViewClient(private val manager: TabManager, private val tab
             if (url.scheme == "http" || url.scheme == "https") view.post { manager.pageScript.registerSite(view, page, url) }
         }
         if (request.isForMainFrame) {
+            // A page the user didn't proceed to after a certificate error: the error page instead.
+            manager.certErrors.errorPage(request.url.toString())?.let { return it }
+            tab.certDeclined = null
             tab.pageUrl = request.url.toString()
             if (tab.awaitingTarget) {
                 tab.awaitingTarget = false
@@ -145,7 +159,7 @@ internal class TabWebViewClient(private val manager: TabManager, private val tab
     }
 
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
-        handler.cancel()
+        manager.certErrors.onError(tab, view, handler, error)
     }
 
     override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

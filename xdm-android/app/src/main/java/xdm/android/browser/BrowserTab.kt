@@ -72,6 +72,14 @@ class BrowserTab(val id: Long, val incognito: Boolean) {
     /** The current page has finished loading; redirects after that without a tap are suspect. */
     var pageFinished = false
 
+    /**
+     * "host|certificate fingerprint" the user went back from: the error page's own follow-up requests
+     * (its icon, a retry) are refused without asking again until the next page load. Set on the main
+     * thread, cleared on a WebView IO thread.
+     */
+    @Volatile
+    internal var certDeclined: String? = null
+
     /** JavaScript dialogs the current page has shown, and whether the user stopped them. */
     var dialogCount = 0
     var dialogsStopped = false

@@ -60,6 +60,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
     var library: BrowserLibrary? = null
     internal val popupGuard = PopupGuard(this)
     internal val pageScript = PageScript(this)
+    internal val certErrors = CertErrors(app, this)
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private val listeners = ArrayList<Listener>()
@@ -168,6 +169,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
             return
         }
         popupGuard.clear(tab)
+        certErrors.onTabClosed(tab)
         val wasCurrent = ::current.isInitialized && current === tab
         val lastPrivate = tab.incognito && _tabs.none { it !== tab && it.incognito }
         if (lastPrivate) clearIncognitoData(tab.webView)

@@ -237,18 +237,20 @@ class BrowserScreen(
 
     private fun updateToolbar() {
         val tab = tab
+        // A site whose certificate failed the check isn't shown as secure, even after "Proceed anyway".
+        val secure = UrlInput.isSecure(tab.url) && !tabs.certErrors.failed(tab)
         if (!urlInput.hasFocus()) urlInput.setText(if (tab.showingHome) "" else UrlInput.display(tab.url))
         security.setImageResource(
             when {
                 tab.showingHome -> R.drawable.ic_search
-                UrlInput.isSecure(tab.url) -> R.drawable.ic_lock
+                secure -> R.drawable.ic_lock
                 UrlInput.isWeb(tab.url) -> R.drawable.ic_insecure
                 else -> R.drawable.ic_globe
             },
         )
         security.contentDescription = when {
             tab.showingHome -> null
-            UrlInput.isSecure(tab.url) -> activity.getString(R.string.security_secure)
+            secure -> activity.getString(R.string.security_secure)
             else -> activity.getString(R.string.security_insecure)
         }
         val editing = urlInput.hasFocus()
@@ -697,6 +699,33 @@ class BrowserScreen(
         }
         sheet.button(android.R.string.ok) {
             if (input != null) (result as JsPromptResult).confirm(input.text.toString()) else result.confirm()
+            true
+        }
+        sheet.show()
+    }
+
+    override fun showCertificateError(tab: BrowserTab, host: String, reason: String, issuer: String, decide: (Boolean) -> Unit) {
+        var answered = false
+        fun answer(proceed: Boolean) {
+            if (answered) return
+            answered = true
+            decide(proceed)
+        }
+        val text = buildString {
+            append(reason).append("\n\n").append(host)
+            if (issuer.isNotEmpty()) append('\n').append(activity.getString(R.string.cert_error_issuer, issuer))
+            append("\n\n").append(activity.getString(R.string.cert_error_risk))
+        }
+        val sheet = BottomSheet(activity, activity.getString(R.string.cert_error_title)).message(text)
+        // Back, a tap outside or the activity going away: go back.
+        sheet.setOnDismissListener { answer(false) }
+        // Going back is the main (filled) button; proceeding is the outlined one before it.
+        sheet.button(R.string.cert_error_proceed) {
+            answer(true)
+            true
+        }
+        sheet.button(R.string.cert_error_back) {
+            answer(false)
             true
         }
         sheet.show()
