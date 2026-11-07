@@ -10,49 +10,42 @@ import org.json.JSONArray
 import org.json.JSONObject
 import xdm.adblock.FilterParser
 import xdm.adblock.ScriptletFilter
+import xdm.adblock.ScriptletTable
+import xdm.adblock.ScriptletTable.UboEntry
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The scriptlet code that filter rules switch on, taken from upstream as-is (GPL-3.0):
+ * The scriptlet code that filter rules switch on, taken from upstream as-is (GPL-3.0) and
+ * compiled at build time into `assets/adblock/scriptlets.xsl` ([ScriptletTable]), which is
+ * memory-mapped: a function's code is read only when a page needs it.
  *
- * - uBlock Origin's built-in scriptlets (assets/adblock/scriptlets/ubo.json, exported from uBO's
- *   source by tools/export-ubo-scriptlets.mjs): each a function plus the helper functions it
- *   depends on, called with the rule's arguments;
- * - AdGuard Scriptlets' corelibs build (adguard.json): self-contained `function(source, args)`.
+ * - uBlock Origin's built-in scriptlets (exported from uBO's source by
+ *   tools/export-ubo-scriptlets.mjs): each a function plus the helper functions it depends on,
+ *   called with the rule's arguments;
+ * - AdGuard Scriptlets' corelibs build: self-contained `function(source, args)`.
  *
  * A uBO-syntax rule resolves against uBO's library first, then against uBO's stand-in resources
  * that lists also run as scriptlets ([Shims]), then AdGuard's `ubo-` aliases. AdGuard-syntax rules
  * use AdGuard's library. `trusted-*` scriptlets run only for rules from trusted lists.
  */
 class ScriptletLibrary(private val context: Context) {
-    private class UboEntry(val name: String, val fnName: String, val code: String, val dependencies: List<String>, val requiresTrust: Boolean)
-
-    private val ubo = HashMap<String, UboEntry>()
-    private val uboAliases = HashMap<String, String>()
-    private val adguard = HashMap<String, String>()
-    private var adguardVersion = ""
-
-    init {
-        try {
-            val uboJson = JSONObject(read("adblock/scriptlets/ubo.json")).getJSONArray("scriptlets")
-            for (i in 0 until uboJson.length()) {
-                val o = uboJson.getJSONObject(i)
-                val entry = UboEntry(o.getString("name"), o.getString("fnName"), o.getString("code"), strings(o.optJSONArray("dependencies")), o.optBoolean("requiresTrust"))
-                ubo[entry.name] = entry
-                strings(o.optJSONArray("aliases")).forEach { uboAliases[it] = entry.name }
-            }
-            val adg = JSONObject(read("adblock/scriptlets/adguard.json"))
-            adguardVersion = adg.optString("version")
-            val list = adg.getJSONArray("scriptlets")
-            for (i in 0 until list.length()) {
-                val o = list.getJSONObject(i)
-                val code = o.getString("scriptlet")
-                strings(o.getJSONArray("names")).forEach { adguard[it] = code }
-            }
-        } catch (e: Exception) {
-            Log.e("XDM.adblock", "Couldn't load the scriptlet libraries", e)
-        }
+    private val table: ScriptletTable? = try {
+        ScriptletTable(MappedAssets.map(context, "adblock/scriptlets.xsl"))
+    } catch (e: IOException) {
+        Log.e("XDM.adblock", "Couldn't load the scriptlet table", e)
+        null
     }
+
+    private val adguardVersion get() = table?.adguardVersion.orEmpty()
+
+    // Decoded code of the scriptlets pages have used, so the same sites don't decode it again.
+    private val uboCache = ConcurrentHashMap<String, UboEntry>()
+    private val adguardCache = ConcurrentHashMap<String, String>()
+
+    private fun ubo(name: String): UboEntry? = uboCache[name] ?: table?.ubo(name)?.also { uboCache[name] = it }
+
+    private fun adguard(name: String): String? = adguardCache[name] ?: table?.adguard(name)?.also { adguardCache[name] = it }
 
     /** The script running [rules] in a frame, or "" when none of them resolve. */
     fun build(rules: List<ScriptletFilter>): String {
@@ -95,7 +88,7 @@ class ScriptletLibrary(private val context: Context) {
 
     private fun uboEntry(name: String): UboEntry? {
         val token = if (name.endsWith(".js") || name.endsWith(".fn")) name else "$name.js"
-        return ubo[token] ?: ubo[uboAliases[token] ?: return null]
+        return ubo(token) ?: table?.uboAlias(token)?.let { ubo(it.name) }
     }
 
     /** [entry] and every helper it needs, each once. Declarations are hoisted, so order is free. */
@@ -105,12 +98,12 @@ class ScriptletLibrary(private val context: Context) {
             val e = pending.removeFirst()
             if (functions.containsKey(e.name)) continue
             functions[e.name] = e.code
-            e.dependencies.forEach { dep -> ubo[dep]?.let(pending::addLast) }
+            e.dependencies.forEach { dep -> if (dep !in functions) ubo(dep)?.let(pending::addLast) }
         }
     }
 
     private fun addAdGuard(name: String, args: List<String>, trusted: Boolean, calls: StringBuilder): Boolean {
-        val code = adguard[name] ?: return false
+        val code = adguard(name) ?: return false
         if (name.startsWith("trusted-") && !trusted) return false
         val source = JSONObject()
             .put("name", name)
@@ -134,8 +127,6 @@ class ScriptletLibrary(private val context: Context) {
     }
 
     private fun read(path: String) = context.assets.open(path).bufferedReader().use { it.readText() }
-
-    private fun strings(array: JSONArray?): List<String> = if (array == null) emptyList() else List(array.length()) { array.getString(it) }
 
     private fun jsArgs(args: List<String>) = args.joinToString(",") { JSONObject.quote(it) }
 }

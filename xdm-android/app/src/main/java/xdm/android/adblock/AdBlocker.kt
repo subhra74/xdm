@@ -15,41 +15,41 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
+import xdm.adblock.BuiltInLists
+import xdm.adblock.CompiledList
 import xdm.adblock.FilterEngine
+import xdm.adblock.ListCompiler
 import xdm.adblock.RequestType
 import xdm.android.R
 import xdm.android.browser.SiteSettings
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.channels.FileChannel
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 /**
- * The browser's ad blocker: owns the filter lists, keeps a compiled [FilterEngine] on disk, and
- * answers the WebView's request hook and element hiding script.
+ * The browser's ad blocker: owns the filter lists and answers the WebView's request hook, element
+ * hiding script and per-site scriptlets.
  *
- * Lists are compiled once (bundled snapshot on first run, downloads after an update) and loaded
- * from the compiled file on later starts. Until the engine is ready, a request waits up to
- * [READY_WAIT_MS] so the first page after a cold start isn't left unfiltered.
+ * The built-in lists are compiled when the APK is built (`assets/adblock/<id>.xab`, see
+ * :adblock-tools) and memory-mapped straight from the APK: nothing is parsed on the phone and
+ * they change only with an app release. Lists the user adds are downloaded and compiled on the
+ * phone into `filesDir/adblock/<id>.xab`, then mapped the same way. Until the engine is ready, a
+ * request waits up to [READY_WAIT_MS] so the first page after a cold start isn't left unfiltered.
  */
 class AdBlocker(private val context: Context, private val sites: SiteSettings) {
-    /**
-     * A filter list. [bundled] lists ship in the APK as a snapshot; the others are downloaded
-     * when switched on. [defaultOn] is the state until the user changes it.
-     */
+    /** A filter list: built in (compiled into the APK) or [custom] (added by the user, compiled here). */
     class FilterList(
         val id: String,
         val title: String,
         val url: String,
         val enabled: Boolean,
-        val bundled: Boolean,
-        val defaultOn: Boolean = true,
-        /** Only the list's scriptlet rules are used (uBO filters: its fixes for ad-block detectors). */
-        val scriptletsOnly: Boolean = false,
-        /** Switched on and off by the app (the HaGeZi fallback), so not offered to the user. */
-        val automatic: Boolean = false,
+        val custom: Boolean,
     )
 
     @Volatile
@@ -58,6 +58,9 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
     private val dir = File(context.filesDir, "adblock").apply { mkdirs() }
     private val prefs = context.getSharedPreferences("adblock", Context.MODE_PRIVATE)
 
+    /** Mapped lists by id (custom ones by id and file date), kept while the process lives. */
+    private val mapped = ConcurrentHashMap<String, CompiledList>()
+
     @Volatile
     var enabled: Boolean = prefs.getBoolean(KEY_ENABLED, true)
         set(value) {
@@ -65,13 +68,16 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
             prefs.edit().putBoolean(KEY_ENABLED, value).apply()
         }
 
-    /** Loads (or first compiles) the engine on a background thread. */
+    /** Maps the enabled lists on a background thread (milliseconds; nothing is compiled). */
     fun start() {
         thread(name = "adblock-load", priority = Thread.NORM_PRIORITY - 1) {
             try {
-                engine = loadCompiled() ?: compile()
-                generation++
-                // Parse the scriptlet libraries now, not on the main thread as the first page starts.
+                migrate()
+                // Compiled copies of lists that were removed (or of an older format's ids).
+                val custom = lists().filter { it.custom }.mapTo(HashSet()) { "${it.id}.xab" }
+                dir.listFiles()?.forEach { if (it.name.endsWith(".xab") && it.name !in custom) it.delete() }
+                reload()
+                // Map the scriptlet table now, not on the main thread as the first page starts.
                 scriptlets
             } catch (e: Exception) {
                 Log.e(TAG, "Couldn't load filter lists", e)
@@ -86,8 +92,6 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         ready.await(READY_WAIT_MS, TimeUnit.MILLISECONDS)
         return engine
     }
-
-    val ruleCount: Int get() = engine?.networkRuleCount ?: 0
 
     fun siteEnabled(pageUrl: String): Boolean = enabled && sites.adBlockEnabled(Uri.parse(pageUrl).host.orEmpty())
 
@@ -183,9 +187,6 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
     /** The scriptlet code the rules switch on (uBO's and AdGuard's libraries). */
     val scriptlets: ScriptletLibrary by lazy { ScriptletLibrary(context) }
 
-    /** uBO's and AdGuard's own lists may use `trusted-*` scriptlets; others (EasyList, custom) may not. */
-    private fun trustedList(list: FilterList) = list.id.startsWith("ubo-") || list.id.startsWith("adguard-")
-
     /**
      * Element hiding CSS for a frame of [pageUrl]. Only rules written for the site: generic ones
      * would add ~200 KB to every page and hide the bait boxes ad-block detectors look for.
@@ -195,7 +196,7 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         val engine = engineOrWait() ?: return ""
         val switches = pageSwitches(engine, pageUrl)
         if (switches and (FilterEngine.PAGE_DISABLED or FilterEngine.PAGE_NO_ELEMHIDE) != 0) return ""
-        return engine.elementHidingCss(frameHost, generic = false)
+        return engine.elementHidingCss(frameHost)
     }
 
     // One page's switches are asked for on every request it makes; remember the last few.
@@ -210,24 +211,46 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         return switches
     }
 
+    // region Kinds of rules
+
+    /** Network rules: requests to ads and trackers are blocked. */
+    var blockRequests: Boolean
+        get() = prefs.getBoolean(KEY_KIND_NETWORK, true)
+        set(value) = setKind(KEY_KIND_NETWORK, value)
+
+    /** Element hiding written for named sites. */
+    var tidyPages: Boolean
+        get() = prefs.getBoolean(KEY_KIND_HIDING, true)
+        set(value) = setKind(KEY_KIND_HIDING, value)
+
+    /** Scriptlets: small scripts that defeat ad-block detectors and stuck video ads on named sites. */
+    var siteFixes: Boolean
+        get() = prefs.getBoolean(KEY_KIND_SCRIPTLETS, true)
+        set(value) = setKind(KEY_KIND_SCRIPTLETS, value)
+
+    private fun setKind(key: String, value: Boolean) {
+        prefs.edit().putBoolean(key, value).apply()
+        engine?.let { setEngine(it.withKinds(blockRequests, tidyPages, siteFixes)) }
+    }
+
+    // endregion
+
     // region Lists
 
     fun lists(): List<FilterList> {
         val disabled = prefs.getStringSet(KEY_DISABLED, emptySet())!!
         val enabled = prefs.getStringSet(KEY_ENABLED_LISTS, emptySet())!!
-        fun on(list: FilterList) = if (list.defaultOn) list.id !in disabled else list.id in enabled
-        val fallback = prefs.getBoolean(KEY_FALLBACK, false)
-        val known = KNOWN.map {
-            val enabled = if (it.id == FALLBACK_LIST) fallback else on(it)
-            FilterList(it.id, it.title, it.url, enabled, it.bundled, it.defaultOn, it.scriptletsOnly, it.automatic)
+        val builtIn = BuiltInLists.ALL.map {
+            val on = if (it.defaultOn) it.id !in disabled else it.id in enabled
+            FilterList(it.id, it.title, it.url, on, custom = false)
         }
         val custom = JSONArray(prefs.getString(KEY_CUSTOM, "[]")).let { array ->
             (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
-                FilterList(o.getString("id"), o.getString("url"), o.getString("url"), o.getString("id") !in disabled, false)
+                FilterList(o.getString("id"), o.getString("url"), o.getString("url"), o.getString("id") !in disabled, custom = true)
             }
         }
-        return known + custom
+        return builtIn + custom
     }
 
     fun setListEnabled(id: String, on: Boolean) {
@@ -245,11 +268,11 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
 
     fun addList(url: String) {
         val array = JSONArray(prefs.getString(KEY_CUSTOM, "[]"))
-        array.put(JSONObject().put("id", "custom-" + Integer.toHexString(url.hashCode())).put("url", url))
+        array.put(JSONObject().put("id", CUSTOM_PREFIX + Integer.toHexString(url.hashCode())).put("url", url))
         prefs.edit().putString(KEY_CUSTOM, array.toString()).apply()
     }
 
-    /** Removes a list the user added, with its downloaded copy; [recompile] afterwards. */
+    /** Removes a list the user added, with its compiled copy; [reload] afterwards. */
     fun removeList(id: String) {
         val array = JSONArray(prefs.getString(KEY_CUSTOM, "[]"))
         val kept = JSONArray()
@@ -257,91 +280,62 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         val disabled = HashSet(prefs.getStringSet(KEY_DISABLED, emptySet())!!).apply { remove(id) }
         val enabled = HashSet(prefs.getStringSet(KEY_ENABLED_LISTS, emptySet())!!).apply { remove(id) }
         prefs.edit().putString(KEY_CUSTOM, kept.toString()).putStringSet(KEY_DISABLED, disabled).putStringSet(KEY_ENABLED_LISTS, enabled).apply()
-        File(dir, "$id.txt").delete()
+        compiledFile(id).delete()
     }
 
-    /** Whether [list] has a copy to use: in the APK, or downloaded. */
-    fun isAvailable(list: FilterList): Boolean = list.bundled || File(dir, "${list.id}.txt").isFile
+    /** Whether [list] has a copy to use: built-in lists always do, added ones once downloaded. */
+    fun isAvailable(list: FilterList): Boolean = !list.custom || compiledFile(list.id).isFile
 
     /**
-     * When [id]'s copy was last changed: the date in its header, else when it was downloaded; null when
-     * there is no copy yet. Reads a file; call off the main thread.
+     * When [list]'s copy was fetched: for a built-in list, when its snapshot was taken for the app
+     * build; for an added one, when it was last downloaded. Null when there is no copy yet.
      */
-    fun updatedAt(id: String): Long? = lastModified(id) ?: File(dir, "$id.txt").takeIf { it.isFile }?.lastModified()
+    fun updatedAt(list: FilterList): Long? =
+        if (list.custom) compiledFile(list.id).takeIf { it.isFile }?.lastModified() else open(list)?.sourceDate?.takeIf { it > 0 }
 
-    /** Whether a list is switched on that isn't in the APK and hasn't been downloaded yet. */
-    fun needsDownload(): Boolean = lists().any { it.enabled && !it.bundled && !File(dir, "${it.id}.txt").isFile }
+    /** Whether the user added lists; only those are downloaded (the built-in ones change with app updates). */
+    fun hasCustomLists(): Boolean = lists().any { it.custom }
 
-    /** Whether the lists are old enough for the daily job to download them again. */
+    /** Whether an added list is switched on but hasn't been downloaded yet. */
+    fun needsDownload(): Boolean = lists().any { it.custom && it.enabled && !compiledFile(it.id).isFile }
+
+    /** Whether the added lists are old enough for the daily job to download them again. */
     fun isUpdateDue(): Boolean =
-        System.currentTimeMillis() - prefs.getLong(KEY_UPDATED, 0) > TimeUnit.HOURS.toMillis(20)
+        hasCustomLists() && System.currentTimeMillis() - prefs.getLong(KEY_UPDATED, 0) > TimeUnit.HOURS.toMillis(20)
 
     /**
-     * Downloads the enabled lists ([missingOnly]: just those not on disk yet) and recompiles.
-     * Blocking; call off the main thread. A list that fails to download keeps its previous copy.
+     * Downloads the lists the user added ([missingOnly]: just those not here yet), compiles each,
+     * and reloads. Blocking; call off the main thread. A list that fails keeps its previous copy.
      * Returns the number of lists updated.
      */
     fun update(missingOnly: Boolean = false): Int {
         val client = OkHttpClient.Builder().callTimeout(60, TimeUnit.SECONDS).build()
         var updated = 0
-        val wanted = lists().filter { it.enabled && !(missingOnly && (it.bundled || File(dir, "${it.id}.txt").isFile)) }
+        val wanted = lists().filter { it.custom && it.enabled && !(missingOnly && compiledFile(it.id).isFile) }
         for (list in wanted) {
             try {
                 val text = withIncludes(client, list.url, download(client, list.url), depth = 0)
-                val tmp = File(dir, "${list.id}.download")
-                tmp.writeText(text)
-                if (!tmp.renameTo(File(dir, "${list.id}.txt"))) throw IOException("Couldn't save ${list.id}")
+                compileCustom(list.id, text.lineSequence())
                 updated++
             } catch (e: Exception) {
                 Log.w(TAG, "Updating ${list.url} failed: $e")
             }
         }
-        if (!missingOnly) updated += checkFallback(client)
         client.connectionPool.evictAll()
         if (updated > 0 && !missingOnly) prefs.edit().putLong(KEY_UPDATED, System.currentTimeMillis()).apply()
-        recompile()
+        reload()
         return updated
     }
 
-    /**
-     * HaGeZi is one person's project. If its lists stop changing (the project ended, the URL
-     * moved), switch on a long-running host list in their place; switch it off again once
-     * HaGeZi is fresh. Returns 1 if the fallback list was downloaded.
-     */
-    private fun checkFallback(client: OkHttpClient): Int {
-        val newest = HAGEZI_LISTS.mapNotNull { id -> lastModified(id) }.maxOrNull()
-        val stale = newest == null || System.currentTimeMillis() - newest > TimeUnit.DAYS.toMillis(STALE_DAYS)
-        prefs.edit().putBoolean(KEY_FALLBACK, stale).apply()
-        if (!stale) return 0
-        Log.w(TAG, "HaGeZi lists look stale; using $FALLBACK_LIST too")
-        return try {
-            val list = KNOWN.first { it.id == FALLBACK_LIST }
-            val tmp = File(dir, "${list.id}.download")
-            tmp.writeText(download(client, list.url))
-            if (tmp.renameTo(File(dir, "${list.id}.txt"))) 1 else 0
-        } catch (e: Exception) {
-            Log.w(TAG, "Fallback list download failed: $e")
-            0
-        }
+    /** Compiles an added list (never trusted with `trusted-*` scriptlets) into its file. */
+    private fun compileCustom(id: String, lines: Sequence<String>) {
+        val compiler = ListCompiler(trusted = false).add(lines)
+        val tmp = File(dir, "$id.xab.tmp")
+        tmp.outputStream().use { compiler.write(it, System.currentTimeMillis()) }
+        if (!tmp.renameTo(compiledFile(id))) throw IOException("Couldn't save $id")
     }
 
-    /** The "! Last modified:" date in a list's header (downloaded copy, else the bundled one). */
-    private fun lastModified(id: String): Long? {
-        val file = File(dir, "$id.txt")
-        val header = try {
-            (if (file.isFile) file.inputStream() else context.assets.open("adblock/$id.txt")).bufferedReader().useLines { lines ->
-                lines.take(30).firstOrNull { it.startsWith("! Last modified:") }
-            }
-        } catch (e: IOException) {
-            null
-        } ?: return null
-        val text = header.substringAfter(":").trim()
-        return try {
-            java.text.SimpleDateFormat("dd MMM yyyy HH:mm z", java.util.Locale.US).parse(text)?.time
-        } catch (e: Exception) {
-            null
-        }
-    }
+    private fun compiledFile(id: String) = File(dir, "$id.xab")
 
     private fun download(client: OkHttpClient, url: String): String =
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
@@ -369,54 +363,59 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         return out.toString()
     }
 
-    /** Rebuilds the engine from the current lists (after an update or a list switched on or off). */
-    fun recompile() {
-        engine = compile()
+    /** Rebuilds the engine from the enabled lists (after a list is switched, added or updated). Cheap: lists stay mapped. */
+    fun reload() {
+        val lists = lists().filter { it.enabled }.mapNotNull(::open)
+        setEngine(FilterEngine(lists, blockRequests, tidyPages, siteFixes))
+    }
+
+    private fun setEngine(e: FilterEngine) {
+        engine = e
         generation++
         synchronized(switchCache) { switchCache.clear() }
     }
 
-    private val compileLock = Any()
-
-    private fun compile(): FilterEngine = synchronized(compileLock) {
-        // The bundled snapshot counts as fresh, so the weekly job doesn't download it right away.
-        if (!prefs.contains(KEY_UPDATED)) prefs.edit().putLong(KEY_UPDATED, System.currentTimeMillis()).apply()
-        val t = SystemClock.elapsedRealtime()
-        val builder = FilterEngine.Builder()
-        for (list in lists().filter { it.enabled }) {
-            val downloaded = File(dir, "${list.id}.txt")
-            when {
-                downloaded.isFile -> downloaded.bufferedReader().useLines { builder.addList(it, list.scriptletsOnly, trustedList(list)) }
-                list.bundled -> context.assets.open("adblock/${list.id}.txt").bufferedReader().useLines { builder.addList(it, list.scriptletsOnly, trustedList(list)) }
-            }
-        }
-        val built = builder.build()
-        val tmp = File(dir, "filters.bin.tmp")
-        tmp.outputStream().use { built.write(it) }
-        tmp.renameTo(File(dir, COMPILED))
-        prefs.edit().putString(KEY_STAMP, stamp()).apply()
-        Log.i(TAG, "Compiled ${built.networkRuleCount} rules in ${SystemClock.elapsedRealtime() - t} ms")
-        built
-    }
-
-    private fun loadCompiled(): FilterEngine? {
-        val file = File(dir, COMPILED)
-        if (!file.isFile || prefs.getString(KEY_STAMP, null) != stamp()) return null
-        val t = SystemClock.elapsedRealtime()
+    /** [list] mapped: from the APK's assets, or the compiled file of an added list. Null if there is none (yet). */
+    private fun open(list: FilterList): CompiledList? {
+        val key = if (list.custom) list.id + "@" + compiledFile(list.id).lastModified() else list.id
+        mapped[key]?.let { return it }
         return try {
-            file.inputStream().use { FilterEngine.read(it) }.also {
-                Log.i(TAG, "Loaded ${it.networkRuleCount} rules in ${SystemClock.elapsedRealtime() - t} ms")
+            val buffer = if (list.custom) {
+                val file = compiledFile(list.id)
+                if (!file.isFile) return null
+                RandomAccessFile(file, "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length()) }
+            } else {
+                MappedAssets.map(context, "adblock/${list.id}.xab")
+            }
+            CompiledList(buffer).also {
+                if (list.custom) mapped.keys.removeAll { k -> k.startsWith(list.id + "@") }
+                mapped[key] = it
             }
         } catch (e: IOException) {
+            Log.w(TAG, "Couldn't open filter list ${list.id}: $e")
             null
         }
     }
 
-    /** What the compiled file was built from; a new app version or other lists means rebuild. */
-    private fun stamp(): String {
-        val version = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        val lists = lists().filter { it.enabled }.joinToString(",") { "${it.id}:${File(dir, "${it.id}.txt").lastModified()}" }
-        return "$version|$lists"
+    /**
+     * Earlier versions compiled every list here from bundled or downloaded text into one
+     * `filters.bin`. Drops those files; an added list's downloaded text is compiled once into
+     * the new form so it keeps working without a download.
+     */
+    private fun migrate() {
+        if (prefs.getInt(KEY_LAYOUT, 0) >= LAYOUT) return
+        for (list in lists().filter { it.custom }) {
+            val text = File(dir, "${list.id}.txt")
+            if (text.isFile && !compiledFile(list.id).isFile) {
+                try {
+                    text.bufferedReader().useLines { compileCustom(list.id, it) }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Couldn't compile ${list.id}: $e")
+                }
+            }
+        }
+        dir.listFiles()?.forEach { if (!it.name.endsWith(".xab")) it.delete() }
+        prefs.edit().remove("compiled_stamp").remove("hagezi_fallback").putInt(KEY_LAYOUT, LAYOUT).apply()
     }
 
     // endregion
@@ -426,55 +425,21 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         const val CONTINUE_SCHEME = "xdm-adblock"
         private const val TAG = "XDM.adblock"
         private const val READY_WAIT_MS = 1000L
-        private const val COMPILED = "filters.bin"
         private const val KEY_ENABLED = "enabled"
         private const val KEY_DISABLED = "disabled_lists"
         private const val KEY_ENABLED_LISTS = "enabled_lists"
         private const val KEY_CUSTOM = "custom_lists"
-        private const val KEY_STAMP = "compiled_stamp"
         private const val KEY_UPDATED = "lists_updated"
-        private const val KEY_FALLBACK = "hagezi_fallback"
-        private const val STALE_DAYS = 7L
-        private val HAGEZI_LISTS = listOf("hagezi-light", "hagezi-popupads")
+        private const val KEY_KIND_NETWORK = "kind_network"
+        private const val KEY_KIND_HIDING = "kind_hiding"
+        private const val KEY_KIND_SCRIPTLETS = "kind_scriptlets"
 
-        /** Used instead when HaGeZi goes stale: maintained since 2012, MIT, hosts-file format. */
-        private const val FALLBACK_LIST = "stevenblack"
+        /** What's on disk in filesDir/adblock: 1 = compiled lists only (no list text, no filters.bin). */
+        private const val KEY_LAYOUT = "layout"
+        private const val LAYOUT = 1
 
-        private const val UBO = "https://ublockorigin.github.io/uAssets/filters/"
-
-        /**
-         * The lists XDM offers. The bundled ones are on by default; AdGuard Base already contains
-         * EasyList and doubles the matching cost, so it is offered but off until switched on.
-         */
-        /** AdGuard's lists in their own syntax ("chromium" flavour), so AdGuard's scriptlets run. */
-        private const val ADGUARD = "https://filters.adtidy.org/extension/chromium/filters/"
-        private const val EASYLIST = "https://raw.githubusercontent.com/easylist/easylist/master/"
-        private const val HAGEZI = "https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/"
-
-        /**
-         * The lists XDM offers: HaGeZi host lists for blocking; uBO's quick fixes and the
-         * scriptlet rules of uBO filters against ad-block detectors and broken players;
-         * EasyList's site-specific sections for ad paths and tidying pages; AdGuard Mobile Ads.
-         * StevenBlack only stands in when HaGeZi goes stale (see [checkFallback]).
-         */
-        private val KNOWN = listOf(
-            FilterList("hagezi-light", "HaGeZi Multi Light", HAGEZI + "light.txt", true, bundled = true),
-            FilterList("hagezi-popupads", "HaGeZi Pop-Up Ads", HAGEZI + "popupads.txt", true, bundled = true),
-            FilterList("ubo-quick-fixes", "uBlock filters – Quick fixes", UBO + "quick-fixes.txt", true, bundled = true),
-            FilterList("ubo-scriptlets", "uBlock filters – detector fixes", UBO + "filters.txt", true, bundled = true, scriptletsOnly = true),
-            FilterList(
-                "easylist-site-hide", "EasyList – site tidy-up",
-                EASYLIST + "easylist/easylist_specific_hide.txt", true, bundled = true,
-            ),
-            FilterList("easylist-site-block", "EasyList – site ad paths", EASYLIST + "easylist/easylist_specific_block.txt", true, bundled = true),
-            FilterList("easylist-adult-block", "EasyList – adult site ad paths", EASYLIST + "easylist_adult/adult_specific_block.txt", true, bundled = true),
-            FilterList("easylist-adult-hide", "EasyList – adult site tidy-up", EASYLIST + "easylist_adult/adult_specific_hide.txt", true, bundled = true),
-            FilterList("adguard-mobile", "AdGuard Mobile Ads", ADGUARD + "11_optimized.txt", true, bundled = true),
-            FilterList("adguard-base", "AdGuard Base", ADGUARD + "2_optimized.txt", false, bundled = false, defaultOn = false),
-            FilterList("hagezi-pro-mini", "HaGeZi Multi Pro mini", HAGEZI + "pro.mini.txt", false, bundled = false, defaultOn = false),
-            FilterList("hagezi-pro-plus-mini", "HaGeZi Multi Pro++ mini", HAGEZI + "pro.plus.mini.txt", false, bundled = false, defaultOn = false),
-            FilterList(FALLBACK_LIST, "StevenBlack hosts (fallback)", "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts", false, bundled = false, defaultOn = false, automatic = true),
-        )
+        /** Ids of lists the user added. */
+        const val CUSTOM_PREFIX = "custom-"
 
         private val IMAGE = Regex("\\.(png|jpe?g|gif|webp|svg|ico|avif|bmp)$")
         private val FONT = Regex("\\.(woff2?|ttf|otf|eot)$")

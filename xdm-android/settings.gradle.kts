@@ -22,4 +22,6 @@ include(":core")
 include(":capture")
 include(":manager")
 include(":adblock")
+// Build-only: fetches the filter list snapshots and compiles them into the APK's assets.
+include(":adblock-tools")
 include(":app")

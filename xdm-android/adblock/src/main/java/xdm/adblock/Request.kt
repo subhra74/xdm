@@ -64,8 +64,52 @@ class Request(url: String, val type: Int, pageUrl: String?) {
         thirdParty = pageHost != null && Domains.base(host) != Domains.base(pageHost)
     }
 
-    /** Alphanumeric runs of the URL, the keys of the filter index. */
-    internal val tokens: List<String> by lazy(LazyThreadSafetyMode.NONE) { Tokens.of(this.url) }
+    /** [Hash64] of each distinct alphanumeric run of the URL (two chars or more), the keys of compiled token tables. */
+    internal val tokenHashes: LongArray by lazy(LazyThreadSafetyMode.NONE) {
+        val text = this.url
+        var out = LongArray(24)
+        var n = 0
+        var i = 0
+        while (i < text.length) {
+            if (!Tokens.isTokenChar(text[i])) {
+                i++
+                continue
+            }
+            val start = i
+            while (i < text.length && Tokens.isTokenChar(text[i])) i++
+            if (i - start < 2) continue
+            val h = Hash64.of(text, start, i)
+            var seen = false
+            for (k in 0 until n) if (out[k] == h) {
+                seen = true
+                break
+            }
+            if (seen) continue
+            if (n == out.size) out = out.copyOf(n * 2)
+            out[n++] = h
+        }
+        out.copyOf(n)
+    }
+
+    /** [Hash64] of the host and each parent domain, longest first. */
+    internal val hostHashes: LongArray by lazy(LazyThreadSafetyMode.NONE) { Hash64.suffixes(host) }
+
+    /** [Hash64] of the page's host, its parent domains and its `name.*` entity form. */
+    internal val pageHostHashes: LongArray by lazy(LazyThreadSafetyMode.NONE) {
+        // `$domain=` checks the page, or the request's own host when there is no page.
+        val page = pageHost ?: host
+        val suffixes = Hash64.suffixes(page)
+        val out = suffixes.copyOf(suffixes.size + 1)
+        out[suffixes.size] = Hash64.of(Domains.base(page).substringBefore('.') + ".*")
+        out
+    }
+
+    /** The [i]th entry of [hostHashes] as text. */
+    internal fun hostSuffix(i: Int): String {
+        var start = 0
+        repeat(i) { start = host.indexOf('.', start) + 1 }
+        return host.substring(start)
+    }
 
     private companion object {
         fun hostRange(url: String): IntRange {
@@ -89,24 +133,6 @@ class Request(url: String, val type: Int, pageUrl: String?) {
 
 internal object Tokens {
     fun isTokenChar(c: Char) = c in 'a'..'z' || c in '0'..'9' || c == '%' || c in 'A'..'Z'
-
-    fun of(text: String): List<String> {
-        val tokens = ArrayList<String>(24)
-        var i = 0
-        while (i < text.length) {
-            if (!isTokenChar(text[i])) {
-                i++
-                continue
-            }
-            val start = i
-            while (i < text.length && isTokenChar(text[i])) i++
-            if (i - start >= 2) {
-                val token = text.substring(start, i)
-                if (tokens.isEmpty() || tokens[tokens.size - 1] != token) tokens += token
-            }
-        }
-        return tokens
-    }
 }
 
 object Domains {

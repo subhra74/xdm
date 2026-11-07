@@ -1,9 +1,9 @@
-! Checksum: eiV+rzs/hRsF7tv66XsQYg
-! Diff-Path: ../patches/11_optimized/11_optimized-s-1793646689-3600.patch
+! Checksum: dq/iJbuUH520eQC/y57yww
+! Diff-Path: ../patches/11_optimized/11_optimized-s-1793970755-3600.patch
 ! Title: AdGuard Mobile Ads filter (Optimized)
 ! Description: Filter for all known mobile ad networks. Useful for mobile devices.
-! Version: 2.0.73.17
-! TimeUpdated: 2026-11-02T19:07:59+00:00
+! Version: 2.0.73.30
+! TimeUpdated: 2026-11-06T13:08:56+00:00
 ! Expires: 10 days (update frequency)
 ||adx-open-service.youku.com^
 ||ad.youku.com^
@@ -92,6 +92,7 @@
 ||startup.mobile.yandex.net^
 ||startup.mobile.webvisor.com^
 ||startup-mobile.ap.yandex-net.ru^
+||asttoxa.ru^
 ||inapps.af-sdk.com^
 ||cdn-settings.af-sdk.com^
 ||da.flvcdn.net^
@@ -1689,7 +1690,23 @@ hotosena.com,kurukura.jp,nobico.php.co.jp,healthyplace.com,qlife.jp,wiki.yjsnpi.
 chip.de,gamesworld.de,fnn.jp##.Ad
 medipalette.lotte.co.jp,genxy-net.com,m.price.com.hk,otakuma.net,nikkan-gendai.com,m.hellporno.com,topics.smt.docomo.ne.jp,rank-king.jp,kun.uz,m.lenta.ru,m.aydin24haber.com,m.xcum.com,m.alphaporno.com,m.yourlust.com,m.3movs.com,m.sexu.com##body .banner
 sp.manga.nicovideo.jp##div[style^="--ads-width:"]
-goal.com##div[class^="overview_top-mpu-mpbile"]:has(> div[class^="ad-slot"])
+winfuture.de###ab_google_336x280_35_35
+po-kaki-to.com###supplementary
+po-kaki-to.com###tertiary
+kitco.com###in-content-1
+kitco.com###in-content-2
+famitsu.com##div[class^="ArticleDetailMiddleRectangle-"]
+famitsu.com##div[class^="HeaderBannerForSp-"]
+metasrc.com##div[data-ad-disabled]
+goal.com##div[class*="-mpu-mobile_"]
+techspot.com##.product-wrapper > div[style]:has(> .tsadinc)
+tass.ru##div[class^="InlineAdMobile_wrapper"]
+j-town.net##.video_ad_area
+quoka.de##.mobile-anz-container
+quoka.de##.searchresult > div.row:has(> div[style^="width: 100%;"] > div#QUO_M_Search_Footer > div[id^="div-gpt-ad-"])
+lastwordonsports.com#$##page { margin-top: 0px !important; }
+lastwordonsports.com##.ar82zL-partner-container
+goal.com##div[class^="overview_top-mpu-mobile"]:has(> div[class^="ad-slot"])
 109cinemas.net##.ad-banner-sp
 search.yahoo.co.jp##.infeedAds
 goal.com##.fco-sticky-wrapper__space-placeholder

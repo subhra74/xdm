@@ -30,44 +30,13 @@ class NetworkFilter internal constructor(
         return patternMatches(request)
     }
 
-    private fun domainsAllow(pageHost: String): Boolean {
+    internal fun domainsAllow(pageHost: String): Boolean {
         excludeDomains?.let { excluded -> if (excluded.any { Domains.matches(pageHost, it) }) return false }
         val included = includeDomains ?: return true
         return included.any { Domains.matches(pageHost, it) }
     }
 
-    internal fun patternMatches(request: Request): Boolean {
-        val url = if (flags and MATCH_CASE != 0) request.originalUrl else request.url
-        val endAnchor = flags and END_ANCHOR != 0
-        when {
-            flags and HOST_ANCHOR != 0 -> {
-                if (request.hostEnd <= request.hostStart) return false
-                var i = request.hostStart
-                while (i < request.hostEnd) {
-                    if ((i == request.hostStart || url[i - 1] == '.') && match(pattern, url, i, endAnchor)) return true
-                    i++
-                }
-                return false
-            }
-            flags and START_ANCHOR != 0 -> return match(pattern, url, 0, endAnchor)
-            else -> {
-                // Jump between occurrences of the pattern's leading literal instead of trying every offset.
-                var literalEnd = 0
-                while (literalEnd < pattern.length && pattern[literalEnd] != '*' && pattern[literalEnd] != '^') literalEnd++
-                if (literalEnd == 0) {
-                    for (start in 0..url.length) if (match(pattern, url, start, endAnchor)) return true
-                    return false
-                }
-                val literal = pattern.substring(0, literalEnd)
-                var start = url.indexOf(literal)
-                while (start >= 0) {
-                    if (match(pattern, url, start, endAnchor)) return true
-                    start = url.indexOf(literal, start + 1)
-                }
-                return false
-            }
-        }
-    }
+    internal fun patternMatches(request: Request): Boolean = patternMatches(pattern, flags, request)
 
     override fun toString() = text
 
@@ -93,8 +62,58 @@ class NetworkFilter internal constructor(
         /** `^`: anything but a letter, digit or one of `_-.%`. The end of the URL is handled by [match]. */
         fun isSeparator(c: Char) = !(c in 'a'..'z' || c in '0'..'9' || c in 'A'..'Z' || c == '_' || c == '-' || c == '.' || c == '%')
 
+        /**
+         * Whether a rule's [pattern] (with its anchor [flags]) matches the request's URL. Takes any
+         * [CharSequence], so compiled lists can match a pattern straight from their buffer.
+         */
+        fun patternMatches(pattern: CharSequence, flags: Int, request: Request): Boolean {
+            val url = if (flags and MATCH_CASE != 0) request.originalUrl else request.url
+            val endAnchor = flags and END_ANCHOR != 0
+            when {
+                flags and HOST_ANCHOR != 0 -> {
+                    if (request.hostEnd <= request.hostStart) return false
+                    var i = request.hostStart
+                    while (i < request.hostEnd) {
+                        if ((i == request.hostStart || url[i - 1] == '.') && match(pattern, url, i, endAnchor)) return true
+                        i++
+                    }
+                    return false
+                }
+                flags and START_ANCHOR != 0 -> return match(pattern, url, 0, endAnchor)
+                else -> {
+                    // Jump between occurrences of the pattern's leading literal instead of trying every offset.
+                    var literalEnd = 0
+                    while (literalEnd < pattern.length && pattern[literalEnd] != '*' && pattern[literalEnd] != '^') literalEnd++
+                    if (literalEnd == 0) {
+                        for (start in 0..url.length) if (match(pattern, url, start, endAnchor)) return true
+                        return false
+                    }
+                    var start = indexOf(url, pattern, literalEnd, 0)
+                    while (start >= 0) {
+                        if (match(pattern, url, start, endAnchor)) return true
+                        start = indexOf(url, pattern, literalEnd, start + 1)
+                    }
+                    return false
+                }
+            }
+        }
+
+        /** Where the first [length] chars of [pattern] occur in [text] from [from], or -1. */
+        private fun indexOf(text: String, pattern: CharSequence, length: Int, from: Int): Int {
+            val first = pattern[0]
+            var i = text.indexOf(first, from)
+            val last = text.length - length
+            while (i in 0..last) {
+                var k = 1
+                while (k < length && text[i + k] == pattern[k]) k++
+                if (k == length) return i
+                i = text.indexOf(first, i + 1)
+            }
+            return -1
+        }
+
         /** Glob match of [pattern] against [text] from [start]; prefix match unless [endAnchor]. */
-        fun match(pattern: String, text: String, start: Int, endAnchor: Boolean): Boolean {
+        fun match(pattern: CharSequence, text: String, start: Int, endAnchor: Boolean): Boolean {
             var p = 0
             var t = start
             var starP = -1

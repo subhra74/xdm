@@ -23,7 +23,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
-    // The list benchmark reads the bundled snapshot from the app's assets.
-    systemProperty("xdm.adblock.lists", rootDir.resolve("app/src/main/assets/adblock").path)
+    // The list tests read the snapshots the APK build compiles.
+    systemProperty("xdm.adblock.lists", rootDir.resolve("adblock/lists").path)
     testLogging { showStandardStreams = true }
 }

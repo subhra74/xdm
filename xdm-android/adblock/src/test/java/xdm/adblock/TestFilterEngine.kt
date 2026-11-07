@@ -8,10 +8,9 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 
 class TestFilterEngine {
     private fun engine(vararg rules: String) = FilterEngine.Builder().addList(rules.asSequence()).build()
@@ -105,8 +104,6 @@ class TestFilterEngine {
         assertEquals("noopmp4-1s", e.redirectFor(mp4), "redirect-rule names a stand-in for what another rule blocks")
         assertNull(e.shouldBlock(Request("https://other.example/x.mp4", RequestType.MEDIA, "https://video.example/watch")), "redirect-rule alone doesn't block")
         assertNull(e.shouldBlock(Request("https://none.example/x.js", RequestType.SCRIPT, "https://site.example/")), "redirect=none is dropped")
-        val bytes = ByteArrayOutputStream().also { e.write(it) }.toByteArray()
-        assertEquals("noopmp4-1s", FilterEngine.read(ByteArrayInputStream(bytes)).redirectFor(mp4), "kept in the compiled file")
     }
 
     @Test
@@ -132,18 +129,20 @@ class TestFilterEngine {
     }
 
     @Test
-    fun elementHidingCss() {
-        val e = engine("##.ad-banner", "news.example.org##.sponsored", "~news.example.org##.promo", "news.example.org#@#.ad-banner", "google.*##.g-ad")
-        val news = e.elementHidingCss("news.example.org", generic = true)
-        assertTrue(news.contains(".sponsored"))
-        assertFalse(news.contains(".ad-banner"), "cancelled for this site")
-        assertFalse(news.contains(".promo"), "excluded for this site")
-        val other = e.elementHidingCss("blog.example.com", generic = true)
-        assertTrue(other.contains(".ad-banner") && other.contains(".promo"))
-        assertFalse(other.contains(".sponsored"))
-        assertEquals("", e.elementHidingCss("blog.example.com", generic = false))
-        assertTrue(e.elementHidingCss("www.google.co.uk", generic = false).contains(".g-ad"), "entity rule")
-        assertTrue(other.startsWith(":is("))
+    fun elementHidingCssOnlyForNamedSites() {
+        val e = engine(
+            "##.ad-banner", "news.example.org##.sponsored", "news.example.org##.ad-banner", "~news.example.org##.promo",
+            "www.news.example.org#@#.ad-banner", "google.*##.g-ad",
+        )
+        val news = e.elementHidingCss("news.example.org")
+        assertTrue(news.contains(".sponsored") && news.contains(".ad-banner"), news)
+        assertTrue(news.startsWith(":is("))
+        assertFalse(news.contains(".promo"), "rules for every site aren't compiled")
+        val www = e.elementHidingCss("www.news.example.org")
+        assertTrue(www.contains(".sponsored"), "parent domain's rules")
+        assertFalse(www.contains(".ad-banner"), "cancelled for this site")
+        assertEquals("", e.elementHidingCss("blog.example.com"))
+        assertTrue(e.elementHidingCss("www.google.co.uk").contains(".g-ad"), "entity rule")
     }
 
     @Test
@@ -156,16 +155,67 @@ class TestFilterEngine {
     }
 
     @Test
-    fun compiledFormRoundTrips() {
-        val e = engine("||ads.example^", "@@||ads.example/ok^", "/banner/*\$image,domain=x.org", "x.org##.ad", "##.generic-ad")
-        val bytes = ByteArrayOutputStream().also { e.write(it) }.toByteArray()
-        val loaded = FilterEngine.read(ByteArrayInputStream(bytes))
-        assertEquals(e.networkRuleCount, loaded.networkRuleCount)
-        assertTrue(blocked(loaded, "https://ads.example/a.js"))
-        assertFalse(blocked(loaded, "https://ads.example/ok/"))
-        assertNotNull(loaded.shouldBlock(Request("https://cdn.y/banner/1.png", RequestType.IMAGE, "https://x.org/")))
-        assertNull(loaded.shouldBlock(Request("https://cdn.y/banner/1.png", RequestType.IMAGE, "https://z.org/")))
-        assertEquals(e.elementHidingCss("x.org", true), loaded.elementHidingCss("x.org", true))
+    fun mappedFileMatchesLikeTheList() {
+        val compiler = ListCompiler().add(sequenceOf("||ads.example^", "@@||ads.example/ok^", "/banner/*\$image,domain=x.org", "x.org##.ad", "||cdn.example^\$third-party"))
+        val file = java.io.File.createTempFile("list", ".xab").apply { deleteOnExit() }
+        file.outputStream().use { compiler.write(it, sourceDate = 1234L) }
+        val mapped = java.io.RandomAccessFile(file, "r").use { it.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, it.length()) }
+        val list = CompiledList(mapped)
+        assertEquals(1234L, list.sourceDate)
+        assertEquals(4, list.networkRuleCount)
+        val e = FilterEngine(listOf(list))
+        assertTrue(blocked(e, "https://ads.example/a.js"))
+        assertTrue(blocked(e, "https://sub.ads.example/a.js"))
+        assertFalse(blocked(e, "https://ads.example/ok/"))
+        assertTrue(blocked(e, "https://cdn.example/a.js"), "host rule with options")
+        assertFalse(blocked(e, "https://cdn.example/a.js", page = "https://www.cdn.example/"), "first-party")
+        assertNotNull(e.shouldBlock(Request("https://cdn.y/banner/1.png", RequestType.IMAGE, "https://x.org/")))
+        assertNull(e.shouldBlock(Request("https://cdn.y/banner/1.png", RequestType.IMAGE, "https://z.org/")))
+        assertTrue(e.elementHidingCss("x.org").contains(".ad"))
+        assertEquals("||ads.example^", e.shouldBlock(Request("https://a.b.ads.example/x", RequestType.SCRIPT, "https://n.example/"))?.text, "reports the listed host")
+    }
+
+    @Test
+    fun rejectsOtherFiles() {
+        assertThrows(java.io.IOException::class.java) { CompiledList(java.nio.ByteBuffer.wrap(ByteArray(100))) }
+    }
+
+    @Test
+    fun badFilterInOneListCancelsRulesInAnother() {
+        val e = FilterEngine.Builder()
+            .addList(sequenceOf("||tracker.example^", "||cdn.example^\$third-party", "0.0.0.0 hosts.example"))
+            .addList(sequenceOf("||tracker.example^\$badfilter", "||cdn.example^\$third-party,badfilter", "||hosts.example^\$badfilter"))
+            .build()
+        assertFalse(blocked(e, "https://tracker.example/a.js"), "plain host rule")
+        assertFalse(blocked(e, "https://cdn.example/a.js"), "host rule with options")
+        assertFalse(blocked(e, "https://hosts.example/a.js"), "hosts-file line")
+    }
+
+    @Test
+    fun rulesFromSeveralListsCombine() {
+        val e = FilterEngine.Builder()
+            .addList(sequenceOf("||ads.example^", "||important.example^\$important"))
+            .addList(sequenceOf("@@||ads.example/ok.js", "@@||important.example^"))
+            .addList(sequenceOf("@@||free.ads.example^"))
+            .build()
+        assertTrue(blocked(e, "https://ads.example/a.js"))
+        assertFalse(blocked(e, "https://ads.example/ok.js"), "exception from another list")
+        assertFalse(blocked(e, "https://free.ads.example/a.js"), "allowed host from another list")
+        assertTrue(blocked(e, "https://important.example/a.js"), "\$important from another list")
+    }
+
+    @Test
+    fun kindsSwitchOff() {
+        val e = FilterEngine.Builder().addList(sequenceOf("||ads.example^", "x.org##.ad", "x.org##+js(nowoif)", "@@||trusted.example^\$document")).build()
+        val none = e.withKinds(network = false, hiding = false, scriptlets = false)
+        assertFalse(blocked(none, "https://ads.example/a.js"))
+        assertEquals("", none.elementHidingCss("x.org"))
+        assertTrue(none.scriptletRules("x.org").isEmpty())
+        assertEquals(FilterEngine.PAGE_DISABLED, none.pageSwitches("https://trusted.example/"), "page switches always apply")
+        val scripts = e.withKinds(network = true, hiding = true, scriptlets = false)
+        assertTrue(blocked(scripts, "https://ads.example/a.js"))
+        assertTrue(scripts.elementHidingCss("x.org").isNotEmpty())
+        assertTrue(scripts.scriptletRules("x.org").isEmpty())
     }
 
     @Test
@@ -215,9 +265,5 @@ class TestFilterEngine {
         assertEquals(listOf(listOf(FilterParser.ADGUARD + "set-constant", "y", "false")), args("adg.example"), "AdGuard syntax")
         assertTrue(e.scriptletRules("trusted.example").single().trusted)
         assertFalse(e.scriptletRules("news.example").first().trusted)
-        val bytes = ByteArrayOutputStream().also { e.write(it) }.toByteArray()
-        val read = FilterEngine.read(ByteArrayInputStream(bytes))
-        assertEquals(args("news.example"), read.scriptletRules("news.example").map { it.args })
-        assertTrue(read.scriptletRules("trusted.example").single().trusted, "trust kept in the compiled file")
     }
 }

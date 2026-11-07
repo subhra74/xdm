@@ -1,4 +1,4 @@
-// Usage: node tools/export-ubo-scriptlets.mjs <uBlock>/src/js/resources <commit> > app/src/main/assets/adblock/scriptlets/ubo.json
+// Usage: node tools/export-ubo-scriptlets.mjs <uBlock>/src/js/resources <commit> > adblock/scriptlets/ubo.json
 // Exports uBO's built-in scriptlets (src/js/resources) as JSON: name, aliases, deps, world, trust, code.
 import { pathToFileURL } from 'node:url';
 const [, , resourcesDir, commit] = process.argv;

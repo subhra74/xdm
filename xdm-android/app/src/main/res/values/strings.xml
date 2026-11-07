@@ -77,7 +77,13 @@
     <string name="adblock_on_site">Ad blocking on this site</string>
     <string name="adblock_lists">Filter lists</string>
     <string name="adblock_update_now">Update now</string>
-    <string name="adblock_lists_hint">Lists of ads and trackers to block. They update every day on their own.</string>
+    <string name="adblock_lists_hint">Lists of ads and trackers to block. Built-in lists update with the app; lists you add update every day.</string>
+    <string name="adblock_kind_network">Block requests</string>
+    <string name="adblock_kind_network_hint">Stop ads and trackers from loading</string>
+    <string name="adblock_kind_hiding">Tidy pages</string>
+    <string name="adblock_kind_hiding_hint">Hide empty ad spaces on sites the lists know</string>
+    <string name="adblock_kind_scriptlets">Site fixes</string>
+    <string name="adblock_kind_scriptlets_hint">Small scripts that get past ad-block walls and stuck video ads on sites the lists know</string>
     <string name="adblock_list_built_in">Built in</string>
     <string name="adblock_list_not_downloaded">Not downloaded yet</string>
     <string name="adblock_list_downloads_when_on">Downloads when switched on</string>

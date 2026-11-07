@@ -24,13 +24,15 @@ import xdm.android.R
 import kotlin.concurrent.thread
 
 /**
- * The filter lists, full screen over the browser: switch lists on or off, add one by URL, remove one
- * that was added, update now. Leaving the screen applies the changes: lists switched on that aren't in
- * the app are downloaded first, otherwise the engine is recompiled if anything changed.
+ * The filter lists, full screen over the browser: switch each kind of rule and each list on or
+ * off, add a list by URL, remove one that was added, update the added ones now. Leaving the screen
+ * applies the changes: added lists not downloaded yet are fetched first, otherwise the lists are
+ * reloaded if anything changed (cheap: nothing is compiled for the built-in lists).
  */
 class FilterListsScreen(private val activity: Activity, private val adBlocker: AdBlocker) {
     private val dialog = Dialog(activity, R.style.Theme_Xdm)
     private val content = LayoutInflater.from(activity).inflate(R.layout.filter_lists_screen, null)
+    private val kinds: LinearLayout = content.findViewById(R.id.lists_kinds)
     private val rows: LinearLayout = content.findViewById(R.id.lists_rows)
     private val updateButton: View = content.findViewById(R.id.lists_update)
     private val main = Handler(Looper.getMainLooper())
@@ -49,7 +51,7 @@ class FilterListsScreen(private val activity: Activity, private val adBlocker: A
             when {
                 // A list that isn't in the app was switched on: fetch it first.
                 adBlocker.needsDownload() -> update(missingOnly = true)
-                changed -> thread(name = "adblock-recompile") { adBlocker.recompile() }
+                changed -> thread(name = "adblock-reload") { adBlocker.reload() }
             }
         }
     }
@@ -61,15 +63,41 @@ class FilterListsScreen(private val activity: Activity, private val adBlocker: A
 
     /** Rebuilds the rows; the update dates come from the files, read off the main thread. */
     private fun refresh() {
-        val lists = adBlocker.lists().filter { !it.automatic }
+        kinds.removeAllViews()
+        // Switching a kind applies at once: the lists stay mapped, only the engine is remade.
+        kindRow(R.string.adblock_kind_network, R.string.adblock_kind_network_hint, { adBlocker.blockRequests }) { adBlocker.blockRequests = it }
+        kindRow(R.string.adblock_kind_hiding, R.string.adblock_kind_hiding_hint, { adBlocker.tidyPages }) { adBlocker.tidyPages = it }
+        kindRow(R.string.adblock_kind_scriptlets, R.string.adblock_kind_scriptlets_hint, { adBlocker.siteFixes }) { adBlocker.siteFixes = it }
+        updateButton.visibility = if (adBlocker.hasCustomLists()) View.VISIBLE else View.GONE
+        val lists = adBlocker.lists()
         rows.removeAllViews()
         val subtitles = lists.map { list -> bindRow(list) }
         thread(name = "adblock-list-dates") {
-            val dates = lists.map { if (adBlocker.isAvailable(it)) adBlocker.updatedAt(it.id) else null }
+            val dates = lists.map { if (adBlocker.isAvailable(it)) adBlocker.updatedAt(it) else null }
             main.post {
                 lists.forEachIndexed { i, list -> subtitles[i].text = subtitle(list, dates[i]) }
             }
         }
+    }
+
+    /** A switch for one kind of rule, at the top of the screen. */
+    private fun kindRow(title: Int, hint: Int, get: () -> Boolean, set: (Boolean) -> Unit) {
+        val row = LayoutInflater.from(activity).inflate(R.layout.setting_row, kinds, false)
+        val check = row.findViewById<CheckBox>(R.id.setting_check)
+        row.findViewById<TextView>(R.id.setting_title).setText(title)
+        row.findViewById<TextView>(R.id.setting_subtitle).apply {
+            setText(hint)
+            // The hints are sentences; let them wrap.
+            isSingleLine = false
+            maxLines = 3
+        }
+        check.isChecked = get()
+        row.setOnClickListener {
+            check.isChecked = !check.isChecked
+            set(check.isChecked)
+        }
+        readAsCheckbox(row, check)
+        kinds.addView(row)
     }
 
     /** Adds [list]'s row; returns its subtitle, filled in once the date is known. */
@@ -86,16 +114,8 @@ class FilterListsScreen(private val activity: Activity, private val adBlocker: A
             changed = true
             edits++
         }
-        // Read out as a checkbox, though the row takes the tap.
-        row.accessibilityDelegate = object : View.AccessibilityDelegate() {
-            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-                super.onInitializeAccessibilityNodeInfo(host, info)
-                info.className = CheckBox::class.java.name
-                info.isCheckable = true
-                info.isChecked = check.isChecked
-            }
-        }
-        if (!list.bundled && list.id.startsWith(CUSTOM_PREFIX)) {
+        readAsCheckbox(row, check)
+        if (list.custom) {
             row.findViewById<View>(R.id.setting_remove).apply {
                 visibility = View.VISIBLE
                 setOnClickListener { confirmRemove(list) }
@@ -105,15 +125,27 @@ class FilterListsScreen(private val activity: Activity, private val adBlocker: A
         return subtitle
     }
 
+    /** Read out as a checkbox, though the row takes the tap. */
+    private fun readAsCheckbox(row: View, check: CheckBox) {
+        row.accessibilityDelegate = object : View.AccessibilityDelegate() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = CheckBox::class.java.name
+                info.isCheckable = true
+                info.isChecked = check.isChecked
+            }
+        }
+    }
+
     /** Where the list comes from, then how fresh the copy is. */
     private fun subtitle(list: AdBlocker.FilterList, updated: Long?): String {
-        val source = if (list.bundled) activity.getString(R.string.adblock_list_built_in) else Uri.parse(list.url).host ?: list.url
+        val source = if (!list.custom) activity.getString(R.string.adblock_list_built_in) else Uri.parse(list.url).host ?: list.url
         val state = when {
             updated != null -> activity.getString(
                 R.string.adblock_list_updated,
                 DateUtils.getRelativeTimeSpanString(updated, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
             )
-            list.bundled || adBlocker.isAvailable(list) -> null
+            adBlocker.isAvailable(list) -> null
             list.enabled -> activity.getString(R.string.adblock_list_not_downloaded)
             else -> activity.getString(R.string.adblock_list_downloads_when_on)
         }
@@ -156,11 +188,12 @@ class FilterListsScreen(private val activity: Activity, private val adBlocker: A
         input.requestFocus()
     }
 
-    /** Downloads the lists ([missingOnly]: just the ones not here yet), then shows the new dates. */
+    /** Downloads the added lists ([missingOnly]: just the ones not here yet), then shows the new dates. */
     private fun update(missingOnly: Boolean) {
         val app = activity.applicationContext
         Toast.makeText(app, R.string.adblock_updating, Toast.LENGTH_SHORT).show()
-        val total = if (missingOnly) adBlocker.lists().count { it.enabled && !adBlocker.isAvailable(it) } else adBlocker.lists().count { it.enabled }
+        val custom = adBlocker.lists().filter { it.custom && it.enabled }
+        val total = if (missingOnly) custom.count { !adBlocker.isAvailable(it) } else custom.size
         val editsBefore = edits
         updateButton.isEnabled = false
         updateButton.alpha = 0.4f
@@ -175,15 +208,10 @@ class FilterListsScreen(private val activity: Activity, private val adBlocker: A
                 Toast.makeText(app, message, Toast.LENGTH_LONG).show()
                 updateButton.isEnabled = true
                 updateButton.alpha = 1f
-                // update() recompiled with the switches made before it started.
+                // update() reloaded with the switches made before it started.
                 if (edits == editsBefore) changed = false
                 if (dialog.isShowing) refresh()
             }
         }
-    }
-
-    private companion object {
-        /** [AdBlocker.addList] ids. */
-        const val CUSTOM_PREFIX = "custom-"
     }
 }

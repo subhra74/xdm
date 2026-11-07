@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The ad blocker's filter lists, full screen: back, the title and Update now; then one row per list
-     (setting_row) and Add list. Filled in by FilterListsScreen. -->
+<!-- The ad blocker's filter lists, full screen: back, the title and Update now (lists the user added);
+     then a switch per kind of rule, one row per list (setting_row) and Add list. Filled in by
+     FilterListsScreen. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -55,6 +56,16 @@
             android:orientation="vertical"
             android:paddingTop="4dp"
             android:paddingBottom="16dp">
+
+            <LinearLayout
+                android:id="@+id/lists_kinds"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <View
+                style="@style/Xdm.Divider"
+                android:layout_marginTop="4dp" />
 
             <TextView
                 android:layout_width="match_parent"

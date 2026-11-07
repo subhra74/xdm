@@ -8,56 +8,58 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
 
-/** Builds the bundled EasyList + EasyPrivacy snapshot and measures it; prints the numbers. */
+/** Compiles the default built-in lists, loads them and measures matching; prints the numbers. */
 class TestFilterListBenchmark {
     // XDM_ADBLOCK_LISTS points the benchmark at another folder of lists (to size up new ones).
     private val dir = (System.getenv("XDM_ADBLOCK_LISTS") ?: System.getProperty("xdm.adblock.lists"))?.let(::File)
 
     @Test
-    fun bundledListsBuildLoadAndMatchQuickly() {
-        assumeTrue(dir != null && dir.listFiles { f -> f.name.endsWith(".txt") }?.isNotEmpty() == true, "no lists found")
-        val lists = dir!!.listFiles { f -> f.name.endsWith(".txt") }!!.sortedBy { it.name }
+    fun bundledListsCompileLoadAndMatchQuickly() {
+        val ids = BuiltInLists.ALL.filter { it.defaultOn }
+        assumeTrue(dir != null && ids.all { File(dir, "${it.id}.txt").isFile }, "no lists found")
 
         var t = System.nanoTime()
-        val builder = FilterEngine.Builder()
-        lists.forEach { file -> file.bufferedReader().useLines { builder.addList(it) } }
-        val engine = builder.build()
-        val buildMs = (System.nanoTime() - t) / 1e6
+        val compilers = ids.map { list -> File(dir, "${list.id}.txt").bufferedReader().useLines { ListCompiler(list.trusted).add(it) } }
+        val cancelled = compilers.flatMapTo(HashSet()) { it.badFilters }
+        val files = compilers.map { it.toBytes(cancelled = cancelled) }
+        val compileMs = (System.nanoTime() - t) / 1e6
 
-        val bytes = ByteArrayOutputStream().also { engine.write(it) }.toByteArray()
         t = System.nanoTime()
-        val loaded = FilterEngine.read(ByteArrayInputStream(bytes))
+        val loaded = FilterEngine(files.map { CompiledList(ByteBuffer.wrap(it)) })
         val loadMs = (System.nanoTime() - t) / 1e6
 
         val urls = sampleUrls()
-        // Let the JIT settle first; the machine may be busy (an emulator, a parallel build).
-        repeat(30) { urls.forEach { (url, type) -> loaded.shouldBlock(Request(url, type, "https://www.news-site.example/article/1")) } }
-        val rounds = 20
-        t = System.nanoTime()
+        val page = "https://www.news-site.example/article/1"
+        // Let the JIT compile the matching code first (some 10k calls), then take the best of a
+        // few runs: the machine may be busy (an emulator, a parallel build).
+        repeat(1000) { urls.forEach { (url, type) -> loaded.shouldBlock(Request(url, type, page)) } }
+        val rounds = 200
         var hits = 0
-        repeat(rounds) {
-            urls.forEach { (url, type) -> if (loaded.shouldBlock(Request(url, type, "https://www.news-site.example/article/1")) != null) hits++ }
+        val perRequestUs = (1..5).minOf {
+            hits = 0
+            t = System.nanoTime()
+            repeat(rounds) {
+                urls.forEach { (url, type) -> if (loaded.shouldBlock(Request(url, type, page)) != null) hits++ }
+            }
+            (System.nanoTime() - t) / 1e3 / (rounds * urls.size)
         }
-        val perRequestUs = (System.nanoTime() - t) / 1e3 / (rounds * urls.size)
 
-        val css = loaded.elementHidingCss("www.news-site.example", generic = true)
         println(
-            "adblock: ${engine.networkRuleCount} network + ${engine.cosmeticRuleCount} cosmetic rules; " +
-                "build %.0f ms, compiled %d KB, load %.0f ms, %.1f µs/request (%d of %d sample URLs blocked), generic CSS %d KB"
-                    .format(buildMs, bytes.size / 1024, loadMs, perRequestUs, hits / rounds, urls.size, css.length / 1024),
+            "adblock: ${loaded.networkRuleCount} network + ${loaded.cosmeticRuleCount} hiding rules in ${ids.size} lists; " +
+                "compile %.0f ms, compiled %d KB, load %.1f ms, %.1f µs/request (%d of %d sample URLs blocked)"
+                    .format(compileMs, files.sumOf { it.size } / 1024, loadMs, perRequestUs, hits / rounds, urls.size),
         )
         assertTrue(perRequestUs < 250, "matching must stay well under a millisecond per request")
 
         // Spot checks against well-known ad and tracker hosts and ordinary content.
-        val page = "https://www.news-site.example/"
-        assertTrue(loaded.shouldBlock(Request("https://securepubads.g.doubleclick.net/tag/js/gpt.js", RequestType.SCRIPT, page)) != null)
-        assertTrue(loaded.shouldBlock(Request("https://www.google-analytics.com/analytics.js", RequestType.SCRIPT, page)) != null)
-        assertFalse(loaded.shouldBlock(Request("https://www.news-site.example/static/app.js", RequestType.SCRIPT, page)) != null)
-        assertFalse(loaded.shouldBlock(Request("https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg", RequestType.IMAGE, page)) != null)
+        val home = "https://www.news-site.example/"
+        assertTrue(loaded.shouldBlock(Request("https://securepubads.g.doubleclick.net/tag/js/gpt.js", RequestType.SCRIPT, home)) != null)
+        assertTrue(loaded.shouldBlock(Request("https://www.google-analytics.com/analytics.js", RequestType.SCRIPT, home)) != null)
+        assertFalse(loaded.shouldBlock(Request("https://www.news-site.example/static/app.js", RequestType.SCRIPT, home)) != null)
+        assertFalse(loaded.shouldBlock(Request("https://upload.wikimedia.org/wikipedia/commons/a/a9/Example.jpg", RequestType.IMAGE, home)) != null)
     }
 
     private fun sampleUrls(): List<Pair<String, Int>> {
