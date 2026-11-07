@@ -108,7 +108,7 @@ interface IAppConfig : EngineConfig {
     var virusScannerPath: String
     var virusScannerArgs: String
     /** When true, TLS certificate and hostname checks are skipped for downloads (insecure). */
-    override var ignoreCertErrors: Boolean
+    var ignoreCertErrors: Boolean
     /** Seconds without data before a connection's read times out and is retried (Advanced settings). */
     override var readTimeoutSeconds: Int
     /**

@@ -32,5 +32,5 @@ fun httpClientWithReadTimeout(seconds: Int): HttpClientImpl {
     val ctor = HttpClientImpl::class.java.constructors.firstOrNull {
         it.parameterCount == 4 && it.parameterTypes[3] == Int::class.javaPrimitiveType
     }
-    return ctor?.newInstance(8, null, false, seconds) as HttpClientImpl? ?: HttpClientImpl(8)
+    return ctor?.newInstance(8, null, null, seconds) as HttpClientImpl? ?: HttpClientImpl(8)
 }

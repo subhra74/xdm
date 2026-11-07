@@ -20,6 +20,7 @@ import xdm.android.download.Downloads
 import xdm.android.storage.AndroidFileOps
 import xdm.capture.CaptureContext
 import xdm.capture.CapturedVideoTracker
+import xdm.core.network.http.CertExceptions
 import xdm.core.storage.PlatformFiles
 import xdm.core.util.Gc
 
@@ -30,6 +31,8 @@ class XdmApplication : Application() {
         PlatformFiles.install(AndroidFileOps)
         // ART sizes its heap itself; xdm-core's explicit GCs only cost CPU here.
         Gc.install {}
+        // Certificates the user chose to trust, for downloads and the browser; in the downloads' data folder.
+        CertExceptions.init(java.io.File(filesDir, "xdm").apply { mkdirs() }.path)
         AppServices.init(this)
     }
 }
@@ -79,7 +82,13 @@ object AppServices {
     /** "Download on Wi-Fi only"; started with the first screen. */
     val networkWatcher by lazy { xdm.android.download.NetworkWatcher(app, downloads) }
 
+    /** Whether [tabs] was created in this process (the browser ran, so WebViews may remember things). */
+    @Volatile
+    var tabsCreated = false
+        private set
+
     val tabs: TabManager by lazy {
+        tabsCreated = true
         TabManager(app).also {
             it.events = mediaCapture
             it.adBlocker = adBlocker

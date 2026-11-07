@@ -150,7 +150,6 @@ class AndroidSettings(context: Context) : EngineConfig {
         }.also { categoriesCache = it }
 
     override val minVideoSize = 1024L
-    override val ignoreCertErrors = false
     override val skipDuplicateManifests = false
     override val videoExtensions = MediaFilter.DEFAULT_VIDEO_EXTENSIONS
     override val blockedHosts = MediaFilter.DEFAULT_BLOCKED_HOSTS

@@ -187,7 +187,6 @@ class DownloadManagerStoreTest {
         override val markDownloadedFiles = false
         override val categories = emptyList<DownloadCategory>()
         override val minVideoSize = 0L
-        override val ignoreCertErrors = false
         override val skipDuplicateManifests = false
         override val videoExtensions = emptyList<String>()
         override val blockedHosts = emptyList<String>()

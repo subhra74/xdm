@@ -5,6 +5,7 @@
 package xdm.capture
 
 import xdm.core.CoreConfig
+import xdm.core.network.http.CertTrust
 import xdm.core.network.http.HttpAuth
 
 /** The settings media detection reads; each app keeps them in its own settings store. */
@@ -14,7 +15,6 @@ interface CaptureConfig : CoreConfig {
 
     /** Plain HTTP videos smaller than this many KB are not offered (ad clips, previews). */
     val minVideoSize: Long
-    val ignoreCertErrors: Boolean
 
     /** Fetch a manifest at most once per tab within a short window (see [VideoHelper]). */
     val skipDuplicateManifests: Boolean
@@ -39,6 +39,12 @@ interface CaptureHost {
 
     /** Answers 401 / 407 for the manifest client. */
     val httpAuth: HttpAuth
+
+    /**
+     * Certificate checks of the app's own for the manifest client, or null for the shared ones
+     * (the platform's plus the user's certificate exceptions). Read on every manifest fetch.
+     */
+    fun insecureTrust(): CertTrust? = null
 
     /** The category id (null = None) and target folder for a capture named [fileName]. */
     fun destination(fileName: String?, url: String?, pageUrl: String?): Pair<String?, String>

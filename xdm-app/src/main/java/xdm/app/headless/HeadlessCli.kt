@@ -1,6 +1,7 @@
 package xdm.app.headless
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import xdm.app.InsecureTrust
 import xdm.app.utils.AppDirs
 import xdm.app.utils.win.Win32Console
 import xdm.core.CoreConfig
@@ -267,7 +268,7 @@ object HeadlessCli {
         private fun workDir(id: Long) = File(workRoot, id.toString()).apply { mkdirs() }
 
         private fun newClient(poolSize: Int): PoolingHttpClient = HttpClientImpl(
-            poolSize, config.toProxy(), o.insecure, config.readTimeoutSeconds,
+            poolSize, config.toProxy(), InsecureTrust.ifEnabled(o.insecure), config.readTimeoutSeconds,
             o.proxyUser.orEmpty(), o.proxyPassword.orEmpty(), auth = auth, serverAuth = true,
         )
 

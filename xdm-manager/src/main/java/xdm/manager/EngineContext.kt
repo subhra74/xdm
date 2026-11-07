@@ -8,6 +8,7 @@ import xdm.capture.CaptureConfig
 import xdm.core.downloaders.DownloadError
 import xdm.core.downloaders.TaskInfoDB
 import xdm.core.downloaders.web.SegmentProgress
+import xdm.core.network.http.CertTrust
 import xdm.core.network.http.HttpAuth
 import xdm.core.storage.LocalStorage
 import xdm.core.storage.Storage
@@ -119,6 +120,12 @@ interface UiSink {
 interface PlatformHooks {
     /** Answers 401 / 407 for every download client. */
     val httpAuth: HttpAuth
+
+    /**
+     * Certificate checks of the app's own for download clients, or null for the shared ones (the
+     * platform's plus the user's certificate exceptions). Asked for each run of a download.
+     */
+    fun insecureTrust(): CertTrust? = null
 
     /** Hold (true) or release (false) whatever keeps the device awake and the process alive. Idempotent. */
     fun keepAwake(on: Boolean)

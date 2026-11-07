@@ -17,6 +17,7 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -303,6 +304,22 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
         buttonBar.addView(button, 0, buttonParams(start = 0))
         neutralSpacer = View(context).also { buttonBar.addView(it, 1, LinearLayout.LayoutParams(0, 0, 1f)) }
         return button
+    }
+
+    /**
+     * An icon-only button at the far left of the button row, before a [neutral] one; the sheet closes when
+     * [action] returns true. [description] is read out and shown on a long press.
+     */
+    fun leadingIconView(icon: Int, description: CharSequence, action: () -> Boolean): ImageButton {
+        buttonBar.visibility = View.VISIBLE
+        val size = context.resources.getDimensionPixelSize(R.dimen.toolbar_button)
+        return ImageButton(context, null, 0, R.style.Xdm_ToolbarButton).apply {
+            setImageResource(icon)
+            imageTintList = context.getColorStateList(R.color.accent)
+            contentDescription = description
+            if (android.os.Build.VERSION.SDK_INT >= 26) tooltipText = description
+            setOnClickListener { if (action()) dismiss() }
+        }.also { buttonBar.addView(it, 0, LinearLayout.LayoutParams(size, size).apply { marginStart = -dp(8) }) }
     }
 
     /** False puts the [neutral] button on the right with the others, first in the row. */

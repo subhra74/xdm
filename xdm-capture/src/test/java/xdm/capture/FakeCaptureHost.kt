@@ -17,7 +17,6 @@ class FakeCaptureConfig(override val tempFolder: String = System.getProperty("ja
     override var proxyUser = ""
     override var proxyPass = ""
     override val minVideoSize = 1024L
-    override val ignoreCertErrors = false
     override val skipDuplicateManifests = false
     override val videoExtensions = MediaFilter.DEFAULT_VIDEO_EXTENSIONS
     override val blockedHosts = MediaFilter.DEFAULT_BLOCKED_HOSTS

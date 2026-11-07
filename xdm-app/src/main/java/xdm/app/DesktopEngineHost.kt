@@ -6,6 +6,7 @@ import xdm.app.utils.WorkingSetTrim
 import xdm.core.downloaders.DownloadError
 import xdm.core.downloaders.TaskInfoDB
 import xdm.core.downloaders.web.SegmentProgress
+import xdm.core.network.http.CertTrust
 import xdm.core.network.http.HttpAuth
 import xdm.core.util.Logger
 import xdm.core.util.MovePhase
@@ -68,6 +69,9 @@ object DesktopUiSink : UiSink {
 object DesktopPlatformHooks : PlatformHooks {
     override val httpAuth: HttpAuth
         get() = AppContext.httpAuth
+
+    /** No checks at all while the user has "Ignore certificate errors" on. */
+    override fun insecureTrust(): CertTrust? = InsecureTrust.ifEnabled(AppContext.config.ignoreCertErrors)
 
     override fun keepAwake(on: Boolean) = if (on) KeepAwake.acquire() else KeepAwake.release()
 

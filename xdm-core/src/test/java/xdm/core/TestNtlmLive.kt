@@ -60,7 +60,7 @@ class TestNtlmLive : HttpDownloadTestBase() {
     }
 
     private fun client(prompt: ScriptedPrompt) = HttpClientImpl(
-        8, proxy, ignoreCertErrors = true, readTimeoutSeconds = 30, proxyUser = proxyUser, proxyPassword = proxyPassword,
+        8, proxy, certTrust = TrustAllForTests, readTimeoutSeconds = 30, proxyUser = proxyUser, proxyPassword = proxyPassword,
         auth = HttpAuth(prompt), serverAuth = true,
     ).also { liveClients += it }
 

@@ -29,7 +29,9 @@ private const val R_FILE_NAME = 6
 private const val R_DOWNLOAD_TYPE = 7
 private const val R_FAILED = 8
 private const val R_CATEGORY_ID = 9
-private const val R_IGNORE_CERT_ERRORS = 10
+/** Retired: was a per-download "ignore certificate errors" flag. Skipped when read; never reuse 10. */
+@Suppress("unused")
+private const val R_RETIRED_IGNORE_CERT_ERRORS = 10
 
 /**
  * The desktop's download list: every record in memory, saved as three tagged files by state (active,
@@ -271,7 +273,6 @@ class AppDB(private val configDir: String) : DownloadStore {
         w.int(R_DOWNLOAD_TYPE, rec.downloadType.id)
         w.bool(R_FAILED, rec.status == RecordStatus.ERROR)
         w.stringOrNull(R_CATEGORY_ID, rec.categoryId)
-        if (rec.ignoreCertErrors) w.bool(R_IGNORE_CERT_ERRORS, true)
     }
 
     /** Null for a record without an id or with a download type this build does not know. */
@@ -285,7 +286,6 @@ class AppDB(private val configDir: String) : DownloadStore {
         var downloadType: DownloadType? = null
         var failed = false
         var categoryId: String? = null
-        var ignoreCertErrors = false
         while (true) {
             when (r.next()) {
                 -1 -> break
@@ -298,7 +298,6 @@ class AppDB(private val configDir: String) : DownloadStore {
                 R_DOWNLOAD_TYPE -> downloadType = DownloadType.entries.toTypedArray().byStableId(r.int())
                 R_FAILED -> failed = r.bool()
                 R_CATEGORY_ID -> categoryId = r.string()
-                R_IGNORE_CERT_ERRORS -> ignoreCertErrors = r.bool()
                 else -> r.skip()
             }
         }
@@ -320,7 +319,6 @@ class AppDB(private val configDir: String) : DownloadStore {
             },
             downloadType = downloadType ?: return null,
             categoryId = categoryId,
-            ignoreCertErrors = ignoreCertErrors,
         )
     }
 

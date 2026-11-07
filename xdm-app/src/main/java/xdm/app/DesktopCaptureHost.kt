@@ -3,6 +3,7 @@ package xdm.app
 import xdm.app.utils.captureDestination
 import xdm.capture.CaptureConfig
 import xdm.capture.CaptureHost
+import xdm.core.network.http.CertTrust
 import xdm.core.network.http.HttpAuth
 import xdm.integration.EventChannel
 
@@ -13,6 +14,9 @@ object DesktopCaptureHost : CaptureHost {
 
     override val httpAuth: HttpAuth
         get() = AppContext.httpAuth
+
+    /** No checks at all while the user has "Ignore certificate errors" on. */
+    override fun insecureTrust(): CertTrust? = InsecureTrust.ifEnabled(AppContext.config.ignoreCertErrors)
 
     override fun destination(fileName: String?, url: String?, pageUrl: String?): Pair<String?, String> =
         captureDestination(fileName, url, pageUrl)

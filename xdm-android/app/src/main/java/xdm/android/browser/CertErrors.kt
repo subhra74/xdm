@@ -13,14 +13,17 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import xdm.android.R
+import xdm.core.network.http.CertExceptions
 import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 
 /**
  * Certificate errors in the browser. A page whose own site fails the check waits while the user
  * chooses: go back (an error page takes its place) or proceed anyway, which accepts that certificate
- * for that host until the app's process ends. Files from other sites that fail the check are
- * refused without asking, so one page can't stack up questions.
+ * for that host. Accepted certificates are the app's certificate exceptions ([CertExceptions]), shared
+ * with downloads and kept until the user removes them in Settings; only a certificate whose bytes the
+ * WebView doesn't give is accepted for the app's process alone. Files from other sites that fail the
+ * check are refused without asking, so one page can't stack up questions.
  *
  * The question and the accepted certificates are main-thread state; the error pages are taken on
  * WebView IO threads ([errorPage]).
@@ -34,11 +37,11 @@ internal class CertErrors(private val context: Context, private val manager: Tab
     /** What the error page for a refused address shows, and the certificate "Proceed anyway" accepts. */
     private class Refused(val host: String, val key: String, val reason: Int, val issuer: String)
 
-    /** "host|certificate fingerprint" the user chose to accept. */
-    private val accepted = HashSet<String>()
-
-    /** Hosts in [accepted], for the address bar. */
-    private val acceptedHosts = HashSet<String>()
+    /**
+     * "host|fingerprint" the user accepted for certificates without their bytes ([fingerprint]'s printed
+     * fallback): those can't be matched by downloads, so they stay in memory for this process.
+     */
+    private val acceptedPrinted = HashSet<String>()
     private val pending = HashMap<Long, Pending>()
 
     /** Addresses to load as the error page once, by URL. */
@@ -53,7 +56,7 @@ internal class CertErrors(private val context: Context, private val manager: Tab
             return
         }
         val key = host + "|" + fingerprint(error.certificate)
-        if (key in accepted) {
+        if (isAccepted(key)) {
             handler.proceed()
             return
         }
@@ -141,15 +144,27 @@ internal class CertErrors(private val context: Context, private val manager: Tab
 
     fun isOwnLink(link: Uri) = link.scheme == SCHEME
 
-    /** Whether [tab]'s site failed the certificate check: the user went back from it or proceeded anyway. Main thread. */
+    /**
+     * Whether [tab]'s site failed the certificate check: the user went back from it or has a certificate
+     * accepted for it (here or for a download). Main thread.
+     */
     fun failed(tab: BrowserTab): Boolean {
         val host = Uri.parse(tab.url).host?.lowercase() ?: return false
-        return host in acceptedHosts || tab.certDeclined?.substringBefore('|') == host
+        return tab.certDeclined?.substringBefore('|') == host ||
+                CertExceptions.list().any { it.host == host } ||
+                acceptedPrinted.any { it.substringBefore('|') == host }
+    }
+
+    private fun isAccepted(key: String): Boolean {
+        val fingerprint = key.substringAfter('|')
+        return if (fingerprint.startsWith(PRINTED)) key in acceptedPrinted else CertExceptions.isAccepted(key.substringBefore('|'), fingerprint)
     }
 
     private fun accept(key: String) {
-        accepted.add(key)
-        acceptedHosts.add(key.substringBefore('|'))
+        val host = key.substringBefore('|')
+        val fingerprint = key.substringAfter('|')
+        if (host.isEmpty() || fingerprint.isEmpty()) return
+        if (fingerprint.startsWith(PRINTED)) acceptedPrinted.add(key) else CertExceptions.add(host, fingerprint)
     }
 
     /**
@@ -182,18 +197,24 @@ internal class CertErrors(private val context: Context, private val manager: Tab
     companion object {
         private const val SCHEME = "xdm-cert"
 
+        /** Marks a fingerprint of the certificate's printed fields, not of its bytes. */
+        private const val PRINTED = "p:"
+
         /** Who issued [cert], for the user to judge; "" when unknown. */
         fun issuer(cert: SslCertificate?): String {
             val by = cert?.issuedBy ?: return ""
             return by.oName.ifEmpty { by.cName }.ifEmpty { by.dName }
         }
 
-        /** SHA-256 of the certificate's DER bytes; its printed fields where those aren't available. */
+        /**
+         * SHA-256 of the certificate's DER bytes, as downloads key their exceptions; where the bytes aren't
+         * available, [PRINTED] and a hash of its printed fields.
+         */
         fun fingerprint(cert: SslCertificate?): String {
             if (cert == null) return ""
             val der = SslCertificate.saveState(cert)?.getByteArray("x509-certificate")
-            val bytes = der ?: cert.toString().toByteArray()
-            return MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            if (der != null) return CertExceptions.fingerprint(der)
+            return PRINTED + MessageDigest.getInstance("SHA-256").digest(cert.toString().toByteArray()).joinToString("") { "%02x".format(it) }
         }
     }
 }

@@ -1,6 +1,7 @@
 package xdm.app.recording
 
 import xdm.app.AppContext
+import xdm.app.InsecureTrust
 import xdm.app.I8N.text
 import xdm.app.ui.screens.BatchDownloadDialog
 import xdm.app.ui.screens.BrowserSetupDialog
@@ -336,7 +337,7 @@ object RecordingSession {
         val fileName = name ?: record.fileName
         val file = File(folder ?: error("no folder for ${record.fileName}"), fileName)
         val client = AppContext.config.let {
-            HttpClientImpl(2, it.toProxy(), it.ignoreCertErrors, it.readTimeoutSeconds, it.proxyUser, it.proxyPass)
+            HttpClientImpl(2, it.toProxy(), InsecureTrust.ifEnabled(it.ignoreCertErrors), it.readTimeoutSeconds, it.proxyUser, it.proxyPass)
         }
         try {
             for (algorithm in ChecksumAlgorithm.entries) {

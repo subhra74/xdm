@@ -21,6 +21,7 @@ import xdm.core.downloaders.web.streaming.downloader.hls.HlsDownloaderTask
 import xdm.core.downloaders.web.streaming.downloader.hls.HlsKeyStore
 import xdm.core.media.muxer.impl.TransmuxingMuxer
 import xdm.core.media.subtitle.Subtitles
+import xdm.core.network.http.CertExceptions
 import xdm.core.network.http.HeaderMap
 import xdm.core.network.http.impl.HttpClientImpl
 import xdm.core.storage.PlatformFiles
@@ -135,6 +136,13 @@ class DownloadManager(
     private val toDelete: MutableSet<Long> = ConcurrentHashMap.newKeySet()
     /** Of [toDelete], the batches whose downloaded files go too. */
     private val deleteFilesOnStop: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
+    /**
+     * Certificates refused in each download's latest run, as "host|fingerprint"; what
+     * [resumeTrustingRefused] would trust. In memory only: after a restart the download fails again and
+     * refills it.
+     */
+    private val refused = ConcurrentHashMap<Long, MutableSet<String>>()
 
     /**
      * Downloads whose publish the user asked to stop. The copy runs on the downloader's thread and
@@ -642,15 +650,20 @@ class DownloadManager(
         }
     }
 
+    /** Whether [id]'s latest run was refused a certificate the user could trust ([resumeTrustingRefused]). */
+    fun hasRefusedCerts(id: Long): Boolean = refused[id]?.isNotEmpty() == true
+
     /**
-     * Resumes [id] with certificate checks off for this download only, from now on: the user chose to
-     * go on after a certificate error. The rest of the downloads keep checking.
+     * Trusts the certificates [id]'s latest run was refused, each for its host ([CertExceptions], shared
+     * with every download and the browser), then resumes it: the user chose to trust them after a
+     * certificate error.
      */
-    fun resumeIgnoringCertErrors(id: Long) {
-        val rec = store.getById(id) ?: return
-        if (!rec.ignoreCertErrors) {
-            rec.ignoreCertErrors = true
-            store.update(rec)
+    fun resumeTrustingRefused(id: Long) {
+        refused.remove(id)?.forEach {
+            val host = it.substringBefore('|')
+            val fingerprint = it.substringAfter('|')
+            Logger.info("XDM", "Trusting certificate $fingerprint for $host (download $id)")
+            CertExceptions.add(host, fingerprint)
         }
         resumeDownload(id)
     }
@@ -879,6 +892,7 @@ class DownloadManager(
         taskInfoDB.deleteRecord(id)
         listOf("$id.state", "$id.state.bak1", "$id.state.bak2").forEach { File(configDir, it).delete() }
         HlsKeyStore.delete(id, configDir)
+        refused.remove(id)
         hooks.downloadDeleted(id)
     }
 
@@ -1298,14 +1312,22 @@ class DownloadManager(
         }
     }
 
-    /** Certificate checks are off when the setting says so, or for [id] alone after [resumeIgnoringCertErrors]. */
-    private fun newHttpClient(id: Long) =
-        HttpClientImpl(
-            CoreConfig.MAX_SEGMENTS, config.toProxy(), config.ignoreCertErrors || store.getById(id)?.ignoreCertErrors == true,
+    /**
+     * A run's client: the shared certificate checks unless the app replaces them ([PlatformHooks.insecureTrust]).
+     * Refused certificates are collected for [resumeTrustingRefused]; a new run starts with none.
+     */
+    private fun newHttpClient(id: Long): HttpClientImpl {
+        refused.remove(id)
+        return HttpClientImpl(
+            CoreConfig.MAX_SEGMENTS, config.toProxy(), hooks.insecureTrust(),
             config.readTimeoutSeconds,
             config.proxyUser, config.proxyPass,
             auth = hooks.httpAuth, serverAuth = true,
+            onRefused = { host, fingerprint ->
+                refused.computeIfAbsent(id) { ConcurrentHashMap.newKeySet() }.add("$host|$fingerprint")
+            },
         )
+    }
 
     private fun deleteAfterStopped(id: Long, task: DownloaderTask) {
         try {

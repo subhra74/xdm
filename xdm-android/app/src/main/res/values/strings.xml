@@ -209,7 +209,7 @@
     <string name="action_pause">Pause</string>
     <string name="action_resume">Resume</string>
     <string name="action_retry">Retry</string>
-    <string name="action_retry_ignore_cert">Retry anyway</string>
+    <string name="action_retry_trust_cert">Trust and retry</string>
     <string name="space_warning">%1$s may be too full: the file needs %2$s, %3$s is free</string>
     <string name="action_delete">Remove from list</string>
     <string name="action_delete_file">Delete file</string>
@@ -324,6 +324,14 @@
     <string name="settings">Settings</string>
     <string name="settings_downloads">Downloads</string>
     <string name="settings_browser">Browser</string>
+    <string name="cert_exceptions">Certificate exceptions</string>
+    <string name="cert_exceptions_none">None</string>
+    <string name="cert_exceptions_count">%1$d sites</string>
+    <string name="cert_exceptions_empty">No certificate exceptions. When a site\'s certificate isn\'t trusted and you proceed anyway, in the browser or for a download, it\'s listed here.</string>
+    <string name="cert_exception_detail">SHA-256 %1$s · accepted %2$s</string>
+    <string name="cert_exception_remove">Remove exception</string>
+    <string name="cert_exception_remove_title">Remove this exception?</string>
+    <string name="cert_exception_remove_body">XDM will stop trusting this certificate for %1$s. The browser and downloads will ask again.</string>
     <string name="settings_appearance">Appearance</string>
     <string name="settings_background">Running in the background</string>
     <string name="settings_about">About</string>

@@ -236,7 +236,7 @@ class TestNtlmAuth {
     }
 
     private fun client(auth: HttpAuth?, proxy: Proxy? = null, user: String = "", pass: String = "", ignoreCert: Boolean = false) =
-        HttpClientImpl(4, proxy, ignoreCert, readTimeoutSeconds = 10, proxyUser = user, proxyPassword = pass, auth = auth, serverAuth = true)
+        HttpClientImpl(4, proxy, if (ignoreCert) TrustAllForTests else null, readTimeoutSeconds = 10, proxyUser = user, proxyPassword = pass, auth = auth, serverAuth = true)
             .also { clients += it }
 
     private fun HttpClientImpl.fetch(url: String): Pair<Int, String> =

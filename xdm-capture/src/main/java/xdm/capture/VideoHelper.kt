@@ -41,7 +41,7 @@ object VideoHelper {
     /** Everything the manifest client is built from; a change to any part rebuilds it. */
     private data class ClientKey(
         val proxy: java.net.Proxy?,
-        val ignoreCertErrors: Boolean,
+        val certTrust: CertTrust?,
         val proxyUser: String,
         val proxyPass: String,
     )
@@ -57,10 +57,10 @@ object VideoHelper {
     private val httpClient: PoolingHttpClient
         @Synchronized get() {
             val config = CaptureContext.host.config
-            val key = ClientKey(config.toProxy(), config.ignoreCertErrors, config.proxyUser, config.proxyPass)
+            val key = ClientKey(config.toProxy(), CaptureContext.host.insecureTrust(), config.proxyUser, config.proxyPass)
             cachedClient?.takeIf { key == cachedClientKey }?.let { return it }
             return HttpClientImpl(
-                5, key.proxy, key.ignoreCertErrors,
+                5, key.proxy, key.certTrust,
                 proxyUser = key.proxyUser, proxyPassword = key.proxyPass,
                 // Proxy only: a manifest fetched in the background must not pop up a server login.
                 auth = CaptureContext.host.httpAuth,

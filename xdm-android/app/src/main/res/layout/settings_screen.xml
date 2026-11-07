@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Settings, full screen: back and the title, then the sections (setting_row rows under small headings),
-     filled in by SettingsScreen. -->
+     filled in by SettingsScreen. Certificate exceptions uses it too, with its own title. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -24,6 +24,7 @@
             android:tint="@color/text_primary" />
 
         <TextView
+            android:id="@+id/settings_title"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"

@@ -24,9 +24,11 @@ import xdm.android.download.AndroidSettings
 import xdm.android.download.Downloads
 import xdm.android.download.LocationLabels
 import xdm.android.download.StorageDialog
+import xdm.core.network.http.CertExceptions
 
 /**
- * Settings, full screen over the app: Downloads, Browser, Appearance, Running in the background and About.
+ * Settings, full screen over the app: Downloads, Browser (with Certificate exceptions), Appearance, Running in
+ * the background and About.
  * Values save as they change. Rows whose value is set elsewhere (storage, battery optimisation) refresh
  * when the screen gets the focus back.
  */
@@ -74,6 +76,10 @@ class SettingsScreen(private val activity: MainActivity) {
         link(R.string.adblock_lists, null) { FilterListsScreen(activity, AppServices.adBlocker).show() }
         check(R.string.setting_subtitles, null, { settings.detectSubtitles }) { settings.detectSubtitles = it }
         check(R.string.setting_clipboard, R.string.setting_clipboard_hint, { settings.offerClipboard }) { settings.offerClipboard = it }
+        link(R.string.cert_exceptions, {
+            val count = CertExceptions.list().size
+            if (count == 0) activity.getString(R.string.cert_exceptions_none) else activity.getString(R.string.cert_exceptions_count, count)
+        }) { CertExceptionsScreen(activity) { refreshers.forEach { it() } }.show() }
 
         heading(R.string.settings_appearance)
         val themes = listOf(AndroidSettings.THEME_SYSTEM, AndroidSettings.THEME_LIGHT, AndroidSettings.THEME_DARK)

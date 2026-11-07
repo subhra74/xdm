@@ -63,7 +63,11 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         }
     }
     private val sheet = BottomSheet(activity, null)
+    /** Open folder, once finished; on the right with Open file. */
     private val show: Button
+
+    /** Show in Downloads, until finished: an icon at the left. */
+    private val showInList: ImageButton
     private val hide: Button
     private val action: Button
 
@@ -90,7 +94,7 @@ class ProgressSheet private constructor(private val activity: Activity, private 
             addView(refresh, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         sheet.add(content)
-        show = sheet.neutralView(R.string.action_show_in_downloads) {
+        show = sheet.neutralView(R.string.action_open_folder) {
             val rec = downloads.store.getById(id)
             if (rec?.status == RecordStatus.FINISHED) {
                 // No app shows folders: the file in XDM's Files tab instead.
@@ -98,6 +102,10 @@ class ProgressSheet private constructor(private val activity: Activity, private 
             } else {
                 (activity as? MainActivity)?.showDownload(id)
             }
+            true
+        }
+        showInList = sheet.leadingIconView(R.drawable.ic_open_in_new, activity.getString(R.string.action_show_in_downloads)) {
+            (activity as? MainActivity)?.showDownload(id)
             true
         }
         hide = sheet.buttonView(R.string.action_hide) { true }
@@ -128,8 +136,8 @@ class ProgressSheet private constructor(private val activity: Activity, private 
                 val folder = downloads.targetFolderOf(id)
                 when {
                     folder != null && downloads.storage.needsGrant(folder) -> (activity as? MainActivity)?.grantFolderFor(id)
-                    // Failed on the certificate: the retry goes on without checking it, for this download only.
-                    certFailed(rec) -> MobileData.resume(activity, listOf(id)) { downloads.manager.resumeIgnoringCertErrors(it) }
+                    // Failed on a certificate: the user trusts it for its host (Settings lists it), then the retry checks again.
+                    certFailed(rec) -> MobileData.resume(activity, listOf(id)) { downloads.manager.resumeTrustingRefused(it) }
                     else -> MobileData.resume(activity, listOf(id)) { downloads.manager.resumeDownload(it) }
                 }
             }
@@ -202,14 +210,15 @@ class ProgressSheet private constructor(private val activity: Activity, private 
 
         refresh.visibility = if (activity is MainActivity && RefreshLink.supports(id)) View.VISIBLE else View.GONE
 
-        show.setText(if (finished) R.string.action_open_folder else R.string.action_show_in_downloads)
+        show.visibility = if (finished) View.VISIBLE else View.GONE
+        showInList.visibility = if (finished) View.GONE else View.VISIBLE
         // Finished: the close button at the top takes Hide's place, and Open folder joins Open file on the right.
         hide.visibility = if (finished) View.GONE else View.VISIBLE
         sheet.setNeutralApart(!finished)
         val label = when (rec.status) {
             RecordStatus.DOWNLOADING, RecordStatus.READY, RecordStatus.ASSEMBLING -> R.string.action_pause
             RecordStatus.PAUSED -> R.string.action_resume
-            RecordStatus.ERROR -> if (certFailed(rec)) R.string.action_retry_ignore_cert else R.string.action_retry
+            RecordStatus.ERROR -> if (certFailed(rec)) R.string.action_retry_trust_cert else R.string.action_retry
             RecordStatus.FINISHED -> R.string.action_open_file
             else -> 0
         }
@@ -218,9 +227,9 @@ class ProgressSheet private constructor(private val activity: Activity, private 
         if (label != 0) action.setText(label)
     }
 
-    /** Stopped by a certificate error that checks are still on for. */
+    /** Stopped by a certificate error, with a refused certificate the user can choose to trust. */
     private fun certFailed(rec: DbRecord) =
-        rec.status == RecordStatus.ERROR && !rec.ignoreCertErrors && downloads.host.ui.error(id) == DownloadError.TlsError
+        rec.status == RecordStatus.ERROR && downloads.host.ui.error(id) == DownloadError.TlsError && downloads.manager.hasRefusedCerts(id)
 
     private fun stat(label: Int, value: TextView) = stat(text(14f, R.color.text_secondary).apply { setText(label) }, value)
 

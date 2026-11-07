@@ -195,6 +195,23 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
         newTab(null, incognito = false)
     }
 
+    /**
+     * Forgets every "proceed anyway" the WebViews remember for this process, so a certificate the user
+     * no longer trusts is asked about again. The setting is per profile: every live WebView clears its
+     * own, and with none live a short-lived one clears the default profile's. Main thread.
+     */
+    fun clearSslPreferences() {
+        val live = _tabs.mapNotNull { it.webView }
+        if (live.isNotEmpty()) {
+            live.forEach { it.clearSslPreferences() }
+            return
+        }
+        WebView(app).apply {
+            clearSslPreferences()
+            destroy()
+        }
+    }
+
     /** The live WebView for [tab], creating it (and restoring its saved state) when needed. */
     fun webViewFor(tab: BrowserTab): WebView {
         tab.webView?.let { return it }
