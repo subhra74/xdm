@@ -65,8 +65,8 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
             namesFile(url, type) && !AppServices.downloads.settings.askForSharedLinks ->
                 downloadAtOnce(url, type, headers.takeIf { it.isNotEmpty() }, cookie, referrer)
             namesFile(url, type) -> NewDownloadDialog.show(
-                this, url, headers = headers.takeIf { it.isNotEmpty() }, cookie = cookie, origin = referrer,
-                mimeType = type, onClose = { finish() },
+                this, NewDownloadDialog.captured(url, headers.takeIf { it.isNotEmpty() }, cookie, referrer, null, type, null),
+                url, onClose = { finish() },
             )
             else -> {
                 // A page: the browser finds its download, or its videos.
@@ -93,7 +93,7 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
      */
     private fun downloadAtOnce(url: String, type: String?, headers: Map<String, List<String>>?, cookie: String?, referrer: String?) {
         val app = applicationContext
-        val name = android.webkit.URLUtil.guessFileName(url, null, type)
+        val name = xdm.core.util.getFileName(url, null, type)
         val folder = Downloads.instance.destination(name, url, referrer).second
         StorageAccess.ensure(this, folder, onCancel = { finish() }) {
             thread(name = "add-shared") {

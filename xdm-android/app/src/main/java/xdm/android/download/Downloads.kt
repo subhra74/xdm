@@ -109,6 +109,9 @@ class Downloads private constructor(context: Context) {
         return manager.startHttpDownload(task, runNow)
     }
 
+    /** Adds [task] as the New download sheet filled it in, as the desktop's New download window does. */
+    fun addHttp(task: HttpDownloadTaskInfo, runNow: Boolean): Long = manager.startHttpDownload(task, runNow)
+
     /**
      * Downloads captured video [videoId] into [folder] under [categoryId]; null when the capture is gone
      * (the tracker forgets old ones).

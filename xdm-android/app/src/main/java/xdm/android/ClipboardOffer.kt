@@ -79,7 +79,7 @@ object ClipboardOffer {
         view.findViewById<TextView>(R.id.clip_url).text = url
         view.findViewById<View>(R.id.clip_download).setOnClickListener {
             hide()
-            NewDownloadDialog.show(activity, url)
+            NewDownloadDialog.show(activity, url = url)
         }
         view.findViewById<View>(R.id.clip_close).setOnClickListener { hide() }
         val appear = Runnable {

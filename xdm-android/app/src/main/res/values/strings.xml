@@ -204,6 +204,8 @@
     <string name="new_download">New download</string>
     <string name="storage_settings">Storage</string>
     <string name="status_queued">Queued</string>
+    <string name="status_downloading">Downloading</string>
+    <string name="status_finished">Finished</string>
     <string name="status_paused">Paused</string>
     <string name="status_failed">Failed</string>
     <string name="status_assembling">Joining %1$d%%</string>
@@ -440,4 +442,9 @@
     <string name="setting_ask_shared">Ask before downloading shared links</string>
     <string name="setting_ask_shared_hint">Off: a file link shared from another app starts at once in its usual folder.</string>
     <string name="shared_link_started">Downloading %1$s</string>
+    <string name="dup_title">Duplicate download</string>
+    <string name="dup_same">This file is already in your download list:</string>
+    <string name="dup_likely">A download that looks like the same file is already in your list:</string>
+    <string name="dup_ask">Do you want to download it again?</string>
+    <string name="dup_download_again">Download again</string>
 </resources>

@@ -660,18 +660,19 @@ class BrowserScreen(
 
     /**
      * The page handed a link over as a download: offers it with the headers of the request that led
-     * there, the tab's cookies for it, and the page as its origin.
+     * there, the tab's cookies for it, the page as its origin and the size the server gave, turned into
+     * a task the desktop's way ([xdm.android.download.NewDownloadDialog.captured]).
      */
-    override fun onDownloadRequested(tab: BrowserTab, url: String, contentDisposition: String?, mimeType: String?) {
+    override fun onDownloadRequested(tab: BrowserTab, url: String, contentDisposition: String?, mimeType: String?, contentLength: Long) {
         val seen = AppServices.observedRequests.find(url)?.headers.orEmpty()
-        val headers = seen.filterKeys { !it.equals("Cookie", ignoreCase = true) }.mapValues { listOf(it.value) }
+        val headers = seen.mapValues { listOf(it.value) }
         val cookie = android.webkit.CookieManager.getInstance().getCookie(url)
+        val task = xdm.android.download.NewDownloadDialog.captured(
+            url, headers.takeIf { it.isNotEmpty() }, cookie, tab.url, contentDisposition, mimeType, contentLength,
+        ) ?: return
         // A Refresh link waiting for this page takes the file's address instead.
-        if (xdm.android.download.RefreshLink.takeDownload(activity as xdm.android.MainActivity, url, headers.takeIf { it.isNotEmpty() }, cookie)) return
-        xdm.android.download.NewDownloadDialog.show(
-            activity, url, headers = headers.takeIf { it.isNotEmpty() }, cookie = cookie, origin = tab.url,
-            contentDisposition = contentDisposition, mimeType = mimeType,
-        )
+        if (xdm.android.download.RefreshLink.takeDownload(activity as xdm.android.MainActivity, url, task.headers, cookie)) return
+        xdm.android.download.NewDownloadDialog.show(activity, task)
     }
 
     override fun onPopupHeld(tab: BrowserTab) {

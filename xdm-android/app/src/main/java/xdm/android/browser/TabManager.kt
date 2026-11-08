@@ -333,7 +333,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
         wv.webChromeClient = TabChromeClient(this, tab)
         wv.setDownloadListener { url, userAgent, contentDisposition, mimeType, length ->
             events.onDownloadStart(tab, url, userAgent, contentDisposition, mimeType, length)
-            ui?.onDownloadRequested(tab, url, contentDisposition, mimeType)
+            ui?.onDownloadRequested(tab, url, contentDisposition, mimeType, length)
         }
         tab.webView = wv
         events.onWebViewCreated(tab, wv)

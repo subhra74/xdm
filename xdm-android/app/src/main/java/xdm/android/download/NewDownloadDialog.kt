@@ -14,43 +14,66 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import xdm.android.BottomSheet
 import xdm.android.R
+import xdm.capture.CaptureHandler
+import xdm.capture.ExtensionMessage
+import xdm.core.downloaders.HttpDownloadTaskInfo
 import xdm.core.network.http.HeaderMap
+import xdm.core.util.CoreUtils
 import xdm.core.util.FormatHelper
+import xdm.core.util.getFileName
 import kotlin.concurrent.thread
 
 /**
  * New download, laid out like the desktop's: address and file, then category with the size beside it,
- * folder, free space and segments, and Cancel, Later and Download. Opened from the
- * + button, and by the browser for a link the page hands over as a download (with the request's headers
- * and cookies), and for links from other apps ([onClose] then closes the activity that shows it). Download
- * opens the [ProgressSheet] (a toast instead when the activity is closing); Later adds it paused.
+ * folder, free space and segments, and Cancel, Later and Download. Opened from the + button (empty),
+ * with a link from the clipboard ([url]), and for a link the browser or another app hands over as a
+ * download ([task], built by [captured] through the desktop's own path). [onClose] then closes the
+ * activity that shows it. Download opens the [ProgressSheet] (a toast instead when the activity is
+ * closing); Later adds it paused.
  */
 object NewDownloadDialog {
-    fun show(
-        activity: Activity, url: String? = null, fileName: String? = null, headers: HeaderMap? = null,
-        cookie: String? = null, origin: String? = null, contentDisposition: String? = null, mimeType: String? = null,
-        size: Long? = null, onClose: (() -> Unit)? = null,
-    ) {
-        val initialName = fileName ?: url?.let { URLUtil.guessFileName(it, contentDisposition, mimeType) }.orEmpty()
+    /**
+     * A download handed over with what the browser knew about it, turned into a task the way the
+     * desktop does it for its extension's `/download` message ([CaptureHandler.toDownload]): its
+     * headers filtered, size, origin, category and folder. Chrome hands the extension the name it
+     * already took from Content-Disposition; the WebView gives the raw header, so the name comes
+     * from xdm-core's parser here.
+     */
+    fun captured(
+        url: String, headers: HeaderMap?, cookie: String?, origin: String?, contentDisposition: String?,
+        mimeType: String?, size: Long?,
+    ): HttpDownloadTaskInfo? = CaptureHandler.toDownload(
+        ExtensionMessage(
+            url = url, cookie = cookie, requestHeaders = headers?.toMutableMap(),
+            filename = getFileName(url, contentDisposition, mimeType), tabUrl = origin,
+            fileSize = size?.takeIf { it > 0 }, mimeType = mimeType,
+        )
+    )
+
+    fun show(activity: Activity, task: HttpDownloadTaskInfo? = null, url: String? = null, onClose: (() -> Unit)? = null) {
+        val given = task?.url ?: url
+        // The name the sheet opened with, to tell a name the user typed from the one it was given.
+        val initialName = task?.fileName ?: url?.let { getFileName(it) }.orEmpty()
         val urlField = BottomSheet.textField(activity).apply {
             hint = activity.getString(R.string.new_download_url)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             isSingleLine = true
-            setText(url.orEmpty())
+            setText(given.orEmpty())
         }
         val nameField = BottomSheet.textField(activity).apply {
             hint = activity.getString(R.string.new_download_name)
             isSingleLine = true
             setText(initialName)
         }
-        // A browser capture is sorted by the category rules; an address typed by hand starts at None.
-        val rows = DestinationRows(activity, initialName, url, origin, autoCategory = url != null)
-        rows.size = size?.takeIf { it > 0 }
-        rows.sizeInfo.text = size?.takeIf { it > 0 }?.let { FormatHelper.formatSize(it.toDouble()) } ?: "---"
+        // A handed-over link is sorted by the category rules; an address typed by hand starts at None.
+        val rows = DestinationRows(activity, initialName, given, task?.origin, autoCategory = given != null)
+        val size = task?.knownFileSize?.takeIf { it > 0 }
+        rows.size = size
+        rows.sizeInfo.text = size?.let { FormatHelper.formatSize(it.toDouble()) } ?: "---"
 
         // Until the name is edited by hand, it follows the address.
         var settingName = false
-        var nameEdited = fileName != null
+        var nameEdited = false
         nameField.addTextChangedListener(afterChange {
             if (!settingName) nameEdited = true
             rows.fileNameChanged(it)
@@ -58,7 +81,7 @@ object NewDownloadDialog {
         urlField.addTextChangedListener(afterChange {
             if (nameEdited) return@afterChange
             settingName = true
-            nameField.setText(if (URLUtil.isNetworkUrl(it.trim())) URLUtil.guessFileName(it.trim(), null, null) else "")
+            nameField.setText(if (URLUtil.isNetworkUrl(it.trim())) getFileName(it.trim()) else "")
             settingName = false
         })
 
@@ -72,27 +95,32 @@ object NewDownloadDialog {
         val sheet = BottomSheet(activity, activity.getString(R.string.new_download)).add(content)
         if (onClose != null) sheet.setOnDismissListener { onClose() }
 
+        // Set while the duplicate lookup runs, so a second tap doesn't add it twice.
+        var checking = false
         fun submit(now: Boolean): Boolean {
+            if (checking) return false
             val address = urlField.text.toString().trim()
             if (!URLUtil.isNetworkUrl(address)) {
                 urlField.error = activity.getString(R.string.new_download_invalid)
                 return false
             }
-            val name = nameField.text.toString().trim().takeIf { it.isNotEmpty() }
-            // The browser's headers and size belong to the address it captured, not to one typed over it.
-            val same = address == url
+            val name = nameField.text.toString().trim().ifEmpty { getFileName(address) }
+            // As on the desktop: what the browser saw (headers, cookie, size, ETag) belongs to the
+            // address it captured, not to one typed over it; a name the user changed is kept.
+            val captured = task?.takeIf { it.url == address }
             val folder = rows.folder
-            val categoryId = rows.categoryId
-            val segments = rows.segments
+            val newTask = HttpDownloadTaskInfo(
+                id = CoreUtils.uniqueId(), url = address, fileName = name,
+                respectFileName = !name.equals(initialName, ignoreCase = true),
+                cookie = captured?.cookie, headers = captured?.headers, origin = task?.origin,
+                categoryId = rows.categoryId, targetFolder = folder, maxPiece = rows.segments, authInfo = null,
+                knownFileSize = captured?.knownFileSize, etag = captured?.etag,
+            )
             val add = { thread(name = "add-download") {
-                val id = Downloads.instance.addHttp(
-                    address, name, folder = folder, categoryId = categoryId, headers = headers.takeIf { same },
-                    cookie = cookie.takeIf { same }, origin = origin, contentDisposition = contentDisposition.takeIf { same },
-                    mimeType = mimeType.takeIf { same }, size = size.takeIf { same }, segments = segments, runNow = now,
-                )
+                val id = Downloads.instance.addHttp(newTask, runNow = now)
                 val app = activity.applicationContext
                 activity.runOnUiThread {
-                    val added = app.getString(R.string.download_added, name ?: address)
+                    val added = app.getString(R.string.download_added, name)
                     // Over another app the activity is gone by now: a toast says it was added.
                     if (onClose != null) return@runOnUiThread Toast.makeText(app, added, Toast.LENGTH_SHORT).show()
                     if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
@@ -101,23 +129,41 @@ object NewDownloadDialog {
                 }
             }; Unit }
             // On mobile data with Wi-Fi only on, Download asks first; both ask for storage when it's needed.
-            if (now) return MobileData.downloadButton(activity, sheet, folder, add)
-            if (Downloads.instance.storage.needsPermission(folder)) {
-                StorageAccess.ensure(activity, folder) {
-                    add()
-                    sheet.dismiss()
+            fun proceed(): Boolean {
+                if (now) return MobileData.downloadButton(activity, sheet, folder, add)
+                if (Downloads.instance.storage.needsPermission(folder)) {
+                    StorageAccess.ensure(activity, folder) {
+                        add()
+                        sheet.dismiss()
+                    }
+                    return false
                 }
-                return false
+                add()
+                return true
             }
-            add()
-            return true
+            // As on the desktop, an entry already in the list is asked about first. The lookup reads the
+            // index file and may check the finished file on storage: off the main thread.
+            checking = true
+            thread(name = "duplicate-check") {
+                val match = Downloads.instance.manager.duplicates.find(address, name, captured?.knownFileSize, captured?.etag)
+                activity.runOnUiThread {
+                    checking = false
+                    if (activity.isFinishing || activity.isDestroyed || !sheet.isShowing) return@runOnUiThread
+                    if (match == null) {
+                        if (proceed()) sheet.dismiss()
+                    } else {
+                        DuplicatePrompt.show(activity, match, onCancel = { sheet.dismiss() }, onAgain = { if (proceed()) sheet.dismiss() })
+                    }
+                }
+            }
+            return false
         }
         sheet.button(android.R.string.cancel) { true }
             .button(R.string.action_later) { submit(now = false) }
             .button(R.string.action_download) { submit(now = true) }
         sheet.show()
         // An empty address field gets the keyboard straight away.
-        if (url == null) urlField.requestFocus()
+        if (given == null) urlField.requestFocus()
     }
 
     private fun afterChange(onChange: (String) -> Unit) = object : TextWatcher {

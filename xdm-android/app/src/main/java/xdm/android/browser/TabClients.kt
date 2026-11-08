@@ -26,7 +26,8 @@ import xdm.android.adblock.AdBlocker
 
 /** What the WebView clients need from the screen that shows the browser. */
 interface BrowserUi {
-    fun onDownloadRequested(tab: BrowserTab, url: String, contentDisposition: String?, mimeType: String?)
+    /** The page handed [url] over as a download; [contentLength] is -1 when the server gave none. */
+    fun onDownloadRequested(tab: BrowserTab, url: String, contentDisposition: String?, mimeType: String?, contentLength: Long)
 
     fun onRendererRecovered(tab: BrowserTab)
 
