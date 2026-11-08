@@ -107,6 +107,19 @@ class TestFilterEngine {
     }
 
     @Test
+    fun siteOnlyRedirects() {
+        val e = engine(
+            "||ads.example^\$xhr,redirect=noop.txt",
+            "||ads.example^\$xhr,redirect=noopjs,domain=walled.example",
+        )
+        val elsewhere = Request("https://ads.example/x", RequestType.XHR, "https://site.example/")
+        assertEquals("noop.txt", e.redirectFor(elsewhere))
+        assertNull(e.redirectFor(elsewhere, siteOnly = true), "a generic redirect is skipped")
+        val walled = Request("https://ads.example/x", RequestType.XHR, "https://walled.example/")
+        assertEquals("noopjs", e.redirectFor(walled, siteOnly = true), "a redirect written for the site is kept")
+    }
+
+    @Test
     fun badFilterCancelsTheRule() {
         val e = engine("||cdn.example^\$third-party", "||cdn.example^\$third-party,badfilter")
         assertFalse(blocked(e, "https://cdn.example/a.js"))

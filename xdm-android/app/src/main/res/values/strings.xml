@@ -84,6 +84,8 @@
     <string name="adblock_kind_hiding_hint">Hide empty ad spaces on sites the lists know</string>
     <string name="adblock_kind_scriptlets">Site fixes</string>
     <string name="adblock_kind_scriptlets_hint">Small scripts that get past ad-block walls and stuck video ads on sites the lists know</string>
+    <string name="adblock_strict">Strict blocking</string>
+    <string name="adblock_strict_hint">Block ads harder. Some sites may notice the ad blocker or stop working; turn ad blocking off for those sites.</string>
     <string name="adblock_list_built_in">Built in</string>
     <string name="adblock_list_not_downloaded">Not downloaded yet</string>
     <string name="adblock_list_downloads_when_on">Downloads when switched on</string>

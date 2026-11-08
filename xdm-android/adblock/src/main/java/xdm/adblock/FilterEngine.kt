@@ -23,10 +23,13 @@ class FilterEngine(
     /** The same lists with other kinds of rules switched on. */
     fun withKinds(network: Boolean, hiding: Boolean, scriptlets: Boolean) = FilterEngine(lists, network, hiding, scriptlets)
 
-    /** The stand-in resource named by a `$redirect` / `$redirect-rule` rule for [request], if any. */
-    fun redirectFor(request: Request): String? {
+    /**
+     * The stand-in resource named by a `$redirect` / `$redirect-rule` rule for [request], if any;
+     * with [siteOnly], only from rules limited to named sites.
+     */
+    fun redirectFor(request: Request, siteOnly: Boolean = false): String? {
         if (!network) return null
-        for (l in lists) l.findRedirect(request)?.let { return it.redirect }
+        for (l in lists) l.findRedirect(request, siteOnly)?.let { return it.redirect }
         return null
     }
 

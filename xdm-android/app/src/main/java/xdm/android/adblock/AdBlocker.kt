@@ -115,12 +115,18 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         if (shim != null && shim.always) return shimResponse(request, shim)
         val req = xdm.adblock.Request(url.toString(), type, page)
         engine.shouldBlock(req) ?: return null
-        // A list rule naming a stand-in ($redirect / $redirect-rule) comes first.
+        val strict = strictBlocking
+        // A list rule naming a stand-in ($redirect / $redirect-rule) comes first. Strict blocking
+        // keeps only the ones written for named sites: generic ones would answer most trackers.
         if (type != RequestType.DOCUMENT) {
-            engine.redirectFor(req)?.let(Shims::resourceFile)?.let { return resourceResponse(request, it) }
+            engine.redirectFor(req, siteOnly = strict)?.let(Shims::resourceFile)?.let { return resourceResponse(request, it) }
         }
-        if (shim != null) return shimResponse(request, shim)
-        return if (type == RequestType.DOCUMENT) blockedPage(url.toString()) else blockedResponse(request, type)
+        if (shim != null && !strict) return shimResponse(request, shim)
+        return when {
+            type == RequestType.DOCUMENT -> blockedPage(url.toString())
+            strict -> strictResponse(request, type)
+            else -> blockedResponse(request, type)
+        }
     }
 
     private val shimCache = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
@@ -196,7 +202,9 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         val engine = engineOrWait() ?: return ""
         val switches = pageSwitches(engine, pageUrl)
         if (switches and (FilterEngine.PAGE_DISABLED or FilterEngine.PAGE_NO_ELEMHIDE) != 0) return ""
-        return engine.elementHidingCss(frameHost)
+        val css = engine.elementHidingCss(frameHost)
+        if (!strictBlocking || switches and FilterEngine.PAGE_NO_GENERIC_ELEMHIDE != 0) return css
+        return if (css.isEmpty()) STRICT_CSS else css + "\n" + STRICT_CSS
     }
 
     // One page's switches are asked for on every request it makes; remember the last few.
@@ -227,6 +235,19 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
     var siteFixes: Boolean
         get() = prefs.getBoolean(KEY_KIND_SCRIPTLETS, true)
         set(value) = setKind(KEY_KIND_SCRIPTLETS, value)
+
+    /**
+     * Strict blocking, off by default: a blocked request fails as a network error (no empty
+     * answer, no built-in stand-in) and AdSense slots are hidden. Pages see the blocking the way
+     * a desktop ad blocker shows it, which ad-block testers score as blocked but ad-block walls
+     * also notice more often. Takes effect from the next request; the engine stays as it is.
+     */
+    @Volatile
+    var strictBlocking: Boolean = prefs.getBoolean(KEY_STRICT, false)
+        set(value) {
+            field = value
+            prefs.edit().putBoolean(KEY_STRICT, value).apply()
+        }
 
     private fun setKind(key: String, value: Boolean) {
         prefs.edit().putBoolean(key, value).apply()
@@ -433,6 +454,10 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
         private const val KEY_KIND_NETWORK = "kind_network"
         private const val KEY_KIND_HIDING = "kind_hiding"
         private const val KEY_KIND_SCRIPTLETS = "kind_scriptlets"
+        private const val KEY_STRICT = "strict"
+
+        /** Strict blocking's one generic hiding rule: AdSense slots, which stand-ins can't fill anyway. */
+        private const val STRICT_CSS = "ins.adsbygoogle{display:none!important}"
 
         /** What's on disk in filesDir/adblock: 1 = compiled lists only (no list text, no filters.bin). */
         private const val KEY_LAYOUT = "layout"
@@ -483,13 +508,9 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
 
         private fun blockedResponse(request: WebResourceRequest, type: Int): WebResourceResponse {
             val headers = corsHeaders(request)
-            val url = request.url.toString()
             // A video player asking what ad to play gets "none"; an empty 200 can leave it waiting
             // at the ad's countdown forever.
-            if (type and (RequestType.XHR or RequestType.OTHER or RequestType.UNKNOWN) != 0 && AD_XML.containsMatchIn(url)) {
-                val doc = if (url.contains("vmap", ignoreCase = true)) EMPTY_VMAP else EMPTY_VAST
-                return WebResourceResponse("application/xml", "utf-8", 200, "OK", headers, ByteArrayInputStream(doc.toByteArray()))
-            }
+            noAdsResponse(request, type, headers)?.let { return it }
             // The ad's video or audio fails outright, so the player's error handling skips the ad.
             if (type == RequestType.MEDIA) {
                 return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", headers, ByteArrayInputStream(ByteArray(0)))
@@ -502,6 +523,32 @@ class AdBlocker(private val context: Context, private val sites: SiteSettings) {
                 else -> "text/plain" to ByteArray(0)
             }
             return WebResourceResponse(mime, "utf-8", 200, "OK", headers, ByteArrayInputStream(body))
+        }
+
+        /** An empty VAST/VMAP document for a video player's ad request, else null. */
+        private fun noAdsResponse(request: WebResourceRequest, type: Int, headers: Map<String, String>): WebResourceResponse? {
+            val url = request.url.toString()
+            if (type and (RequestType.XHR or RequestType.OTHER or RequestType.UNKNOWN) == 0 || !AD_XML.containsMatchIn(url)) return null
+            val doc = if (url.contains("vmap", ignoreCase = true)) EMPTY_VMAP else EMPTY_VAST
+            return WebResourceResponse("application/xml", "utf-8", 200, "OK", headers, ByteArrayInputStream(doc.toByteArray()))
+        }
+
+        /**
+         * Strict blocking's answer: the request fails as a network error, so a script or image
+         * fires `onerror` and `fetch()` rejects. Video players' ad requests still get "no ads".
+         */
+        private fun strictResponse(request: WebResourceRequest, type: Int): WebResourceResponse =
+            noAdsResponse(request, type, corsHeaders(request))
+                ?: WebResourceResponse("text/plain", "utf-8", FailingStream())
+
+        /**
+         * A body that can't be read. The WebView asks for its size before sending any headers;
+         * the IOException there fails the whole request.
+         */
+        private class FailingStream : java.io.InputStream() {
+            override fun available(): Int = throw IOException("blocked")
+            override fun read(): Int = throw IOException("blocked")
+            override fun read(b: ByteArray, off: Int, len: Int): Int = throw IOException("blocked")
         }
 
         private fun corsHeaders(request: WebResourceRequest): HashMap<String, String> {

@@ -68,6 +68,7 @@ class FilterListsScreen(private val activity: Activity, private val adBlocker: A
         kindRow(R.string.adblock_kind_network, R.string.adblock_kind_network_hint, { adBlocker.blockRequests }) { adBlocker.blockRequests = it }
         kindRow(R.string.adblock_kind_hiding, R.string.adblock_kind_hiding_hint, { adBlocker.tidyPages }) { adBlocker.tidyPages = it }
         kindRow(R.string.adblock_kind_scriptlets, R.string.adblock_kind_scriptlets_hint, { adBlocker.siteFixes }) { adBlocker.siteFixes = it }
+        kindRow(R.string.adblock_strict, R.string.adblock_strict_hint, { adBlocker.strictBlocking }) { adBlocker.strictBlocking = it }
         updateButton.visibility = if (adBlocker.hasCustomLists()) View.VISIBLE else View.GONE
         val lists = adBlocker.lists()
         rows.removeAllViews()

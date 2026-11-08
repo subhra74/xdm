@@ -78,7 +78,9 @@ class CompiledList(private val buf: ByteBuffer) {
 
     internal fun findAllow(request: Request) = allow.find(request)
 
-    internal fun findRedirect(request: Request) = redirects.find(request)
+    /** [siteOnly]: only rules limited to named sites (`domain=` / `from=`), as strict blocking wants. */
+    internal fun findRedirect(request: Request, siteOnly: Boolean = false) =
+        if (siteOnly) redirects.find(request) { it.includeDomains != null } else redirects.find(request)
 
     /** Element hiding rules (and their exceptions) written for [host] or its parent domains. */
     internal fun hidingRules(host: String): List<CosmeticFilter> = siteRecords(hiding, host).map(::cosmetic)
@@ -152,6 +154,21 @@ class CompiledList(private val buf: ByteBuffer) {
                 for (p in request.pageHostHashes) pages.forEach(p) { match(it, request)?.let { f -> return f } }
             }
             for (f in untokenized) if (f.matches(request)) return f
+            return null
+        }
+
+        /** The first matching rule that [accept] takes; [find] stays separate as the hot path. */
+        fun find(request: Request, accept: (NetworkFilter) -> Boolean): NetworkFilter? {
+            if (hosts.size > 0) {
+                for (h in request.hostHashes) hosts.forEach(h) { match(it, request)?.takeIf(accept)?.let { f -> return f } }
+            }
+            if (tokens.size > 0) {
+                for (t in request.tokenHashes) tokens.forEach(t) { match(it, request)?.takeIf(accept)?.let { f -> return f } }
+            }
+            if (pages.size > 0) {
+                for (p in request.pageHostHashes) pages.forEach(p) { match(it, request)?.takeIf(accept)?.let { f -> return f } }
+            }
+            for (f in untokenized) if (f.matches(request) && accept(f)) return f
             return null
         }
     }
