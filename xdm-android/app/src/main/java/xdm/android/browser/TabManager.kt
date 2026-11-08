@@ -33,7 +33,8 @@ import xdm.android.adblock.ElementHiding
  * activity takes over the live pages instead of reloading them.
  *
  * Only a few tabs keep a live WebView (one on low-RAM devices); the rest are saved with
- * [WebView.saveState] and recreated when shown. Main thread only.
+ * [WebView.saveState] and recreated when shown. The normal tabs are also written to [TabStore]
+ * and come back frozen after the process dies ([restore]). Main thread only.
  */
 class TabManager(private val app: Application) : ComponentCallbacks2 {
     interface Listener {
@@ -67,14 +68,19 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
     private var host: Activity? = null
     private var nextId = 1L
 
-    private val maxLiveTabs: Int = run {
-        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        when {
-            am.isLowRamDevice -> 1
-            am.memoryClass >= 256 -> 5
-            else -> 3
-        }
+    private val activityManager = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+
+    private val maxLiveTabs: Int = when {
+        activityManager.isLowRamDevice -> 1
+        activityManager.memoryClass >= 256 -> 5
+        else -> 3
     }
+
+    /** Pictures for the tab switcher; none on low-RAM devices. */
+    internal val thumbnails = TabThumbnails(app, enabled = !activityManager.isLowRamDevice)
+
+    private var store: TabStore? = null
+    private val saveTask = Runnable { saveNow() }
 
     /** Whether incognito tabs get their own cookie and storage profile; checked on first use. */
     val privateProfiles: Boolean by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
@@ -82,6 +88,59 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
 
     init {
         app.registerComponentCallbacks(this)
+    }
+
+    /**
+     * Brings back the tabs [store] saved, all frozen; only the one that was current gets a WebView
+     * (and reloads its page) once the browser shows it. Call once, before anything opens a tab.
+     */
+    internal fun restore(store: TabStore) {
+        this.store = store
+        if (hasTabs) return
+        val rows = store.load()
+        var selected: BrowserTab? = null
+        rows.forEach { row ->
+            val tab = BrowserTab(row.id, incognito = false)
+            tab.url = row.url
+            tab.title = row.title
+            tab.showingHome = row.showingHome || (row.url.isEmpty() && row.state == null)
+            tab.desktopMode = row.desktop
+            tab.savedState = row.state
+            _tabs += tab
+            if (row.current) selected = tab
+            nextId = maxOf(nextId, row.id + 1)
+        }
+        thumbnails.keepOnly(_tabs.mapTo(HashSet()) { it.id })
+        if (_tabs.isEmpty()) return
+        Log.d(TAG, "${_tabs.size} tabs restored")
+        setCurrent(selected ?: _tabs.last())
+    }
+
+    /** Saves the tab list a moment from now, so a burst of changes is written once. */
+    private fun scheduleSave() {
+        if (store == null) return
+        mainHandler.removeCallbacks(saveTask)
+        mainHandler.postDelayed(saveTask, SAVE_DELAY_MS)
+    }
+
+    /**
+     * Writes the normal tabs now (the disk work runs in the background); called when the app is
+     * hidden, since the process may be killed any time after that.
+     */
+    fun saveNow() {
+        val store = store ?: return
+        mainHandler.removeCallbacks(saveTask)
+        val current = if (::current.isInitialized) current else null
+        val rows = _tabs.filter { !it.incognito }.map { tab ->
+            val state = tab.webView?.let { wv -> Bundle().takeIf { wv.saveState(it) != null } } ?: tab.savedState
+            TabStore.Row(tab.id, tab.url, tab.title, tab.showingHome, tab.desktopMode, tab === current, state)
+        }
+        store.save(rows)
+    }
+
+    /** A tab's page, URL or title changed: worth saving (not for private tabs). */
+    internal fun onTabNavigated(tab: BrowserTab) {
+        if (!tab.incognito && tab in _tabs) scheduleSave()
     }
 
     fun addListener(listener: Listener) = listeners.add(listener)
@@ -119,6 +178,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
         // Selecting creates the WebView, which loads tab.url; a background tab loads when first shown.
         if (select || _tabs.size == 1) setCurrent(tab)
         notifyTabsChanged()
+        scheduleSave()
         return tab
     }
 
@@ -144,6 +204,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
         tab.webView?.onResume()
         setCurrent(tab)
         notifyTabsChanged()
+        scheduleSave()
     }
 
     fun select(tab: BrowserTab) {
@@ -158,6 +219,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
         if (!tab.showingHome || tab.webView != null || tab.savedState != null) webViewFor(tab).onResume()
         trimLiveTabs()
         listeners.toList().forEach { it.onCurrentTabChanged(tab) }
+        scheduleSave()
     }
 
     fun close(tab: BrowserTab) {
@@ -174,6 +236,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
         val lastPrivate = tab.incognito && _tabs.none { it !== tab && it.incognito }
         if (lastPrivate) clearIncognitoData(tab.webView)
         destroyWebView(tab)
+        thumbnails.remove(tab.id)
         _tabs.removeAt(index)
         _tabs.forEach { if (it.opener === tab) it.opener = null }
         events.onTabClosed(tab)
@@ -186,12 +249,14 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
             setCurrent(next)
         }
         notifyTabsChanged()
+        scheduleSave()
     }
 
     fun closeAll() {
         _tabs.toList().forEach { if (it.incognito) clearIncognitoData(it.webView) }
         _tabs.toList().forEach { destroyWebView(it) }
         _tabs.clear()
+        thumbnails.removeAll()
         newTab(null, incognito = false)
     }
 
@@ -375,6 +440,7 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
     }
 
     override fun onTrimMemory(level: Int) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) thumbnails.trim()
         // In the background or under pressure: keep only the current tab's WebView.
         @Suppress("DEPRECATION")
         if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
@@ -390,5 +456,6 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
     companion object {
         const val TAG = "XDM.browser"
         private const val INCOGNITO_PROFILE = "incognito"
+        private const val SAVE_DELAY_MS = 1500L
     }
 }

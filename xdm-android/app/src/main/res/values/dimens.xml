@@ -14,6 +14,8 @@
     <dimen name="toolbar_button">40dp</dimen>
     <dimen name="popup_margin">6dp</dimen>
     <integer name="home_columns">3</integer>
+    <!-- Cards per row in the tab switcher. -->
+    <integer name="tab_columns">2</integer>
     <!-- Under 360 dp wide: badges show only their icon and reload moves into the menu. -->
     <bool name="compact_toolbar">true</bool>
     <!-- Under 640 dp tall (and in landscape on phones): bars slide away while scrolling. -->

@@ -13,6 +13,7 @@ import xdm.android.browser.BrowserLibrary
 import xdm.android.browser.ObservedRequests
 import xdm.android.browser.SiteSettings
 import xdm.android.browser.TabManager
+import xdm.android.browser.TabStore
 import xdm.android.capture.AndroidCaptureHost
 import xdm.android.capture.MediaCapture
 import xdm.android.capture.VideoPreviews
@@ -95,6 +96,7 @@ object AppServices {
             it.elementHiding = ElementHiding(adBlocker)
             it.sites = siteSettings
             it.library = library
+            it.restore(TabStore(browserDb))
         }
     }
 }

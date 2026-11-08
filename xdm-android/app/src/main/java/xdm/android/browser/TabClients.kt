@@ -148,6 +148,7 @@ internal class TabWebViewClient(private val manager: TabManager, private val tab
         tab.loading = false
         tab.progress = 100
         manager.notifyTabUpdated(tab)
+        manager.onTabNavigated(tab)
     }
 
     override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -155,6 +156,7 @@ internal class TabWebViewClient(private val manager: TabManager, private val tab
         if (tab.url != url) {
             tab.url = url
             manager.notifyTabUpdated(tab)
+            manager.onTabNavigated(tab)
         }
     }
 
@@ -186,6 +188,7 @@ internal class TabChromeClient(private val manager: TabManager, private val tab:
         tab.title = title.orEmpty()
         manager.events.onTitleChanged(tab)
         manager.notifyTabUpdated(tab)
+        manager.onTabNavigated(tab)
     }
 
     override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean =

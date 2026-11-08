@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A card in the tab switcher: the fill, and the outline it is clipped to. The border is drawn
+     over the picture by tab_card_fg. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/popup_background" />
+    <corners android:radius="12dp" />
+</shape>

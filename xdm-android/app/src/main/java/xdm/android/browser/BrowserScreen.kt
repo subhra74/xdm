@@ -61,7 +61,7 @@ class BrowserScreen(
     private val tabs: TabManager,
     private val bars: BarsController,
     private val showDownloads: () -> Unit,
-) : TabManager.Listener, BrowserUi, TabDropDown.Actions, BrowserMenu.Actions {
+) : TabManager.Listener, BrowserUi, TabSwitcher.Actions, BrowserMenu.Actions {
 
     private val webArea = root.findViewById<FrameLayout>(R.id.web_area)
     private val home = root.findViewById<View>(R.id.home_view)
@@ -88,7 +88,7 @@ class BrowserScreen(
     private val findInput = root.findViewById<EditText>(R.id.find_input)
     private val findCount = root.findViewById<TextView>(R.id.find_count)
 
-    private val tabDropDown = TabDropDown(activity, tabs, this)
+    private val tabSwitcher = TabSwitcher(activity, activity.findViewById(R.id.root), tabs, this)
     private val menu = BrowserMenu(activity, this)
     private val shield = ShieldDropDown(activity)
     private val heldDropDown = HeldDropDown(activity, tabs)
@@ -99,6 +99,8 @@ class BrowserScreen(
     private val suggestionAdapter = SuggestionAdapter()
 
     private var shownWebView: WebView? = null
+    /** The tab [shownWebView] belongs to, for its picture when the user leaves it. */
+    private var shownTab: BrowserTab? = null
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var fileCallback: ValueCallback<Array<Uri>>? = null
@@ -118,7 +120,7 @@ class BrowserScreen(
 
         setUpAddressBar()
         setUpFindBar()
-        tabsButton.setOnClickListener { showTabDropDown() }
+        tabsButton.setOnClickListener { showTabSwitcher() }
         menuButton.setOnClickListener {
             hideKeyboard()
             menu.show(toolbar, tab, dropDownHeight(), siteAdBlockState(), library.isBookmarked(tab.url))
@@ -164,6 +166,7 @@ class BrowserScreen(
             wv?.let { attach(it) }
             shownWebView = wv
         }
+        shownTab = tab
         home.visibility = if (tab.showingHome) View.VISIBLE else View.GONE
         if (tab.showingHome) {
             wv?.onPause()
@@ -212,6 +215,8 @@ class BrowserScreen(
     }
 
     override fun onCurrentTabChanged(tab: BrowserTab) {
+        // The old page is still on screen until the next frame: keep its picture for the switcher.
+        if (shownTab !== tab) captureShown()
         closeFind()
         urlInput.clearFocus()
         showTab(tab)
@@ -219,7 +224,7 @@ class BrowserScreen(
 
     override fun onTabsChanged() {
         updateTabCount()
-        if (tabDropDown.isShowing) tabDropDown.refresh()
+        if (tabSwitcher.isShowing) tabSwitcher.refresh()
     }
 
     override fun onTabUpdated(tab: BrowserTab) {
@@ -380,10 +385,23 @@ class BrowserScreen(
 
     // region Drop-downs and menu actions
 
-    private fun showTabDropDown() {
+    private fun showTabSwitcher() {
         hideKeyboard()
         urlInput.clearFocus()
-        tabDropDown.show(toolbar, dropDownHeight())
+        captureShown()
+        tabSwitcher.show()
+    }
+
+    /**
+     * Takes a picture of the page on screen for the tab switcher, unless something else covers it
+     * (the new tab page, suggestions, fullscreen video, the switcher itself).
+     */
+    private fun captureShown() {
+        val tab = shownTab ?: return
+        val wv = shownWebView ?: return
+        if (!visible || tab.showingHome || tab.webView !== wv || customView != null || tabSwitcher.isShowing) return
+        if (suggestions.visibility == View.VISIBLE || home.visibility == View.VISIBLE) return
+        tabs.thumbnails.capture(activity.window, wv, tab)
     }
 
     /** Room below the toolbar for a drop-down, stopping above the tab bar. */
@@ -845,6 +863,10 @@ class BrowserScreen(
 
     /** Back inside the browser; false when there is nothing left to go back to. */
     fun handleBack(): Boolean {
+        if (tabSwitcher.isShowing) {
+            tabSwitcher.dismiss()
+            return true
+        }
         if (customView != null) {
             exitFullscreen()
             return true
@@ -868,6 +890,12 @@ class BrowserScreen(
 
     /** The Browser tab became visible or hidden (the user switched tabs at the bottom). */
     fun setVisible(visible: Boolean) {
+        if (!visible) {
+            // Leaving the browser (another screen, another app): the last chance for a fresh picture,
+            // and the process may be killed from here on, so the tabs are saved too.
+            captureShown()
+            tabs.saveNow()
+        }
         this.visible = visible
         videoButton.setPageShown(visible && !tab.showingHome)
         val wv = tab.webView ?: return
@@ -901,7 +929,7 @@ class BrowserScreen(
             badge.setCompoundDrawablesRelative(d, null, null, null)
             badge.compoundDrawablePadding = if (compact) 0 else (2 * res.displayMetrics.density).toInt()
         }
-        tabDropDown.dismiss()
+        tabSwitcher.applySizing()
         menu.dismiss()
         shield.dismiss()
         heldDropDown.dismiss()
@@ -909,7 +937,7 @@ class BrowserScreen(
     }
 
     fun destroy() {
-        tabDropDown.dismiss()
+        tabSwitcher.dismiss()
         menu.dismiss()
         shield.dismiss()
         heldDropDown.dismiss()
@@ -919,6 +947,7 @@ class BrowserScreen(
         if (tabs.ui === this) tabs.ui = null
         shownWebView?.let { if (it.parent === webArea) webArea.removeView(it) }
         shownWebView = null
+        shownTab = null
     }
 
     // endregion

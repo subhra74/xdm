@@ -10,8 +10,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.util.concurrent.ConcurrentHashMap
 
-/** The browser's own data: per-site settings, bookmarks and history. Framework SQLite, WAL mode. */
-class BrowserDb(context: Context) : SQLiteOpenHelper(context, "browser.db", null, 1) {
+/** The browser's own data: per-site settings, bookmarks, history and the open tabs. Framework SQLite, WAL mode. */
+class BrowserDb(context: Context) : SQLiteOpenHelper(context, "browser.db", null, 2) {
     init {
         setWriteAheadLoggingEnabled(true)
     }
@@ -28,9 +28,20 @@ class BrowserDb(context: Context) : SQLiteOpenHelper(context, "browser.db", null
                 "visited INTEGER NOT NULL, visits INTEGER NOT NULL DEFAULT 1)",
         )
         db.execSQL("CREATE INDEX history_visited ON history(visited)")
+        createTabs(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createTabs(db)
+    }
+
+    /** Version 2: the open tabs, in order, so they come back after the process dies (see [TabStore]). */
+    private fun createTabs(db: SQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE tabs (id INTEGER PRIMARY KEY, position INTEGER NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, " +
+                "home INTEGER NOT NULL, desktop INTEGER NOT NULL, current INTEGER NOT NULL, state BLOB)",
+        )
+    }
 }
 
 /**
