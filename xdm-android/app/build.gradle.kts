@@ -13,11 +13,23 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
+    }
+
+    // The Play upload key, from ~/.gradle/gradle.properties (never in the repo):
+    //   xdm.upload.storeFile, xdm.upload.storePassword, xdm.upload.keyAlias, xdm.upload.keyPassword
+    // Without them the release build stays unsigned. Play re-signs with the app signing key it holds.
+    val uploadStore = providers.gradleProperty("xdm.upload.storeFile").orNull
+    val uploadKey = if (uploadStore == null) null else signingConfigs.create("upload") {
+        storeFile = file(uploadStore)
+        storePassword = providers.gradleProperty("xdm.upload.storePassword").get()
+        keyAlias = providers.gradleProperty("xdm.upload.keyAlias").get()
+        keyPassword = providers.gradleProperty("xdm.upload.keyPassword").get()
     }
 
     buildTypes {
         release {
+            signingConfig = uploadKey
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
