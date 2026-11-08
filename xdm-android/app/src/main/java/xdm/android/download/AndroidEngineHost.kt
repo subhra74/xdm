@@ -14,6 +14,7 @@ import xdm.android.storage.AndroidStorage
 import xdm.android.storage.SafFolder
 import xdm.android.storage.StorageVolumes
 import xdm.core.downloaders.DownloadError
+import xdm.core.downloaders.DownloadType
 import xdm.core.downloaders.TaskInfoDB
 import xdm.core.downloaders.web.SegmentProgress
 import xdm.core.network.http.HttpAuth
@@ -193,7 +194,7 @@ class AndroidPlatformHooks(
         return true
     }
 
-    override fun downloadFinished(filePath: String) {}
+    override fun downloadFinished(path: String, type: DownloadType) {}
     override fun downloadFailed(id: Long) {}
     override fun allDownloadsDone() {}
     override fun downloadDeleted(id: Long) {}
