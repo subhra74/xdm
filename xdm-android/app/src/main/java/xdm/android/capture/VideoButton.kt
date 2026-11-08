@@ -452,7 +452,13 @@ class VideoButton(
                 }
                 row.findViewById<View>(R.id.video_kind).visibility = if (video.subtitle) View.VISIBLE else View.GONE
                 row.findViewById<TextView>(R.id.video_name).text = titleOf(video.name, format)
-                row.findViewById<TextView>(R.id.video_info).text = info
+                row.findViewById<TextView>(R.id.video_info).apply {
+                    text = info
+                    // The gap is only there to separate the text from a badge; without one (streams), the
+                    // text lines up with the title.
+                    (layoutParams as ViewGroup.MarginLayoutParams).marginStart =
+                        if (format.isEmpty() && !video.subtitle) 0 else resources.getDimensionPixelSize(R.dimen.video_info_gap)
+                }
                 row.findViewById<View>(R.id.video_download).setOnClickListener { pick(video) }
                 bindThumb(row, video)
                 return row

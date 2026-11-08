@@ -97,7 +97,7 @@
                 android:id="@+id/video_info"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="@dimen/video_info_gap"
                 android:layout_weight="1"
                 android:singleLine="true"
                 android:textColor="@color/text_secondary"

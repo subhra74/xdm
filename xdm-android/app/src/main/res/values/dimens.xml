@@ -22,4 +22,6 @@
     <bool name="hide_bars_on_scroll">true</bool>
     <!-- The copied-link bar sits this far above the bottom: the tab bar's height and a gap. -->
     <dimen name="clip_bar_bottom">58dp</dimen>
+    <!-- Space between the format badge and the size/duration text in the video picker. -->
+    <dimen name="video_info_gap">8dp</dimen>
 </resources>
