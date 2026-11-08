@@ -7,7 +7,9 @@ package xdm.android.download
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import xdm.core.downloaders.DownloadType
 import xdm.manager.DbRecord
 import xdm.manager.DownloadStore
@@ -20,6 +22,9 @@ import xdm.manager.RecordStatus
  *
  * Every method locks the store instance, the same monitor the manager takes around its
  * read-modify-write sequences.
+ *
+ * A failed write (disk full, I/O error) is logged and dropped: the in-memory list stays right and the
+ * app keeps running, as the desktop list does when a save fails. The row catches up on the next write.
  */
 class SqliteDownloadStore(context: Context) : DownloadStore {
     private val helper = object : SQLiteOpenHelper(context, "downloads.db", null, VERSION) {
@@ -101,13 +106,15 @@ class SqliteDownloadStore(context: Context) : DownloadStore {
         byId[rec.id]?.let { records.remove(it) }
         records.add(rec)
         byId[rec.id] = rec
-        helper.writableDatabase.insertWithOnConflict("downloads", null, values(rec), SQLiteDatabase.CONFLICT_REPLACE)
+        write("add ${rec.id}") {
+            it.insertWithOnConflict("downloads", null, values(rec), SQLiteDatabase.CONFLICT_REPLACE)
+        }
     }
 
     @Synchronized
     override fun update(rec: DbRecord) {
         if (byId[rec.id] == null) return
-        helper.writableDatabase.update("downloads", values(rec), "id = ?", arrayOf(rec.id.toString()))
+        write("update ${rec.id}") { it.update("downloads", values(rec), "id = ?", arrayOf(rec.id.toString())) }
     }
 
     @Synchronized
@@ -115,7 +122,7 @@ class SqliteDownloadStore(context: Context) : DownloadStore {
         val rec = byId.remove(id) ?: return null
         val position = records.indexOf(rec)
         records.removeAt(position)
-        helper.writableDatabase.delete("downloads", "id = ?", arrayOf(id.toString()))
+        write("remove $id") { it.delete("downloads", "id = ?", arrayOf(id.toString())) }
         return position
     }
 
@@ -123,19 +130,29 @@ class SqliteDownloadStore(context: Context) : DownloadStore {
     override fun removeWhere(predicate: (DbRecord) -> Boolean): List<DbRecord> {
         val removed = records.filter(predicate)
         if (removed.isEmpty()) return removed
-        val db = helper.writableDatabase
-        db.beginTransaction()
-        try {
-            removed.forEach {
-                records.remove(it)
-                byId.remove(it.id)
-                db.delete("downloads", "id = ?", arrayOf(it.id.toString()))
+        removed.forEach {
+            records.remove(it)
+            byId.remove(it.id)
+        }
+        write("remove ${removed.size}") { db ->
+            db.beginTransaction()
+            try {
+                removed.forEach { db.delete("downloads", "id = ?", arrayOf(it.id.toString())) }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
         return removed
+    }
+
+    /** Runs one database write; a failure is logged, not thrown (see the class comment). */
+    private inline fun write(what: String, block: (SQLiteDatabase) -> Unit) {
+        try {
+            block(helper.writableDatabase)
+        } catch (e: SQLiteException) {
+            Log.e("XDM.store", "Couldn't save the download list ($what)", e)
+        }
     }
 
     private companion object {

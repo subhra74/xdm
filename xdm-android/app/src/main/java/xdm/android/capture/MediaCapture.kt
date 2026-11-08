@@ -22,6 +22,7 @@ import xdm.capture.SafeStr
 import xdm.capture.VideoHelper
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -39,8 +40,8 @@ import java.util.concurrent.TimeUnit
  *   body the script couldn't read) goes to capture without a body, and the capture module fetches
  *   it as it does for the desktop extension.
  * - **D, one probe**: a file a media element plays (the script's `<video>` report, or A's
- *   `Range: bytes=0-` request when B didn't report it) is asked for its first byte to learn its type
- *   and size.
+ *   `Range: bytes=0-` request when B didn't report it within [RANGE_WAIT_MS]) is asked for its first
+ *   byte to learn its type and size. B's report for the URL cancels A's waiting probe.
  *
  * Each URL is handed over once per page. All work runs on one ordered thread, so a page's clear
  * never overtakes its captures; probes run on a small pool of their own.
@@ -52,9 +53,36 @@ class MediaCapture(private val observed: ObservedRequests) : BrowserEvents {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > MAX_URLS_PER_PAGE
         }
 
+        /** A `Range: bytes=0-` request's fallback probe, waiting for the script's report, by URL. */
+        private val fallbacks = HashMap<String, ScheduledFuture<*>>()
+
         /** True the first time [key] is claimed on this page. */
         @Synchronized
         fun claim(key: String): Boolean = handled.put(key, true) == null
+
+        /** Starts [key]'s fallback with [schedule], unless it is already handled or waiting. */
+        @Synchronized
+        fun startFallback(key: String, schedule: () -> ScheduledFuture<*>) {
+            if (handled.containsKey(key) || fallbacks.containsKey(key) || fallbacks.size >= MAX_URLS_PER_PAGE) return
+            fallbacks[key] = schedule()
+        }
+
+        /** Called by the fallback when it fires: false if the script's report cancelled it meanwhile. */
+        @Synchronized
+        fun fallbackDue(key: String): Boolean = fallbacks.remove(key) != null
+
+        /** The script reported [key]: its fallback is not needed. */
+        @Synchronized
+        fun cancelFallback(key: String) {
+            fallbacks.remove(key)?.cancel(false)
+        }
+
+        /** The tab left this page. */
+        @Synchronized
+        fun cancelFallbacks() {
+            fallbacks.values.forEach { it.cancel(false) }
+            fallbacks.clear()
+        }
     }
 
     private val pages = ConcurrentHashMap<Long, PageState>()
@@ -75,7 +103,7 @@ class MediaCapture(private val observed: ObservedRequests) : BrowserEvents {
     }
 
     override fun onPageStarted(tab: BrowserTab, url: String) {
-        pages[tab.id] = PageState(BlockedSites.isBlockedUrl(url))
+        pages.put(tab.id, PageState(BlockedSites.isBlockedUrl(url)))?.cancelFallbacks()
         val msg = ExtensionMessage(tabId = tab.id.toString(), tabUrl = url)
         worker.execute { CaptureHandler.onTabNavigated(msg) }
     }
@@ -88,7 +116,7 @@ class MediaCapture(private val observed: ObservedRequests) : BrowserEvents {
 
     override fun onTabClosed(tab: BrowserTab) {
         observed.onTabClosed(tab)
-        pages.remove(tab.id)
+        pages.remove(tab.id)?.cancelFallbacks()
         // No page URL: the tab's captures are cleared whatever page it was on.
         val msg = ExtensionMessage(tabId = tab.id.toString())
         worker.execute { CaptureHandler.onTabNavigated(msg) }
@@ -112,8 +140,9 @@ class MediaCapture(private val observed: ObservedRequests) : BrowserEvents {
             CaptureContext.host.config.detectSubtitles && MediaFilter.isSubtitle(url, null) ->
                 worker.schedule({ manifestFallback(tab, page, url) }, MANIFEST_WAIT_MS, TimeUnit.MILLISECONDS)
             isSplitTrack(url) -> worker.execute { if (current(tab, page)) submit(tab, url, null, null, null) }
-            startsAtZero(request.requestHeaders) ->
-                worker.schedule({ if (current(tab, page) && page.claim(url)) probe(tab, page, url, null) }, RANGE_WAIT_MS, TimeUnit.MILLISECONDS)
+            startsAtZero(request.requestHeaders) -> page.startFallback(url) {
+                worker.schedule({ rangeFallback(tab, page, url) }, RANGE_WAIT_MS, TimeUnit.MILLISECONDS)
+            }
         }
     }
 
@@ -123,6 +152,8 @@ class MediaCapture(private val observed: ObservedRequests) : BrowserEvents {
         if (!isWeb(url)) return
         val page = pageOf(tab) ?: return
         if (BlockedSites.isBlockedUrl(url)) return
+        // The script knows what loaded this URL; A's guess is not needed.
+        page.cancelFallback(url)
         when (data.optString("t")) {
             "res" -> {
                 val headers = HashMap<String, String>()
@@ -142,6 +173,13 @@ class MediaCapture(private val observed: ObservedRequests) : BrowserEvents {
                 if (isManifestUrl(url)) submit(tab, url, null, null, null) else probe(tab, page, url, "media")
             }
         }
+    }
+
+    /** Layer D from A: a `Range: bytes=0-` request the script did not report in time. */
+    private fun rangeFallback(tab: BrowserTab, page: PageState, url: String) {
+        if (!page.fallbackDue(url) || !current(tab, page) || !page.claim(url)) return
+        Log.d(TAG, "Range request without a script report, probing it: $url")
+        probe(tab, page, url, null)
     }
 
     /** Layer C: a manifest (or subtitle file) was requested but the script never reported it. */
@@ -228,8 +266,13 @@ class MediaCapture(private val observed: ObservedRequests) : BrowserEvents {
          */
         const val MANIFEST_WAIT_MS = 4_000L
 
-        /** How long a `Range: bytes=0-` request waits for the script to report it as a fetch, or as a media element's file. */
-        const val RANGE_WAIT_MS = 1_500L
+        /**
+         * How long a `Range: bytes=0-` request waits for the script to report it as a fetch, or as a
+         * media element's file, before it is probed instead. The element is reported at `loadstart`,
+         * ahead of its request, but a fetch is reported only when its response is in; a report
+         * cancels the wait, so this only delays capture where the script is missing.
+         */
+        const val RANGE_WAIT_MS = 15_000L
 
         private val MANIFEST_PATH = Regex("""\.(m3u8|mpd)$""", RegexOption.IGNORE_CASE)
 

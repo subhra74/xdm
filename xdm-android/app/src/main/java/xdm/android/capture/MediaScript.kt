@@ -144,11 +144,13 @@ function fromXhr(x){
  }
  report(url,x.status,hd,'xhr',body);
 }
-// The file a media element plays: its loads never pass through fetch or XHR. Media events don't
-// bubble, so this listens in the capture phase.
-window.addEventListener('loadedmetadata',function(e){
+// The file a media element plays: its loads never pass through fetch or XHR. Reported at loadstart,
+// which fires once currentSrc is set and before the file is requested, so this report comes ahead
+// of the native hook's sighting of the same request. Media events don't bubble, so this listens in
+// the capture phase.
+window.addEventListener('loadstart',function(e){
  var v=e.target,u=v&&v.currentSrc;if(!web(u)||seenEl[u])return;seenEl[u]=1;
- send({t:'el',u:u,d:isFinite(v.duration)?v.duration:0});
+ send({t:'el',u:u});
 },true);
 })();
 """.trimIndent()
