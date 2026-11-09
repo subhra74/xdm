@@ -42,12 +42,14 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
     /** The space that keeps the [neutral] button on the left, apart from the others. */
     private var neutralSpacer: View? = null
 
-    /** The buttons on the right, in order; the last is the main action and gets the filled style. */
+    /** The buttons on the right, in order; the last filled one is the main action. */
     private val rightButtons = mutableListOf<Button>()
+
+    private val root: LinearLayout
 
     init {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
-        val root = LinearLayout(context).apply {
+        root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.sheet_bg)
             setPadding(0, 0, 0, dp(8))
@@ -64,7 +66,9 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
             })
         }
         // Long content (a big menu, a short screen) scrolls inside the sheet.
-        root.addView(ScrollView(context).apply { addView(body) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        // Weighted so that a [minHeight] sheet puts its spare room under the content, keeping the buttons at the bottom.
+        root.addView(ScrollView(context).apply { addView(body) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         root.addView(buttonBar)
         setContentView(root)
         window?.apply {
@@ -196,8 +200,12 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
                 text = subtitle
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTextColor(context.getColor(R.color.text_secondary))
-                isSingleLine = true
-                ellipsize = TextUtils.TruncateAt.MIDDLE
+                // Plain rows show paths and names: one line, cut in the middle. An action row's second line is
+                // an instruction (e.g. which Settings control to use), so it wraps.
+                if (!action) {
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.MIDDLE
+                }
             })
         }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(14) })
         if (selected) row.addView(ImageView(context).apply {
@@ -209,6 +217,12 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
             marginStart = dp(8)
             marginEnd = dp(8)
         })
+        return this
+    }
+
+    /** At least [fraction] of the screen's height, for a sheet whose content is the point rather than a menu. */
+    fun minHeight(fraction: Float): BottomSheet {
+        root.minimumHeight = (context.resources.displayMetrics.heightPixels * fraction).toInt()
         return this
     }
 
@@ -271,23 +285,27 @@ class BottomSheet(context: Context, title: CharSequence?) : Dialog(context) {
      */
     fun buttons(positive: Int, negative: Int? = android.R.string.cancel, onPositive: () -> Boolean): BottomSheet {
         if (negative != null) button(negative) { true }
-        return button(positive, onPositive)
+        return button(positive, action = onPositive)
     }
 
-    /** A button on the right, after any added before; the sheet closes when [action] returns true. */
-    fun button(label: Int, action: () -> Boolean): BottomSheet {
-        buttonView(label, action)
+    /**
+     * A button on the right, after any added before; the sheet closes when [action] returns true. A [filled]
+     * button is the main action and turns the one before it outlined; [filled] false keeps it outlined even
+     * when it is the only one (a dismissal such as Not now).
+     */
+    fun button(label: Int, filled: Boolean = true, action: () -> Boolean): BottomSheet {
+        buttonView(label, filled, action)
         return this
     }
 
     /** [button], returning the button itself so its label can change while the sheet is open. */
-    fun buttonView(label: Int, action: () -> Boolean): Button {
+    fun buttonView(label: Int, filled: Boolean = true, action: () -> Boolean): Button {
         buttonBar.visibility = View.VISIBLE
         return textButton(label) { if (action()) dismiss() }.also {
             buttonBar.addView(it, buttonParams())
-            rightButtons.lastOrNull()?.let { previous -> style(previous, filled = false) }
+            if (filled) rightButtons.lastOrNull()?.let { previous -> style(previous, filled = false) }
             rightButtons.add(it)
-            style(it, filled = true)
+            style(it, filled)
         }
     }
 

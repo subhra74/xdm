@@ -365,7 +365,12 @@
     <string name="setting_keep_running">Keep XDM running</string>
     <string name="keep_running_on">XDM is allowed to run in the background</string>
     <string name="keep_running_off">Battery optimisation may stop downloads in the background</string>
-    <string name="keep_running_body">Android\'s battery optimisation can stop XDM while the screen is off, and long downloads then pause. To keep them going, find XDM in the list and choose \"Don\'t optimise\" (or \"Unrestricted\").</string>
+    <string name="keep_running_body">Android\'s battery optimisation can stop XDM while the screen is off, and long downloads then pause.</string>
+    <string name="battery_step_background">Tap the words \"Allow background usage\"</string>
+    <string name="battery_step_background_note">Not the switch: it is already on</string>
+    <string name="battery_step_unrestricted">Choose \"Unrestricted\"</string>
+    <string name="battery_step_all_apps">Switch the list to \"All apps\" and tap XDM</string>
+    <string name="battery_step_dont_optimise">Choose \"Don\'t optimise\"</string>
     <string name="keep_running_open">Open battery settings</string>
     <string name="keep_running_brand">Tips for %1$s phones</string>
     <string name="keep_running_prompt_title">Keep downloads running?</string>
@@ -375,7 +380,6 @@
     <string name="startup_notifications_title">Turn on notifications</string>
     <string name="startup_notifications_hint">Shows progress and finished downloads</string>
     <string name="startup_battery_title">Turn off battery optimisation</string>
-    <string name="startup_battery_hint">Choose \"Don\'t optimise\" for XDM</string>
     <string name="about_xdm">About XDM</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_website">Website</string>

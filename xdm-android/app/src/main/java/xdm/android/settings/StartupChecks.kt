@@ -37,19 +37,19 @@ object StartupChecks {
         val battery = KeepRunning.allowed(activity)
         if (notifications && battery) return
         val s = BottomSheet(activity, activity.getString(R.string.startup_checks_title))
-            .message(activity.getString(R.string.startup_checks_body))
+        // With battery optimisation on, its steps are the main content and the sheet's main button opens
+        // the battery page; notifications, if also off, stay a row above them.
+        if (battery) s.message(activity.getString(R.string.startup_checks_body))
         if (!notifications) {
             s.option(R.drawable.ic_notifications, activity.getString(R.string.startup_notifications_title),
                 activity.getString(R.string.startup_notifications_hint), action = true) { openNotificationSettings(activity) }
         }
-        if (!battery) {
-            s.option(R.drawable.ic_battery, activity.getString(R.string.startup_battery_title),
-                activity.getString(R.string.startup_battery_hint), action = true) { KeepRunning.openSettings(activity) }
-            KeepRunning.brandPage()?.let { (brand, url) ->
-                s.item(activity.getString(R.string.keep_running_brand, brand)) { activity.openUrl(url) }
-            }
+        if (!battery) KeepRunning.addInstructions(activity, s, heading = activity.getString(R.string.startup_battery_title))
+        s.button(R.string.action_not_now, filled = false) { true }
+        if (!battery) s.button(R.string.keep_running_open) {
+            KeepRunning.openSettings(activity)
+            true
         }
-        s.button(R.string.action_not_now) { true }
         s.setOnDismissListener { if (sheet === s) sheet = null }
         sheet = s
         s.show()

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>XDM Google Play icon</title>
+  <!-- Full-bleed square for the Play listing (Play applies its own corner mask). Artwork of xdm-android-icon.svg. -->
+  <defs>
+    <linearGradient id="light" x1="0" y1="0" x2="0" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#5DB3EE"/>
+      <stop offset="1" stop-color="#3498DB"/>
+    </linearGradient>
+    <linearGradient id="dark" x1="0" y1="180" x2="0" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#2A80BA"/>
+      <stop offset="1" stop-color="#1A5A88"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#light)"/>
+  <path d="M0,204Q256,284 512,204V512H0Z" fill="url(#dark)"/>
+  <g transform="translate(256 257.5) scale(1.2) translate(-256 -263)">
+    <path d="M204.75,155H307.25V257.5H364.2L256,371.4 147.8,257.5H204.75Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="11.4" stroke-linejoin="round"/>
+  </g>
+</svg>
