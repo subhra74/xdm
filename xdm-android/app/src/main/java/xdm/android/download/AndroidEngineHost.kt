@@ -17,6 +17,7 @@ import xdm.core.downloaders.DownloadError
 import xdm.core.downloaders.DownloadType
 import xdm.core.downloaders.TaskInfoDB
 import xdm.core.downloaders.web.SegmentProgress
+import xdm.core.downloaders.web.SlotProgress
 import xdm.core.network.http.HttpAuth
 import xdm.core.util.MovePhase
 import xdm.manager.BatchFileCounts
@@ -126,7 +127,7 @@ class AndroidUiSink(private val context: Context, private val storage: AndroidSt
 
     override fun progress(
         id: Long, fileName: String?, downloaded: Long, size: Long, speed: Float, eta: Long, progress: Int,
-        segments: Collection<SegmentProgress>, files: BatchFileCounts?,
+        segments: Collection<SegmentProgress>, slots: List<SlotProgress>, files: BatchFileCounts?,
     ) {
         // The engine keeps changing these objects, so a copy is taken now. Assembling reports none: the last stays.
         if (segments.isNotEmpty()) {
