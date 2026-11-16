@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import xdm.app.AppContext
 import xdm.app.I8N
+import xdm.app.torrent.TorrentLaunch
 import xdm.app.BatchRequest
 import xdm.app.BatchRequestItem
 import xdm.app.update.UpdateChecker
@@ -38,6 +39,12 @@ object BrowserIntegration {
 
     /** Body limit for `/batch`; every other path gets [HttpParser.DEFAULT_MAX_BODY_BYTES]. */
     const val MAX_BATCH_BODY_BYTES = 64L * 1024 * 1024
+
+    /**
+     * Longest playlist text taken from a `/media` message; the extension sends at most 256K. A longer
+     * one is ignored and the playlist fetched as before.
+     */
+    private const val MAX_MANIFEST_BODY_CHARS = 1024 * 1024
 
     private lateinit var server: HttpServer
     private var serverSocket: ServerSocket? = null
@@ -150,8 +157,7 @@ object BrowserIntegration {
 
     /**
      * Tells the running instance to come to the front. The arguments this launch was given travel
-     * with it: nothing consumes them yet, but a launch is only ever handed off this way, so this is
-     * where a future `xdm-app://...` URL would arrive.
+     * with it: a magnet link or .torrent file the OS opened XDM with arrives this way.
      */
     private fun postShow(args: Array<String>, port: Int): Boolean = runCatching {
         val payload = json.encodeToString(ShowRequest(args.toList())).toByteArray(StandardCharsets.UTF_8)
@@ -214,8 +220,15 @@ object BrowserIntegration {
         onSyncMessage(context)
     }
 
-    /** Asks the user, once per browser and run, to update an extension older than XDM expects. */
+    /**
+     * Asks the user, once per browser and run, to update an extension older than XDM expects.
+     * Judged on `/sync` and `/poll` only: every extension version sends those, and current ones
+     * always name themselves there. Other requests may come from extension pages that don't send
+     * the version header (the popup's `/preview` in Chrome 3.5 / Firefox 1.1), and would make a
+     * current extension look old.
+     */
     private fun checkExtensionVersion(context: RequestContext) {
+        if (context.requestPath != "/sync" && context.requestPath != "/poll") return
         val headers = context.requestHeaders
         val browser = ExtensionVersionCheck.outdatedBrowser(
             headers[ExtensionVersionCheck.HEADER]?.firstOrNull(),
@@ -352,10 +365,11 @@ object BrowserIntegration {
      */
     private fun onShowMessage(context: RequestContext) {
         Logger.info("INTEGRATION", "Another launch asked this instance to show itself")
-        // The arguments are read (and logged) but not acted on yet; see ShowRequest.
-        runCatching { decodeBody<ShowRequest>(context) }
-            .onSuccess { it?.let { Logger.info("INTEGRATION", "Launch arguments: ${it.args}") } }
-        AppContext.app.showAppWindow()
+        val args = runCatching { decodeBody<ShowRequest>(context) }.getOrNull()?.args.orEmpty()
+        Logger.info("INTEGRATION", "Launch arguments: $args")
+        // Opened a magnet link or a .torrent file with XDM while it was running: Add torrent, else just show.
+        val torrent = TorrentLaunch.sourceIn(args)
+        if (torrent != null) AppContext.app.openTorrent(torrent) else AppContext.app.showAppWindow()
     }
 
     private fun onClearTabMessage(context: RequestContext) {
@@ -375,7 +389,12 @@ object BrowserIntegration {
 
     private fun onMediaMessage(context: RequestContext) {
         Logger.info("Received media message..")
-        decodeBody<ExtensionMessage>(context)?.let { CaptureHandler.onMedia(it) }
+        decodeBody<ExtensionMessage>(context)?.let { msg ->
+            // Used once, for parsing; the message itself may be kept longer (split tracks, subtitles),
+            // so it does not carry the text along.
+            val body = msg.manifestBody?.takeIf { it.length <= MAX_MANIFEST_BODY_CHARS }
+            CaptureHandler.onMedia(if (msg.manifestBody == null) msg else msg.copy(manifestBody = null), body)
+        }
     }
 
     private fun onDownloadMessage(context: RequestContext) {
@@ -463,9 +482,8 @@ data class ConfigDto(
 data class PollRequest(val clientId: String? = null, val version: Long = 0)
 
 /**
- * Body of a `/show` request: the command line of the launch that handed over to this instance.
- * Nothing consumes [args] yet - it is the seam for a future `xdm-app://...` URL handler, and
- * `IAppInstance.run` ignores its own arguments today too.
+ * Body of a `/show` request: the command line of the launch that handed over to this instance. A magnet
+ * link or a .torrent path in it opens Add torrent ([xdm.app.torrent.TorrentLaunch]).
  */
 @Serializable
 data class ShowRequest(val args: List<String> = emptyList())

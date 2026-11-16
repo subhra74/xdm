@@ -10,7 +10,21 @@ import xdm.core.downloaders.web.streaming.downloader.StreamingChunk
 import xdm.core.util.FormatHelper.getEtaAsSec
 import java.util.*
 
-data class SegmentProgress(var start: Long = 0, var length: Long = 0, var downloaded: Long = 0, val id: Long = 0)
+/**
+ * One piece of a download for the progress window. [start], [length] and [downloaded] place it on the segment
+ * bar; for streaming and batch downloads they are equal slots, not bytes. The [live] pieces, the ones being
+ * downloaded right now, hold the connection slots of the window's table ([ConnectionSlots]), with [status]
+ * and their own downloaded [bytes].
+ */
+data class SegmentProgress(
+    var start: Long = 0,
+    var length: Long = 0,
+    var downloaded: Long = 0,
+    val id: Long = 0,
+    var status: ChunkStatus = ChunkStatus.Ready,
+    var live: Boolean = false,
+    var bytes: Long = 0,
+)
 
 class ProgressTracker(val singleFile: Boolean) {
     var init = false
@@ -35,13 +49,54 @@ class ProgressTracker(val singleFile: Boolean) {
     private val offsetComparator = compareBy<SegmentProgress> { it.start }
     private val segments = ArrayList<SegmentProgress>()
     private val sortedSegments = sortedSetOf(offsetComparator)
+    private val slots = ConnectionSlots()
 
     /**
      * A snapshot for the progress window, which paints it on the EDT while the download threads keep
      * updating the live segments under this tracker's lock.
      */
     val segmentData: Collection<SegmentProgress>
-        @Synchronized get() = (if (singleFile) sortedSegments else segments).map { it.copy() }
+        @Synchronized get() = currentSegments().map { it.copy() }
+
+    /**
+     * The connection slots for the window's table, kept for the whole session: closing and reopening
+     * the window shows the same rows, each with the bytes of every piece that used it.
+     */
+    val slotData: List<SlotProgress>
+        @Synchronized get() = slots.snapshot()
+
+    private fun currentSegments(): Collection<SegmentProgress> = if (singleFile) sortedSegments else segments
+
+    /** For a task that builds its own [segments] (batch): follows them into the slots and returns those. */
+    @Synchronized
+    fun slotsFor(segments: Collection<SegmentProgress>): List<SlotProgress> {
+        slots.update(segments)
+        return slots.snapshot()
+    }
+
+    /**
+     * The download is done (about to assemble, or complete): takes the pieces' final state, which the
+     * once-a-second updates may not have caught, and shows every slot finished.
+     */
+    @Synchronized
+    fun finish(chunks: Map<Long, Chunk>) {
+        updateChunkProgressDataSingleFile(chunks)
+        slots.finish(sortedSegments)
+    }
+
+    /** Streaming: as [finish]. */
+    @Synchronized
+    fun finish(chunks: List<StreamingChunk>) {
+        updateChunkProgressData(chunks)
+        slots.finish(segments)
+    }
+
+    /** Batch: as [finish], with the segments it built. */
+    @Synchronized
+    fun finishSlots(segments: Collection<SegmentProgress>): List<SlotProgress> {
+        slots.finish(segments)
+        return slots.snapshot()
+    }
 
     /**
      * [prg] (percent) and [remainingBytes] are only asked for on the ticks that recompute speed and
@@ -184,21 +239,16 @@ class ProgressTracker(val singleFile: Boolean) {
         }
         for (chunk in chunks.values) {
             val seg = sortedSegments.find { it.id == chunk.id }
-            if (seg == null) {
-                sortedSegments.add(
-                    SegmentProgress(
-                        id = chunk.id,
-                        start = chunk.offset,
-                        downloaded = chunk.downloaded.get(),
-                        length = chunk.length.get()
-                    )
-                )
-            } else {
-                seg.start = chunk.offset
-                seg.length = chunk.length.get()
-                seg.downloaded = chunk.downloaded.get()
-            }
+                ?: SegmentProgress(id = chunk.id, start = chunk.offset).also { sortedSegments.add(it) }
+            val status = chunk.status.get()
+            seg.length = chunk.length.get()
+            seg.downloaded = chunk.downloaded.get()
+            seg.status = status
+            // A part that is split off is Ready only until its connection picks it up.
+            seg.live = status == ChunkStatus.Downloading || status == ChunkStatus.Ready
+            seg.bytes = seg.downloaded
         }
+        slots.update(sortedSegments)
     }
 
     /**
@@ -207,12 +257,18 @@ class ProgressTracker(val singleFile: Boolean) {
      */
     private fun updateChunkProgressData(chunks: List<StreamingChunk>) {
         while (segments.size < chunks.size) {
-            segments.add(SegmentProgress())
+            // The id is the chunk's index: the progress window follows a segment from update to update by it.
+            segments.add(SegmentProgress(id = segments.size.toLong()))
+        }
+        // The chunk list can get shorter (a fresh playlist on resume): never report segments it no longer has.
+        while (segments.size > chunks.size) {
+            segments.removeAt(segments.size - 1)
         }
         for ((index, chunk) in chunks.withIndex()) {
             val len = chunk.length.get()
+            val status = chunk.status.get()
             val fraction = when {
-                chunk.status.get() == ChunkStatus.Finished -> 1.0
+                status == ChunkStatus.Finished -> 1.0
                 len > 0 -> (chunk.downloaded.get().toDouble() / len).coerceIn(0.0, 1.0)
                 else -> 0.0
             }
@@ -220,7 +276,11 @@ class ProgressTracker(val singleFile: Boolean) {
             s.start = index * STREAM_SLOT
             s.length = STREAM_SLOT
             s.downloaded = (fraction * STREAM_SLOT).toLong()
+            s.status = status
+            s.live = status == ChunkStatus.Downloading
+            s.bytes = chunk.downloaded.get()
         }
+        slots.update(segments)
     }
 
     private companion object {

@@ -10,6 +10,7 @@ import xdm.app.utils.px
 import xdm.app.utils.scaledSize
 import xdm.app.utils.showMenu
 import xdm.core.downloaders.DownloadType
+import xdm.app.torrent.TorrentRowText
 import xdm.core.util.FormatHelper.formatDateShort
 import xdm.core.util.FormatHelper.formatSize
 import xdm.core.util.FormatHelper.toLongEta
@@ -75,6 +76,9 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
      */
     private val iconCache = HashMap<String, Icon>()
 
+    /** Glyph of each row button, so [selected] can redraw it in the other color. Declared before `init`, which fills it. */
+    private val buttonGlyphs = LinkedHashMap<JButton, RemixIcon>()
+
     /** Icon for a file that matches no category, and for the neutral pre-render state. */
     val defaultIcon: Icon get() = tileIcon(CategoryStyle.ALL_ICON, AppTheme.tile(null as DownloadCategory?).glyph)
 
@@ -121,7 +125,7 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
         lblInfo = JLabel("Some long title name for testing")
         lblInfo.verticalAlignment = SwingConstants.TOP
         lblInfo.font = lblTitle.font.deriveFont(12.0f.px)
-        lblInfo.foreground = Color.GRAY
+        lblInfo.foreground = AppTheme.listInfoForeground
         lblTitle.alignmentX = 0f
         lblInfo.alignmentX = 0f
         lines.add(lblTitle)
@@ -147,21 +151,21 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
         val buttonContainer = Box.createHorizontalBox()
         buttonContainer.border = ScaledEmptyBorder(10, 0, 10, 0)
 
-        btnPause = createButton(RemixIcon.PAUSE_CIRCLE_LINE, Color.GRAY) {
+        btnPause = createButton(RemixIcon.PAUSE_CIRCLE_LINE) {
             entry?.let {
                 Logger.info(it)
                 onPauseClick?.invoke(it)
             }
         }
-        btnResume = createButton(RemixIcon.PLAY_CIRCLE_LINE, Color.GRAY) {
+        btnResume = createButton(RemixIcon.PLAY_CIRCLE_LINE) {
             entry?.let {
                 Logger.info(it)
                 onResumeClick?.invoke(it)
             }
         }
-        btnDelete = createButton(RemixIcon.DELETE_BIN_LINE, Color.GRAY) { entry?.let { onDeleteClick?.invoke(it) } }
+        btnDelete = createButton(RemixIcon.DELETE_BIN_LINE) { entry?.let { onDeleteClick?.invoke(it) } }
         btnMenu = createButton(RemixIcon.MORE_2_FILL) { entry?.let { onMenuClick?.invoke(it) } }
-        btnOpenFolder = createButton(RemixIcon.FOLDER_6_LINE, Color.GRAY) { entry?.let { onOpenFolderClick?.invoke(it) } }
+        btnOpenFolder = createButton(RemixIcon.FOLDER_6_LINE) { entry?.let { onOpenFolderClick?.invoke(it) } }
 
         pauseGap = Box.createRigidArea(scaledSize(5, 10))
         resumeGap = Box.createRigidArea(scaledSize(5, 10))
@@ -188,17 +192,26 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
         this.buttonContainer = buttonContainer
     }
 
-    private fun createButton(
-        iconName: RemixIcon,
-        iconColor: Color = Color.GRAY,
-        e: ActionListener
-    ): JButton {
-        val btn = JButton(createIcon(iconName, 16, iconColor))
+    private fun createButton(iconName: RemixIcon, e: ActionListener): JButton {
+        val btn = JButton(tileIcon(iconName, AppTheme.listButtonColor))
         btn.putClientProperty("JButton.buttonType", "toolBarButton")
         btn.isFocusable = false
         btn.addActionListener(e)
+        buttonGlyphs[btn] = iconName
         return btn
     }
+
+    /**
+     * Whether the row sits on a selection card (Classic list): the subtitle and the button icons
+     * then take the theme's brighter selected colors. Icons come from [iconCache], so switching is a lookup.
+     */
+    var selected: Boolean = false
+        set(value) {
+            field = value
+            lblInfo.foreground = if (value) AppTheme.listSelectedInfoForeground else AppTheme.listInfoForeground
+            val color = if (value) AppTheme.listSelectedButtonColor else AppTheme.listButtonColor
+            for ((btn, glyph) in buttonGlyphs) btn.icon = tileIcon(glyph, color)
+        }
 
     val height: Int
         get() = root.preferredSize.height
@@ -227,9 +240,10 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
 
     /** Shows [ent]'s texts, progress and buttons; the tile is left to the caller ([showFileIcon]). */
     fun update(ent: DbRecord, showButtons: Boolean) {
-        lblProgress.pill = when (ent.status) {
-            RecordStatus.PAUSED -> StatusPill.PAUSED
-            RecordStatus.ERROR -> StatusPill.FAILED
+        lblProgress.pill = when {
+            TorrentRowText.isSeeding(ent) -> StatusPill.SEEDING
+            ent.status == RecordStatus.PAUSED -> StatusPill.PAUSED
+            ent.status == RecordStatus.ERROR -> StatusPill.FAILED
             else -> null
         }
         buttonContainer.isVisible = showButtons
@@ -240,14 +254,14 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
         btnResume.isVisible = ent.canResume
         resumeGap.isVisible = btnResume.isVisible
         if (ent.status == RecordStatus.FINISHED) {
-            lblInfo.text = (formatDateShort(ent.date)
+            lblInfo.text = TorrentRowText.infoLine(ent) ?: (formatDateShort(ent.date)
                     + gap
                     + formatSize(ent.size.toDouble()))
             lblTitle.text = ent.fileName
             prg.isVisible = false
-            lblProgress.text = ""
+            lblProgress.text = TorrentRowText.progressText(ent).orEmpty()
         } else {
-            lblInfo.text = getStatusText(ent)
+            lblInfo.text = TorrentRowText.infoLine(ent) ?: getStatusText(ent)
             lblTitle.text = ent.fileName
             prg.value = ent.progress
             var prgText = text("STAT_DOWNLOADING")
@@ -260,6 +274,8 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
                         "%s %d%s", text("STAT_DOWNLOADING"), ent.progress, "%"
                     )
                 }
+                // A torrent getting its file list or checking its files says so.
+                TorrentRowText.progressText(ent)?.let { prgText = it }
                 prg.isVisible = true
             } else if (ent.status.isStopped) {
                 val label = text(if (ent.status == RecordStatus.ERROR) "STAT_FAILED" else "STAT_PAUSED")
@@ -315,11 +331,11 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
     fun tileIcon(glyph: RemixIcon, color: Color): Icon =
         iconCache.getOrPut("${glyph.name}:${color.rgb}") { createIcon(glyph, 16, color) }
 
-    private enum class StatusPill { PAUSED, FAILED }
+    private enum class StatusPill { PAUSED, FAILED, SEEDING }
 
     /**
      * The status text right of the file name. With a [pill] it is drawn as a rounded pill (amber
-     * when paused, red when failed), otherwise as plain text.
+     * when paused, red when failed, green when seeding), otherwise as plain text.
      */
     private class StatusLabel(private val plainFont: Font) : JLabel() {
         private val plainForeground = foreground
@@ -335,6 +351,7 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
                 foreground = when (value) {
                     StatusPill.PAUSED -> AppTheme.pausedForeground
                     StatusPill.FAILED -> AppTheme.failedForeground
+                    StatusPill.SEEDING -> AppTheme.seedingForeground
                     null -> plainForeground
                 }
                 horizontalAlignment = if (value != null) CENTER else LEADING
@@ -347,7 +364,11 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
                 val h = minOf(height, 24.px)
                 val g2 = g.create() as Graphics2D
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-                g2.color = if (pill == StatusPill.FAILED) AppTheme.failedBackground else AppTheme.pausedBackground
+                g2.color = when (pill) {
+                    StatusPill.FAILED -> AppTheme.failedBackground
+                    StatusPill.SEEDING -> AppTheme.seedingBackground
+                    StatusPill.PAUSED -> AppTheme.pausedBackground
+                }
                 g2.fillRoundRect(0, (height - h) / 2, width, h, h, h)
                 g2.dispose()
             }
