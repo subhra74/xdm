@@ -11,6 +11,7 @@ import xdm.capture.MediaFilter
 import xdm.manager.DownloadCategory
 import xdm.manager.DownloadCompleteNotification
 import xdm.manager.EngineConfig
+import xdm.manager.torrent.TorrentClients
 import java.io.File
 import java.net.Proxy
 
@@ -172,6 +173,66 @@ class AndroidSettings(context: Context) : EngineConfig {
     override var speedLimiterEnabled: Boolean
         get() = speedLimit > 0
         set(_) {}
+    // region BitTorrent (Settings → BitTorrent, as the desktop's Torrent panel; no seeding and no kept session on
+    // Android: the process may be stopped at any time, and an idle session would only spend battery)
+
+    /** 0: the random port picked at the first start, kept in the session state. */
+    override var torrentPort: Int
+        get() = prefs.getInt(KEY_TORRENT_PORT, 0)
+        set(value) = prefs.edit().putInt(KEY_TORRENT_PORT, value).apply()
+
+    override var torrentPortMapping: Boolean
+        get() = prefs.getBoolean(KEY_TORRENT_PORT_MAPPING, true)
+        set(value) = prefs.edit().putBoolean(KEY_TORRENT_PORT_MAPPING, value).apply()
+
+    override var torrentDht: Boolean
+        get() = prefs.getBoolean(KEY_TORRENT_DHT, true)
+        set(value) = prefs.edit().putBoolean(KEY_TORRENT_DHT, value).apply()
+
+    override var torrentLsd: Boolean
+        get() = prefs.getBoolean(KEY_TORRENT_LSD, true)
+        set(value) = prefs.edit().putBoolean(KEY_TORRENT_LSD, value).apply()
+
+    override var torrentPex: Boolean
+        get() = prefs.getBoolean(KEY_TORRENT_PEX, true)
+        set(value) = prefs.edit().putBoolean(KEY_TORRENT_PEX, value).apply()
+
+    override var torrentEncryption: Int
+        get() = prefs.getInt(KEY_TORRENT_ENCRYPTION, EngineConfig.TORRENT_ENCRYPTION_PREFER)
+        set(value) = prefs.edit().putInt(KEY_TORRENT_ENCRYPTION, value).apply()
+
+    /** KB/s for all torrents together; 0 is no limit. */
+    override var torrentDownloadLimit: Int
+        get() = prefs.getInt(KEY_TORRENT_DOWN_LIMIT, 0)
+        set(value) = prefs.edit().putInt(KEY_TORRENT_DOWN_LIMIT, value).apply()
+
+    override var torrentUploadLimit: Int
+        get() = prefs.getInt(KEY_TORRENT_UP_LIMIT, 0)
+        set(value) = prefs.edit().putInt(KEY_TORRENT_UP_LIMIT, value).apply()
+
+    override var torrentAddTrackers: Boolean
+        get() = prefs.getBoolean(KEY_TORRENT_ADD_TRACKERS, false)
+        set(value) = prefs.edit().putBoolean(KEY_TORRENT_ADD_TRACKERS, value).apply()
+
+    override var torrentTrackerList: String
+        get() = prefs.getString(KEY_TORRENT_TRACKERS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_TORRENT_TRACKERS, value).apply()
+
+    /** The client identity's id ([TorrentClients]); libtorrent's own by default. */
+    var torrentClient: String
+        get() = prefs.getString(KEY_TORRENT_CLIENT, TorrentClients.DEFAULT) ?: TorrentClients.DEFAULT
+        set(value) = prefs.edit().putString(KEY_TORRENT_CLIENT, value).apply()
+
+    /** This app's version, which the "XDM" client identity reports. */
+    val appVersion: String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull() ?: "1.0"
+
+    override val torrentPeerIdPrefix: String? get() = TorrentClients.byId(torrentClient, appVersion).peerIdPrefix
+    override val torrentUserAgent: String? get() = TorrentClients.byId(torrentClient, appVersion).userAgent
+
+    // endregion
+
     override var maxRetries = 10
     override var useProxy = false
     override var socksProxy = false
@@ -207,6 +268,17 @@ class AndroidSettings(context: Context) : EngineConfig {
         private const val KEY_REMEMBER_NONE = "remember_none"
         private const val KEY_DETECT_SUBTITLES = "detect_subtitles"
         private const val KEY_SAVE_SUBTITLES_AS_SRT = "save_subtitles_as_srt"
+        private const val KEY_TORRENT_PORT = "torrent_port"
+        private const val KEY_TORRENT_PORT_MAPPING = "torrent_port_mapping"
+        private const val KEY_TORRENT_DHT = "torrent_dht"
+        private const val KEY_TORRENT_LSD = "torrent_lsd"
+        private const val KEY_TORRENT_PEX = "torrent_pex"
+        private const val KEY_TORRENT_ENCRYPTION = "torrent_encryption"
+        private const val KEY_TORRENT_DOWN_LIMIT = "torrent_down_limit"
+        private const val KEY_TORRENT_UP_LIMIT = "torrent_up_limit"
+        private const val KEY_TORRENT_ADD_TRACKERS = "torrent_add_trackers"
+        private const val KEY_TORRENT_TRACKERS = "torrent_trackers"
+        private const val KEY_TORRENT_CLIENT = "torrent_client"
         private const val HISTORY_SIZE = 10
     }
 }

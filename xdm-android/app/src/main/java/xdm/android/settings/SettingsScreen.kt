@@ -8,13 +8,16 @@ import android.app.Dialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.text.InputType
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlin.concurrent.thread
 import xdm.android.AppServices
 import xdm.android.BottomSheet
 import xdm.android.MainActivity
@@ -25,6 +28,9 @@ import xdm.android.download.Downloads
 import xdm.android.download.LocationLabels
 import xdm.android.download.StorageDialog
 import xdm.core.network.http.CertExceptions
+import xdm.manager.EngineConfig
+import xdm.manager.torrent.TorrentClients
+import xdm.manager.torrent.TorrentTrackers
 
 /**
  * Settings, full screen over the app: Downloads, Browser (with Certificate exceptions), Appearance, Running in
@@ -81,6 +87,8 @@ class SettingsScreen(private val activity: MainActivity) {
             if (count == 0) activity.getString(R.string.cert_exceptions_none) else activity.getString(R.string.cert_exceptions_count, count)
         }) { CertExceptionsScreen(activity) { refreshers.forEach { it() } }.show() }
 
+        if (Downloads.instance.manager.torrents.available) bitTorrent()
+
         heading(R.string.settings_appearance)
         val themes = listOf(AndroidSettings.THEME_SYSTEM, AndroidSettings.THEME_LIGHT, AndroidSettings.THEME_DARK)
         choice(
@@ -104,6 +112,110 @@ class SettingsScreen(private val activity: MainActivity) {
 
         heading(R.string.settings_about)
         link(R.string.about_xdm, { activity.getString(R.string.about_version, version()) }) { showAbout() }
+    }
+
+    /**
+     * The desktop's Torrent panel without seeding or a kept session. Each change goes to a running session at once
+     * ([xdm.manager.DownloadManager.applyTorrentSettings], what the desktop calls on save).
+     */
+    private fun bitTorrent() {
+        fun apply() = thread(name = "torrent-settings") { runCatching { Downloads.instance.manager.applyTorrentSettings() } }
+        heading(R.string.settings_bittorrent)
+        link(R.string.setting_bt_port, {
+            val p = settings.torrentPort
+            if (p > 0) activity.getString(R.string.setting_bt_port_fixed, p) else activity.getString(R.string.setting_bt_port_random)
+        }) { editPort { apply() } }
+        check(R.string.setting_bt_port_mapping, R.string.setting_bt_port_mapping_hint, { settings.torrentPortMapping }) {
+            settings.torrentPortMapping = it
+            apply()
+        }
+        check(R.string.setting_bt_dht, R.string.setting_bt_dht_hint, { settings.torrentDht }) {
+            settings.torrentDht = it
+            apply()
+        }
+        check(R.string.setting_bt_lsd, R.string.setting_bt_lsd_hint, { settings.torrentLsd }) {
+            settings.torrentLsd = it
+            apply()
+        }
+        check(R.string.setting_bt_pex, R.string.setting_bt_pex_hint, { settings.torrentPex }) { settings.torrentPex = it }
+        val encryption = listOf(
+            EngineConfig.TORRENT_ENCRYPTION_PREFER, EngineConfig.TORRENT_ENCRYPTION_REQUIRE, EngineConfig.TORRENT_ENCRYPTION_OFF,
+        )
+        choice(
+            R.string.setting_bt_encryption, null,
+            listOf(R.string.setting_bt_enc_prefer, R.string.setting_bt_enc_require, R.string.setting_bt_enc_off).map { activity.getString(it) },
+            { encryption.indexOf(settings.torrentEncryption).coerceAtLeast(0) },
+        ) {
+            settings.torrentEncryption = encryption[it]
+            apply()
+        }
+        val clients = TorrentClients.all(settings.appVersion)
+        choice(R.string.setting_bt_client, R.string.setting_bt_client_hint, clients.map { it.label },
+            { clients.indexOfFirst { c -> c.id == settings.torrentClient }.coerceAtLeast(0) }) {
+            settings.torrentClient = clients[it].id
+            apply()
+        }
+        check(R.string.setting_bt_add_trackers, R.string.setting_bt_add_trackers_hint, { settings.torrentAddTrackers }) {
+            settings.torrentAddTrackers = it
+        }
+        link(R.string.setting_bt_tracker_list, {
+            val n = TorrentTrackers.tiers(settings.torrentTrackerList).sumOf { it.size }
+            if (n == 0) activity.getString(R.string.setting_bt_trackers_none)
+            else activity.resources.getQuantityString(R.plurals.setting_bt_trackers_count, n, n)
+        }) { editTrackers() }
+        choice(R.string.setting_bt_down_limit, R.string.setting_bt_limit_hint, SPEEDS.map { speedLabel(it) },
+            { SPEEDS.indexOf(settings.torrentDownloadLimit).coerceAtLeast(0) }) {
+            settings.torrentDownloadLimit = SPEEDS[it]
+            apply()
+        }
+        choice(R.string.setting_bt_up_limit, null, SPEEDS.map { speedLabel(it) },
+            { SPEEDS.indexOf(settings.torrentUploadLimit).coerceAtLeast(0) }) {
+            settings.torrentUploadLimit = SPEEDS[it]
+            apply()
+        }
+    }
+
+    /** The listening port: a number from 1024 to 65535, or empty for the random one. */
+    private fun editPort(saved: () -> Unit) {
+        val field = BottomSheet.textField(activity).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            isSingleLine = true
+            hint = activity.getString(R.string.setting_bt_port_hint)
+            settings.torrentPort.takeIf { it > 0 }?.let { setText(it.toString()) }
+        }
+        BottomSheet(activity, activity.getString(R.string.setting_bt_port))
+            .message(activity.getString(R.string.setting_bt_port_hint))
+            .add(field)
+            .buttons(R.string.action_save) {
+                val text = field.text.toString().trim()
+                val port = if (text.isEmpty()) 0 else text.toIntOrNull()
+                if (port == null || (port != 0 && port !in 1024..65535)) {
+                    field.error = activity.getString(R.string.setting_bt_port_invalid)
+                    return@buttons false
+                }
+                settings.torrentPort = port
+                refreshers.forEach { it() }
+                saved()
+                true
+            }.show()
+    }
+
+    /** The trackers added to new public torrents: one per line, a blank line starts the next tier. */
+    private fun editTrackers() {
+        val field = BottomSheet.textField(activity).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_VARIATION_URI
+            minLines = 5
+            gravity = Gravity.TOP or Gravity.START
+            setText(settings.torrentTrackerList)
+        }
+        BottomSheet(activity, activity.getString(R.string.setting_bt_tracker_list))
+            .message(activity.getString(R.string.setting_bt_tracker_list_hint))
+            .add(field)
+            .buttons(R.string.action_save) {
+                settings.torrentTrackerList = field.text.toString().trim()
+                refreshers.forEach { it() }
+                true
+            }.show()
     }
 
     private fun heading(label: Int) {

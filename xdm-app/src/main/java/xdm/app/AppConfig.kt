@@ -1,6 +1,5 @@
 package xdm.app
 
-import xdm.app.torrent.TorrentClients
 import xdm.app.update.UpdateChecker
 
 import xdm.app.ui.components.SortKey
@@ -17,6 +16,7 @@ import xdm.core.util.byStableId
 import xdm.manager.DownloadCategory
 import xdm.manager.DownloadCompleteNotification
 import xdm.manager.EngineConfig
+import xdm.manager.torrent.TorrentClients
 import java.io.File
 import java.net.Authenticator
 import java.net.Proxy
@@ -171,7 +171,7 @@ interface IAppConfig : EngineConfig {
     var torrentProgressMore: Boolean
     /** The download progress window opens with its segment table (More) shown, as the user last left it. */
     var progressMore: Boolean
-    /** The client identity id ([xdm.app.torrent.TorrentClients]); libtorrent's own by default. */
+    /** The client identity id ([xdm.manager.torrent.TorrentClients]); libtorrent's own by default. */
     var torrentClient: String
     override var torrentKeepSession: Boolean
     override var torrentAddTrackers: Boolean

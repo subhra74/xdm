@@ -520,4 +520,39 @@
     <string name="tw_add_trackers_hint">One tracker per line; a blank line starts the next tier.</string>
     <string name="tw_add_trackers_failed">Trackers can be added only while the torrent runs, and never to a private torrent.</string>
     <string name="tw_files_missing">The downloaded files are no longer on disk</string>
+
+    <!-- Settings → BitTorrent, as the desktop's Torrent panel (no seeding, no kept session on Android). -->
+    <string name="settings_bittorrent">BitTorrent</string>
+    <string name="setting_bt_port">Listening port</string>
+    <string name="setting_bt_port_random">Random: the port picked the first time a torrent ran</string>
+    <string name="setting_bt_port_fixed">Fixed: %1$d</string>
+    <string name="setting_bt_port_hint">A fixed port from 1024 to 65535; empty for a random one</string>
+    <string name="setting_bt_port_invalid">Enter a port from 1024 to 65535, or leave it empty</string>
+    <string name="setting_bt_port_mapping">Forward the port on the router</string>
+    <string name="setting_bt_port_mapping_hint">UPnP and NAT-PMP, so other peers can connect to you</string>
+    <string name="setting_bt_dht">Find peers through DHT</string>
+    <string name="setting_bt_dht_hint">Needed for magnet links without trackers. Private torrents never use it</string>
+    <string name="setting_bt_lsd">Find peers on the local network</string>
+    <string name="setting_bt_lsd_hint">Local Service Discovery</string>
+    <string name="setting_bt_pex">Find peers through peer exchange</string>
+    <string name="setting_bt_pex_hint">Peers tell each other about more peers (PeX). Applies to torrents added or started from now on</string>
+    <string name="setting_bt_encryption">Encryption</string>
+    <string name="setting_bt_enc_prefer">Prefer encrypted</string>
+    <string name="setting_bt_enc_require">Encrypted only</string>
+    <string name="setting_bt_enc_off">Off</string>
+    <string name="setting_bt_client">Client identity</string>
+    <string name="setting_bt_client_hint">What peers and trackers see. Some private trackers ban clients that report another client: keep libtorrent unless a tracker asks otherwise</string>
+    <string name="setting_bt_add_trackers">Add these trackers to new torrents</string>
+    <string name="setting_bt_add_trackers_hint">Public torrents only: a private torrent keeps only its own tracker</string>
+    <string name="setting_bt_tracker_list">Trackers to add</string>
+    <string name="action_save">Save</string>
+    <string name="setting_bt_tracker_list_hint">One tracker per line; a blank line starts the next tier</string>
+    <string name="setting_bt_trackers_none">None</string>
+    <plurals name="setting_bt_trackers_count">
+        <item quantity="one">%1$d tracker</item>
+        <item quantity="other">%1$d trackers</item>
+    </plurals>
+    <string name="setting_bt_down_limit">Torrent download limit</string>
+    <string name="setting_bt_up_limit">Torrent upload limit</string>
+    <string name="setting_bt_limit_hint">For all torrents together, apart from the download limit above</string>
 </resources>
