@@ -57,6 +57,7 @@ import xdm.manager.torrent.TorrentFlags
 import xdm.manager.torrent.TorrentInfo
 import xdm.manager.torrent.TorrentProxy
 import xdm.manager.torrent.TorrentSeeder
+import xdm.manager.torrent.TorrentLink
 import xdm.manager.torrent.TorrentService
 import xdm.manager.torrent.TorrentSettings
 import xdm.manager.torrent.TorrentStatus
@@ -1737,6 +1738,18 @@ class DownloadManager(
             resumeDownload(id)
         }, "link-refresh-$id").apply { isDaemon = true }.start()
         return true
+    }
+
+    /**
+     * Fetches a link to a .torrent file (the browser's [headers] and [cookie] go with it, so links behind a sign-in
+     * work) with the app's proxy and certificate settings; null when it fails or is not a torrent. Blocking.
+     */
+    fun fetchTorrentLink(url: String, headers: HeaderMap? = null, cookie: String? = null): ByteArray? {
+        val client = HttpClientImpl(
+            1, config.toProxy(), hooks.insecureTrust(), config.readTimeoutSeconds,
+            config.proxyUser, config.proxyPass, auth = hooks.httpAuth, serverAuth = true,
+        )
+        return TorrentLink.fetch(client, url, headers, cookie) { torrents.parse(it) != null }
     }
 
     private fun newHttpClient(id: Long): HttpClientImpl {

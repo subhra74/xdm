@@ -5,10 +5,8 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import xdm.app.torrent.DuplicateAction
 import xdm.app.torrent.TorrentClients
 import xdm.app.torrent.TorrentLaunch
-import xdm.manager.RecordStatus
 
 /** Magnet links and .torrent files the OS opens XDM with. */
 class TorrentLaunchTest {
@@ -20,24 +18,6 @@ class TorrentLaunchTest {
         assertEquals("/t/a.torrent", TorrentLaunch.sourceIn(listOf("/t/a.torrent"), exists), "path")
         assertEquals("/t/a.torrent", TorrentLaunch.sourceIn(listOf("file:///t/a.torrent"), exists), "file URI")
         assertNull(TorrentLaunch.sourceIn(listOf("/t/missing.torrent", "xdm-app://show", "--minimized"), exists), "nothing")
-    }
-
-    @Test
-    fun `a captured torrent file is known by name or type`() {
-        assertTrue(TorrentLaunch.isTorrentFile("ubuntu.iso.torrent", null), "name")
-        assertTrue(TorrentLaunch.isTorrentFile("download", "application/x-bittorrent; charset=binary"), "type")
-        assertFalse(TorrentLaunch.isTorrentFile("ubuntu.iso", "application/octet-stream"), "other")
-    }
-
-    @Test
-    fun `a torrent already in the list offers show, resume, seed or download again`() {
-        assertEquals(DuplicateAction.SHOW, DuplicateAction.of(RecordStatus.DOWNLOADING, false, true), "running")
-        assertEquals(DuplicateAction.SHOW, DuplicateAction.of(RecordStatus.READY, false, true), "queued")
-        assertEquals(DuplicateAction.SHOW, DuplicateAction.of(RecordStatus.FINISHED, true, true), "seeding")
-        assertEquals(DuplicateAction.RESUME, DuplicateAction.of(RecordStatus.PAUSED, false, true), "paused")
-        assertEquals(DuplicateAction.RESUME, DuplicateAction.of(RecordStatus.ERROR, false, false), "failed")
-        assertEquals(DuplicateAction.SEED, DuplicateAction.of(RecordStatus.FINISHED, false, true), "finished, files there")
-        assertEquals(DuplicateAction.DOWNLOAD_AGAIN, DuplicateAction.of(RecordStatus.FINISHED, false, false), "finished, files gone")
     }
 
     @Test

@@ -28,6 +28,8 @@ import xdm.android.MainActivity
 import xdm.android.R
 import xdm.android.Tint
 import xdm.android.Tints
+import xdm.core.downloaders.DownloadType
+import xdm.core.downloaders.TorrentPhase
 import xdm.core.util.FormatHelper
 import xdm.manager.DbRecord
 import xdm.manager.RecordStatus
@@ -473,6 +475,7 @@ class DownloadListScreen(
     }
 
     private fun statusText(rec: DbRecord): String {
+        torrentText(rec)?.let { return it }
         val size = if (rec.size > 0) FormatHelper.formatSize(rec.size.toDouble()) else ""
         val done = FormatHelper.formatSize(rec.downloaded.toDouble())
         val amount = if (size.isEmpty()) done else "$done / $size"
@@ -488,6 +491,34 @@ class DownloadListScreen(
             RecordStatus.MOVING -> activity.getString(R.string.status_moving, rec.progress)
         }
     }
+
+    /**
+     * A running or seeding torrent's line, as the desktop's row (`TorrentRowText`): what it is doing and its peers;
+     * null where the usual text applies (paused, failed, finished and not seeding, no torrent figures yet).
+     */
+    private fun torrentText(rec: DbRecord): String? {
+        if (rec.downloadType != DownloadType.Torrent) return null
+        val t = rec.torrent
+        if (rec.status == RecordStatus.FINISHED && rec.seeding) {
+            val parts = mutableListOf(activity.getString(R.string.status_torrent_seeding), FormatHelper.formatSize(rec.size.toDouble()))
+            if (t != null) parts += "↑" + speed(t.uploadSpeed)
+            return parts.joinToString(" · ")
+        }
+        if (rec.status != RecordStatus.DOWNLOADING || t == null) return null
+        val peers = activity.getString(R.string.status_torrent_peers, t.peers)
+        return when (t.phase) {
+            TorrentPhase.Metadata -> activity.getString(R.string.status_torrent_metadata) + " · " + peers
+            TorrentPhase.Checking -> activity.getString(R.string.status_torrent_checking, t.checkPermille / 10)
+            else -> {
+                val total = if (t.wanted > 0) t.wanted else rec.size
+                val amount = FormatHelper.formatSize(rec.downloaded.toDouble()) +
+                    if (total > 0) " / " + FormatHelper.formatSize(total.toDouble()) else ""
+                "${rec.progress}% · ↓${speed(rec.speed.toLong())} ↑${speed(t.uploadSpeed)} · $amount · $peers"
+            }
+        }
+    }
+
+    private fun speed(bytesPerSecond: Long) = FormatHelper.formatSize(bytesPerSecond.coerceAtLeast(0).toDouble()) + "/s"
 
     /** "Today", "Yesterday", then the date. */
     private fun dateText(date: Long): String =

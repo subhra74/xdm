@@ -17,6 +17,8 @@ import android.widget.Toast
 import xdm.android.R
 import xdm.android.storage.DocIds
 import xdm.android.storage.SafFolder
+import xdm.core.downloaders.DownloadType
+import xdm.core.storage.StorageFolder
 import xdm.manager.DbRecord
 import xdm.manager.finishedFile
 import java.util.concurrent.CountDownLatch
@@ -27,12 +29,29 @@ import java.util.concurrent.TimeUnit
  * scanner (it indexes `Download/` and app folders alike), so no file provider is needed.
  */
 object FileActions {
-    fun open(activity: Activity, rec: DbRecord) = withUri(activity, rec) { uri, mime ->
+    fun open(activity: Activity, rec: DbRecord) {
+        // A torrent of several files is a folder: shown in the Files app (the files tab of XDM when none can).
+        if (rec.downloadType == DownloadType.Torrent) return torrentFolder(activity, rec) { folder ->
+            if (folder == null) openFile(activity, rec)
+            else showFolder(activity, folder) { (activity as? xdm.android.MainActivity)?.showDownload(rec.id) }
+        }
+        openFile(activity, rec)
+    }
+
+    private fun openFile(activity: Activity, rec: DbRecord) = withUri(activity, rec) { uri, mime ->
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         start(activity, Intent.createChooser(intent, rec.fileName))
     }
 
-    fun share(activity: Activity, rec: DbRecord) = withUri(activity, rec) { uri, mime ->
+    fun share(activity: Activity, rec: DbRecord) {
+        // A folder can't be shared as one file: a torrent of several files opens instead.
+        if (rec.downloadType == DownloadType.Torrent) return torrentFolder(activity, rec) { folder ->
+            if (folder == null) shareFile(activity, rec) else open(activity, rec)
+        }
+        shareFile(activity, rec)
+    }
+
+    private fun shareFile(activity: Activity, rec: DbRecord) = withUri(activity, rec) { uri, mime ->
         val intent = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         start(activity, Intent.createChooser(intent, rec.fileName))
@@ -46,6 +65,28 @@ object FileActions {
         val main = Handler(Looper.getMainLooper())
         Thread {
             val folder = finishedFile(rec)?.folder
+            main.post { showFolder(activity, folder, fallback) }
+        }.apply { name = "folder-uri" }.start()
+    }
+
+    /**
+     * The folder a torrent of several files was saved as (`<save folder>/<name>`), or null on the main thread for a
+     * single-file torrent (or one whose folder is gone): then it is a file like any other.
+     */
+    private fun torrentFolder(activity: Activity, rec: DbRecord, then: (StorageFolder?) -> Unit) {
+        val main = Handler(Looper.getMainLooper())
+        Thread {
+            val task = Downloads.instance.taskInfoDB.getTorrentTask(rec.id)
+            // exists() is true only for a folder: a single-file torrent's name is a file.
+            val folder = task?.let { Downloads.instance.storage.folder(it.folder).child(rec.fileName) }?.takeIf { it.exists() }
+            main.post { if (!activity.isDestroyed) then(folder) }
+        }.apply { name = "torrent-folder" }.start()
+    }
+
+    /** [folder] in the system's Files app (its document URI as a directory); [fallback] when it can't be shown. */
+    private fun showFolder(activity: Activity, folder: StorageFolder?, fallback: () -> Unit) {
+        val main = Handler(Looper.getMainLooper())
+        Thread {
             val storage = Downloads.instance.storage
             val uri = when {
                 folder == null -> null

@@ -32,6 +32,8 @@ object Notifications {
     const val ACTION_OPEN_FILE = "open"
     const val ACTION_RESUME_TIMED_OUT = "resume"
     const val ACTION_GRANT_FOLDER = "grant"
+    /** One download in the Downloads tab (Add torrent's Show over another app). */
+    const val ACTION_SHOW_DOWNLOAD = "show-download"
 
     private const val CHANNEL_PROGRESS = "progress"
     private const val CHANNEL_DONE = "done"

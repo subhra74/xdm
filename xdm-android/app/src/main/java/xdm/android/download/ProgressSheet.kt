@@ -17,6 +17,8 @@ import xdm.android.BottomSheet
 import xdm.android.MainActivity
 import xdm.android.R
 import xdm.core.downloaders.DownloadError
+import xdm.core.downloaders.DownloadType
+import xdm.core.downloaders.TorrentPhase
 import xdm.core.util.FormatHelper
 import xdm.manager.DbRecord
 import xdm.manager.RecordStatus
@@ -50,6 +52,14 @@ class ProgressSheet private constructor(private val activity: Activity, private 
     private val speedRow = stat(R.string.progress_speed, speed)
     private val timeLeftRow = stat(R.string.progress_time_left, timeLeft)
     private val error = text(14f, R.color.danger).apply { setPadding(0, dp(10), 0, 0) }
+
+    /** Under a torrent: its files, peers and trackers. */
+    private val torrentLink = text(14f, R.color.accent).apply {
+        setText(R.string.torrent_details)
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        setPadding(0, dp(10), 0, dp(4))
+        setOnClickListener { TorrentDetailsSheet.show(activity, this@ProgressSheet.id) }
+    }
 
     /** Under a failed or paused HTTP download: its address may have expired. */
     private val refresh = text(14f, R.color.accent).apply {
@@ -92,6 +102,7 @@ class ProgressSheet private constructor(private val activity: Activity, private 
             addView(timeLeftRow)
             addView(error)
             addView(refresh, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(torrentLink, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         sheet.add(content)
         show = sheet.neutralView(R.string.action_open_folder) {
@@ -167,6 +178,16 @@ class ProgressSheet private constructor(private val activity: Activity, private 
             RecordStatus.ASSEMBLING -> activity.getString(R.string.status_assembling, rec.progress)
             RecordStatus.MOVING -> activity.getString(R.string.status_moving, rec.progress)
             RecordStatus.FINISHED -> activity.getString(R.string.progress_complete)
+        }
+        val torrent = rec.downloadType == DownloadType.Torrent
+        torrentLink.visibility = if (torrent) View.VISIBLE else View.GONE
+        // A torrent first fetches its file list, or checks what is on disk.
+        if (torrent && running) rec.torrent?.let { t ->
+            when (t.phase) {
+                TorrentPhase.Metadata -> status.text = activity.getString(R.string.status_torrent_metadata)
+                TorrentPhase.Checking -> status.text = activity.getString(R.string.status_torrent_checking, t.checkPermille / 10)
+                else -> status.text = status.text.toString() + " · " + activity.getString(R.string.status_torrent_peers, t.peers)
+            }
         }
         val finished = rec.status == RecordStatus.FINISHED
         bar.visibility = if (finished) View.GONE else View.VISIBLE

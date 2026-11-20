@@ -3,10 +3,10 @@ package xdm.app.ui.screens
 import com.formdev.flatlaf.FlatClientProperties
 import xdm.app.AppContext
 import xdm.app.I8N.text
-import xdm.app.torrent.TorrentSelection
-import xdm.app.torrent.DuplicateAction
+import xdm.manager.torrent.TorrentSelection
+import xdm.manager.torrent.DuplicateAction
 import xdm.app.torrent.TorrentLinkFetcher
-import xdm.app.torrent.TorrentSource
+import xdm.manager.torrent.TorrentSource
 import xdm.app.ui.components.AppMenuHandler
 import xdm.app.ui.components.DestinationPicker
 import xdm.app.ui.components.MessageBox

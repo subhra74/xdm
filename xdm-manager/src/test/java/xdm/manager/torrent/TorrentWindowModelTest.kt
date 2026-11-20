@@ -1,17 +1,13 @@
-package xdm
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.manager.torrent
 
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
-import xdm.app.torrent.PeerText
-import xdm.app.torrent.PieceBar
-import xdm.app.torrent.TorrentFiles
-import xdm.manager.torrent.FilePriority
-import xdm.manager.torrent.PieceMap
-import xdm.manager.torrent.TorrentFile
-import xdm.manager.torrent.TorrentInfo
-import xdm.manager.torrent.TorrentPeer
 
 /** The torrent window's file priorities and progress, piece bar and peer texts. */
 class TorrentWindowModelTest {

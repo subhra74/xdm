@@ -48,7 +48,8 @@ object ClipboardOffer {
     private const val KEY_LAST = "clip_last"
     /** How long the system's clipboard notice stays (a short toast) and a little more. */
     private const val NOTICE_MS = 2500L
-    private val URL = Regex("""https?://\S+""")
+    /** A web link, or a magnet link (offered as a torrent). */
+    private val URL = Regex("""https?://\S+|magnet:\?\S+""", RegexOption.IGNORE_CASE)
 
     /** From the activity's `onWindowFocusChanged(true)`: only the first focus after coming back counts. */
     fun check(activity: MainActivity) {

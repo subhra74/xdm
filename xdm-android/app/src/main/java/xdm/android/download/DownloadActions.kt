@@ -36,6 +36,7 @@ object DownloadActions {
         val sheet = BottomSheet(activity, rec.fileName)
         sheet.item(R.string.action_open) { FileActions.open(activity, rec) }
         sheet.item(R.string.action_share) { FileActions.share(activity, rec) }
+        if (rec.downloadType == DownloadType.Torrent) sheet.item(R.string.torrent_details) { TorrentDetailsSheet.show(activity, rec.id) }
         if (FinishedFiles.supports(rec)) {
             sheet.item(R.string.action_rename) { rename(activity, rec) }
             sheet.item(R.string.action_move) { move(activity, rec) }
@@ -50,6 +51,7 @@ object DownloadActions {
         val downloads = Downloads.instance
         val sheet = BottomSheet(activity, rec.fileName)
         if (RefreshLink.supports(rec.id)) sheet.item(R.string.refresh_link) { RefreshLink.start(activity, rec.id) }
+        if (rec.downloadType == DownloadType.Torrent) sheet.item(R.string.torrent_details) { TorrentDetailsSheet.show(activity, rec.id) }
         val folder = downloads.targetFolderOf(rec.id)
         if (folder != null && downloads.manager.changeFolderPlan(rec.id, folder) != ChangeFolderPlan.NOT_ALLOWED) {
             sheet.item(R.string.action_change_folder) { changeFolder(activity, rec) }

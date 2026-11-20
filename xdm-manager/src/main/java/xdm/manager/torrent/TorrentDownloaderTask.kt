@@ -98,7 +98,9 @@ class TorrentDownloaderTask(
         if (added != key) Logger.error("Torrent", "Torrent $id was added as $added, expected $key")
         runCatching { e.setLimits(key, 0, 0, TorrentSettings.MAX_CONNECTIONS_PER_TORRENT) }
         host.onDownloadActivated(id)
-        Logger.info("Torrent", "Torrent $id ($key) added to the session")
+        val skipped = priorities?.count { it == FilePriority.SKIP } ?: 0
+        Logger.info("Torrent", "Torrent $id ($key) added to the session" +
+            (if (priorities != null) ", ${priorities.size} file priorities ($skipped skipped)" else ""))
     }
 
     override fun onAddFailed(error: Exception) {

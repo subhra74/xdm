@@ -5,6 +5,7 @@
 package xdm.android.download
 
 import android.app.Activity
+import android.net.Uri
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -21,6 +22,7 @@ import xdm.core.network.http.HeaderMap
 import xdm.core.util.CoreUtils
 import xdm.core.util.FormatHelper
 import xdm.core.util.getFileName
+import xdm.manager.torrent.TorrentSource
 import kotlin.concurrent.thread
 
 /**
@@ -51,6 +53,8 @@ object NewDownloadDialog {
     )
 
     fun show(activity: Activity, task: HttpDownloadTaskInfo? = null, url: String? = null, onClose: (() -> Unit)? = null) {
+        // A magnet link is a torrent: Add torrent instead.
+        if (url != null && TorrentDownloadDialog.isMagnet(url)) return TorrentDownloadDialog.show(activity, url, onClose = onClose)
         val given = task?.url ?: url
         // The name the sheet opened with, to tell a name the user typed from the one it was given.
         val initialName = task?.fileName ?: url?.let { getFileName(it) }.orEmpty()
@@ -71,6 +75,8 @@ object NewDownloadDialog {
         rows.size = size
         rows.sizeInfo.text = size?.let { FormatHelper.formatSize(it.toDouble()) } ?: "---"
 
+        // Set once the sheet exists: a magnet link or a .torrent link moves to Add torrent.
+        var toTorrent: ((String, HttpDownloadTaskInfo?) -> Unit)? = null
         // Until the name is edited by hand, it follows the address.
         var settingName = false
         var nameEdited = false
@@ -78,7 +84,14 @@ object NewDownloadDialog {
             if (!settingName) nameEdited = true
             rows.fileNameChanged(it)
         })
+        // A magnet link moves to Add torrent once typing stops (a paste at once, typing not half-way).
+        val magnetCheck = Runnable {
+            val text = urlField.text.toString().trim()
+            if (TorrentDownloadDialog.isMagnet(text)) toTorrent?.invoke(text, null)
+        }
         urlField.addTextChangedListener(afterChange {
+            urlField.removeCallbacks(magnetCheck)
+            if (it.trim().startsWith("magnet:", ignoreCase = true)) urlField.postDelayed(magnetCheck, 600)
             if (nameEdited) return@afterChange
             settingName = true
             nameField.setText(if (URLUtil.isNetworkUrl(it.trim())) getFileName(it.trim()) else "")
@@ -93,13 +106,26 @@ object NewDownloadDialog {
             ).forEach { addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
         }
         val sheet = BottomSheet(activity, activity.getString(R.string.new_download)).add(content)
-        if (onClose != null) sheet.setOnDismissListener { onClose() }
+        var switched = false
+        if (onClose != null) sheet.setOnDismissListener { if (!switched) onClose() }
+        toTorrent = { source, captured ->
+            switched = true
+            sheet.dismiss()
+            TorrentDownloadDialog.show(activity, source, headers = captured?.headers, cookie = captured?.cookie, onClose = onClose)
+        }
 
         // Set while the duplicate lookup runs, so a second tap doesn't add it twice.
         var checking = false
         fun submit(now: Boolean): Boolean {
             if (checking) return false
             val address = urlField.text.toString().trim()
+            // A link to a .torrent file: Add torrent fetches it (with the browser's headers and cookie).
+            if (URLUtil.isNetworkUrl(address) && TorrentSource.isTorrentFile(Uri.parse(address).path, null) &&
+                Downloads.instance.manager.torrents.available
+            ) {
+                toTorrent?.invoke(address, task?.takeIf { it.url == address })
+                return false
+            }
             if (!URLUtil.isNetworkUrl(address)) {
                 urlField.error = activity.getString(R.string.new_download_invalid)
                 return false

@@ -39,6 +39,8 @@ class DestinationRows(
     private val url: String?,
     private val pageUrl: String?,
     private val autoCategory: Boolean,
+    /** False for a torrent: libtorrent has no segments to set. */
+    private val withSegments: Boolean = true,
 ) {
     private val downloads = Downloads.instance
     private val density = activity.resources.displayMetrics.density
@@ -108,7 +110,7 @@ class DestinationRows(
     /** The rows, to add to the sheet's content under the name field. */
     val view: LinearLayout = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
-        listOf(categoryRow(), label(R.string.field_save_to), folderRow(), space, storageNote, segmentsRow())
+        listOfNotNull(categoryRow(), label(R.string.field_save_to), folderRow(), space, storageNote, segmentsRow().takeIf { withSegments })
             .forEach { addView(it, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
     }
 

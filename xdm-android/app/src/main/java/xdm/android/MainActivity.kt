@@ -241,6 +241,7 @@ class MainActivity : Activity(), AndroidUiSink.Listener, FolderPickerHost {
                 select(2)
                 downloads.store.getById(id)?.let { xdm.android.download.FileActions.open(this, it) }
             }
+            Notifications.ACTION_SHOW_DOWNLOAD -> showDownload(id)
             Notifications.ACTION_GRANT_FOLDER -> {
                 select(1)
                 grantFolderFor(id)

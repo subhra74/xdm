@@ -25,30 +25,4 @@ object TorrentLaunch {
         }
         return null
     }
-
-    /** Whether a captured download is a .torrent file: by its name, else by the server's content type. */
-    fun isTorrentFile(fileName: String?, contentType: String?): Boolean =
-        fileName?.substringBefore('?')?.endsWith(".torrent", ignoreCase = true) == true ||
-            contentType?.substringBefore(';')?.trim().equals("application/x-bittorrent", ignoreCase = true)
-}
-
-/** What Add torrent offers for a torrent already in the list (one session holds an info-hash once). */
-enum class DuplicateAction {
-    /** Running, seeding or waiting in the queue: open its progress window. */
-    SHOW,
-    /** Paused or failed: resume that entry (libtorrent re-checks what is on disk). */
-    RESUME,
-    /** Finished with its files on disk: seed it. */
-    SEED,
-    /** Finished but its files are gone: drop the old entry and add this one. */
-    DOWNLOAD_AGAIN;
-
-    companion object {
-        fun of(status: xdm.manager.RecordStatus, seeding: Boolean, filesPresent: Boolean): DuplicateAction = when {
-            seeding -> SHOW
-            status == xdm.manager.RecordStatus.FINISHED -> if (filesPresent) SEED else DOWNLOAD_AGAIN
-            status == xdm.manager.RecordStatus.PAUSED || status == xdm.manager.RecordStatus.ERROR -> RESUME
-            else -> SHOW
-        }
-    }
 }

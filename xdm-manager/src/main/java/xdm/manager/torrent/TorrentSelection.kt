@@ -1,7 +1,9 @@
-package xdm.app.torrent
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
 
-import xdm.manager.torrent.FilePriority
-import xdm.manager.torrent.TorrentInfo
+package xdm.manager.torrent
+
 import java.net.URLDecoder
 
 /**
@@ -28,6 +30,11 @@ sealed class TorrentSource {
             val path = s.removeSurrounding("\"")
             return if (isFile(path)) TorrentFile(path) else null
         }
+
+        /** Whether a download is a .torrent file: by its name, else by the server's content type. */
+        fun isTorrentFile(fileName: String?, contentType: String?): Boolean =
+            fileName?.substringBefore('?')?.endsWith(".torrent", ignoreCase = true) == true ||
+                contentType?.substringBefore(';')?.trim().equals("application/x-bittorrent", ignoreCase = true)
 
         /** The magnet's display name (`dn`), or null. */
         fun displayName(magnet: String): String? =

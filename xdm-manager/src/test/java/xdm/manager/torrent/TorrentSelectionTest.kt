@@ -1,4 +1,8 @@
-package xdm
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
+
+package xdm.manager.torrent
 
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -6,11 +10,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import xdm.app.torrent.TorrentSelection
-import xdm.app.torrent.TorrentSource
-import xdm.manager.torrent.FilePriority
-import xdm.manager.torrent.TorrentFile
-import xdm.manager.torrent.TorrentInfo
+import xdm.manager.RecordStatus
 
 /** The add-torrent dialog's input parsing and file list. */
 class TorrentSelectionTest {
@@ -121,5 +121,23 @@ class TorrentSelectionTest {
         val sel = TorrentSelection(info("big", *files.toTypedArray()))
         assertEquals(listOf("D0", "E", "D1", "E", "D2", "E"), sel.shown(), "level-two folders folded")
         assertFalse(TorrentSelection(info("one", file("one.iso", 1))).hasFolders, "a single file has no folders")
+    }
+
+    @Test
+    fun `a captured torrent file is known by name or type`() {
+        assertTrue(TorrentSource.isTorrentFile("ubuntu.iso.torrent", null), "name")
+        assertTrue(TorrentSource.isTorrentFile("download", "application/x-bittorrent; charset=binary"), "type")
+        assertFalse(TorrentSource.isTorrentFile("ubuntu.iso", "application/octet-stream"), "other")
+    }
+
+    @Test
+    fun `a torrent already in the list offers show, resume, seed or download again`() {
+        assertEquals(DuplicateAction.SHOW, DuplicateAction.of(RecordStatus.DOWNLOADING, false, true), "running")
+        assertEquals(DuplicateAction.SHOW, DuplicateAction.of(RecordStatus.READY, false, true), "queued")
+        assertEquals(DuplicateAction.SHOW, DuplicateAction.of(RecordStatus.FINISHED, true, true), "seeding")
+        assertEquals(DuplicateAction.RESUME, DuplicateAction.of(RecordStatus.PAUSED, false, true), "paused")
+        assertEquals(DuplicateAction.RESUME, DuplicateAction.of(RecordStatus.ERROR, false, false), "failed")
+        assertEquals(DuplicateAction.SEED, DuplicateAction.of(RecordStatus.FINISHED, false, true), "finished, files there")
+        assertEquals(DuplicateAction.DOWNLOAD_AGAIN, DuplicateAction.of(RecordStatus.FINISHED, false, false), "finished, files gone")
     }
 }

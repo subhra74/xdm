@@ -1,9 +1,9 @@
-package xdm.app.torrent
+// Copyright 2026 Subhra Das Gupta
+// SPDX-License-Identifier: GPL-3.0-or-later WITH AdditionRef-XDM-Android-Official-Store-Builds
+// Additional terms and the exception: xdm-android/NOTICE
 
-import xdm.manager.torrent.FilePriority
-import xdm.manager.torrent.PieceMap
-import xdm.manager.torrent.TorrentInfo
-import xdm.manager.torrent.TorrentPeer
+package xdm.manager.torrent
+
 
 /**
  * The torrent window's Files tab: the same rows as the add dialog ([TorrentSelection]), with each file's

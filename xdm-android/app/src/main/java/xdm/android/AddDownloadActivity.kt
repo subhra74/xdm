@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Browser
+import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import xdm.android.browser.UrlInput
@@ -18,8 +19,10 @@ import xdm.android.download.NewDownloadDialog
 import xdm.android.download.StorageAccess
 import kotlin.concurrent.thread
 import xdm.android.download.StreamDownloadDialog
+import xdm.android.download.TorrentDownloadDialog
 import xdm.android.storage.FolderPicker
 import xdm.android.storage.FolderPickerHost
+import xdm.manager.torrent.TorrentSource
 import java.util.Locale
 
 /**
@@ -46,6 +49,7 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
         if (savedInstanceState != null) return finish()
         AppServices.downloads
         AppServices.networkWatcher.start()
+        if (openTorrent(intent)) return
         val url = linkOf(intent) ?: return searchSelection()
         val type = intent.type?.takeIf { intent.action == Intent.ACTION_VIEW }
         val headers = HashMap<String, List<String>>()
@@ -60,6 +64,10 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
         val referrer = headers.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value?.firstOrNull()
             ?: referrerOf(intent)
         when {
+            // A link to a .torrent file: XDM fetches the small file and opens Add torrent, as the desktop does.
+            TorrentSource.isTorrentFile(Uri.parse(url).path, type) -> TorrentDownloadDialog.show(
+                this, url, headers = headers.takeIf { it.isNotEmpty() }, cookie = cookie, onClose = { finish() },
+            )
             StreamDownloadDialog.isStream(url, type) ->
                 StreamDownloadDialog.show(this, url, type, headers.takeIf { it.isNotEmpty() }, cookie, referrer) { finish() }
             namesFile(url, type) && !AppServices.downloads.settings.askForSharedLinks ->
@@ -74,6 +82,36 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
                 finish()
             }
         }
+    }
+
+    /**
+     * A magnet link (opened, shared or selected) or a .torrent file (opened or shared from a file app): Add torrent
+     * over the other app. True when the intent was one.
+     */
+    private fun openTorrent(intent: Intent): Boolean {
+        magnetOf(intent)?.let {
+            TorrentDownloadDialog.show(this, it, onClose = { finish() })
+            return true
+        }
+        val file = torrentFileOf(intent) ?: return false
+        val app = applicationContext
+        thread(name = "read-torrent") {
+            val name = runCatching {
+                contentResolver.query(file, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null
+                }
+            }.getOrNull() ?: file.lastPathSegment ?: "torrent"
+            val bytes = runCatching { contentResolver.openInputStream(file)?.use { readUpTo(it, MAX_TORRENT_BYTES) } }.getOrNull()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (bytes == null) {
+                    Toast.makeText(app, R.string.torrent_not_a_torrent, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread finish()
+                }
+                TorrentDownloadDialog.show(this, torrent = bytes, fileName = name, onClose = { finish() })
+            }
+        }
+        return true
     }
 
     /** Text selected in another app, with no link in it: a web search (a bare domain opens as a page). */
@@ -127,6 +165,46 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
 
     private companion object {
         val URL = Regex("""https?://[^\s"'<>]+""")
+        val MAGNET = Regex("""magnet:\?[^\s"'<>]+""", RegexOption.IGNORE_CASE)
+        const val TORRENT_TYPE = "application/x-bittorrent"
+        /** libtorrent's own limit for a .torrent file. */
+        const val MAX_TORRENT_BYTES = 10 * 1024 * 1024
+
+        /** A magnet link the intent opens, or the first one in its shared or selected text. */
+        fun magnetOf(intent: Intent): String? {
+            if (intent.action == Intent.ACTION_VIEW) {
+                return intent.dataString?.takeIf { it.startsWith("magnet:", ignoreCase = true) }
+            }
+            val text = when (intent.action) {
+                Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+                Intent.ACTION_PROCESS_TEXT -> intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()
+                else -> null
+            } ?: return null
+            return MAGNET.find(text)?.value?.trimEnd('.', ',', ')', ']')
+        }
+
+        /** A .torrent file opened or shared from a file app (by its type, or a name ending in .torrent). */
+        @Suppress("DEPRECATION")
+        fun torrentFileOf(intent: Intent): Uri? {
+            val uri = when (intent.action) {
+                Intent.ACTION_VIEW -> intent.data?.takeIf { it.scheme == "content" || it.scheme == "file" }
+                Intent.ACTION_SEND -> intent.getParcelableExtra(Intent.EXTRA_STREAM)
+                else -> null
+            } ?: return null
+            return uri.takeIf { intent.type == TORRENT_TYPE || TorrentSource.isTorrentFile(it.lastPathSegment, null) }
+        }
+
+        /** The stream's bytes, or null when there are more than [max]. */
+        fun readUpTo(input: java.io.InputStream, max: Int): ByteArray? {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) return out.toByteArray()
+                out.write(buf, 0, n)
+                if (out.size() > max) return null
+            }
+        }
 
         /** The web link the intent carries: the shared or selected text's first link, or the opened address. */
         fun linkOf(intent: Intent): String? {

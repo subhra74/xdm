@@ -672,6 +672,12 @@ class BrowserScreen(
         ) ?: return
         // A Refresh link waiting for this page takes the file's address instead.
         if (xdm.android.download.RefreshLink.takeDownload(activity as xdm.android.MainActivity, url, task.headers, cookie)) return
+        // A .torrent file: XDM fetches it (with this request's headers and cookie) and opens Add torrent, as the
+        // desktop does for its extension. Without the torrent library it is an ordinary download.
+        if (xdm.manager.torrent.TorrentSource.isTorrentFile(task.fileName, mimeType) && AppServices.downloads.manager.torrents.available) {
+            xdm.android.download.TorrentDownloadDialog.show(activity, url, headers = task.headers, cookie = task.cookie)
+            return
+        }
         xdm.android.download.NewDownloadDialog.show(activity, task)
     }
 
@@ -830,6 +836,11 @@ class BrowserScreen(
         if (!userGesture) {
             tabs.popupGuard.hold(tab, HeldItem(HeldItem.APP, uri.toString()))
             return false
+        }
+        // A magnet link is XDM's own: Add torrent here, not another app.
+        if (uri.scheme.equals("magnet", ignoreCase = true)) {
+            xdm.android.download.TorrentDownloadDialog.show(activity, uri.toString())
+            return true
         }
         val intent = if (uri.scheme.equals("intent", ignoreCase = true)) {
             try {
