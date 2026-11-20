@@ -129,7 +129,7 @@ class Downloads private constructor(context: Context) {
             DownloadType.Hls -> taskInfoDB.getHlsTask(id)?.targetFolder
             DownloadType.Dash -> taskInfoDB.getDashTask(id)?.targetFolder
             DownloadType.Batch -> taskInfoDB.getBatchTask(id)?.folder
-            DownloadType.Torrent -> null
+            DownloadType.Torrent -> taskInfoDB.getTorrentTask(id)?.folder
         }
     }
 

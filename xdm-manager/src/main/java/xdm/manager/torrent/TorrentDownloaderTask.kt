@@ -33,6 +33,12 @@ class TorrentDownloaderTask(
      * success is reported. Returns true when it takes the torrent over (seeding); else it is removed.
      */
     private val onFinished: (id: Long, key: String) -> Boolean = { _, _ -> false },
+    /**
+     * Called on the event thread when a file call in the save folder was refused (EACCES/EPERM). True: the
+     * folder now goes another way ([xdm.manager.PlatformHooks.prepareTorrentFolder]) and the torrent is added
+     * again, once per run.
+     */
+    private val folderRefused: (folder: String) -> Boolean = { false },
 ) : DownloaderTask, TorrentListener {
     private enum class Phase { IDLE, ADDING, RUNNING, STOPPING, FINISHING, FAILING, DONE }
 
@@ -45,6 +51,9 @@ class TorrentDownloaderTask(
     private var flushed = false
     private var lastWanted = -1L
     private var lastName: String? = null
+    /** This run already re-added the torrent after a refused folder; FAILING then ends in [run] again. */
+    private var refusalRetried = false
+    private var readdAfterRefusal = false
 
     override fun start() = run()
     override fun resume() = run()
@@ -54,6 +63,8 @@ class TorrentDownloaderTask(
             if (phase != Phase.IDLE && phase != Phase.DONE) return
             phase = Phase.ADDING
             failure = null
+            if (!readdAfterRefusal) refusalRetried = false
+            readdAfterRefusal = false
         }
         try {
             service.whenFree(key, this) { e -> add(e) }
@@ -95,7 +106,8 @@ class TorrentDownloaderTask(
             service.detach(key, this)
             phase = Phase.DONE
         }
-        host.onDownloadFailed(id, DownloadError.InternalError)
+        val refused = error is TorrentEngineException && error.code == TorrentEngineException.FOLDER_REFUSED
+        host.onDownloadFailed(id, if (refused) DownloadError.OutputWriteError else DownloadError.InternalError)
     }
 
     override fun stop() {
@@ -230,13 +242,27 @@ class TorrentDownloaderTask(
     }
 
     private fun failed(event: TorrentEvent) {
-        synchronized(this) {
-            if (phase != Phase.RUNNING) return
+        var saveResume = true
+        val tryAgain = synchronized(this) {
+            // While finishing too: FINISHED comes when the last piece passed its hash check, from memory, and
+            // writing it can still fail. Success is reported only after the flush and resume data, so this
+            // turns it into the failure it is (else the download "finishes" without its files).
+            if (phase != Phase.RUNNING && phase != Phase.FINISHING) return
+            // Resume data already asked for: its answer ends the failure.
+            if (phase == Phase.FINISHING && flushed) saveResume = false
             phase = Phase.FAILING
             failure = errorFor(event.code)
+            event.code in PERMISSION && !refusalRetried
         }
         Logger.error("Torrent", "Torrent $id failed: ${event.code} ${event.message}")
-        saveAndRemove { runCatching { it.pause(key) } }
+        if (tryAgain && runCatching { folderRefused(task.folder) }.getOrDefault(false)) {
+            Logger.info("Torrent", "Torrent $id: ${task.folder} refused; adding it again")
+            synchronized(this) {
+                refusalRetried = true
+                readdAfterRefusal = true
+            }
+        }
+        if (saveResume) saveAndRemove { runCatching { it.pause(key) } }
     }
 
     /** The end of stop, finish and failure: the resume data is saved (or could not be). */
@@ -251,6 +277,10 @@ class TorrentDownloaderTask(
         if (!seeding) {
             service.detach(key, this)
             service.remove(key, deleteFiles = false)
+        }
+        if (ended == Phase.FAILING && synchronized(this) { readdAfterRefusal }) {
+            run() // waits in whenFree until libtorrent confirms the removal
+            return
         }
         when (ended) {
             Phase.STOPPING -> host.onDownloadPaused(id, PauseEvent.PausedByUser)
@@ -272,6 +302,9 @@ class TorrentDownloaderTask(
     companion object {
         /** File errors whose code means the disk is full (POSIX ENOSPC, Windows ERROR_DISK_FULL / HANDLE_DISK_FULL). */
         private val DISK_FULL = setOf(28, 112, 39)
+
+        /** POSIX EACCES and EPERM: a refused file call ([folderRefused]). */
+        private val PERMISSION = setOf(13, 1)
 
         fun errorFor(code: Int): DownloadError =
             if (code in DISK_FULL) DownloadError.DiskSpaceError else DownloadError.OutputWriteError

@@ -9,10 +9,12 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Base64
 import android.util.Log
 import xdm.android.storage.AndroidStorage
 import xdm.android.storage.SafFolder
 import xdm.android.storage.StorageVolumes
+import xdm.android.torrent.TorrentFs
 import xdm.core.downloaders.DownloadError
 import xdm.core.downloaders.DownloadType
 import xdm.core.downloaders.TaskInfoDB
@@ -25,7 +27,10 @@ import xdm.manager.DownloadSource
 import xdm.manager.EngineHost
 import xdm.manager.PlatformHooks
 import xdm.manager.UiSink
+import xdm.manager.torrent.NativeTorrent
 import java.io.File
+import java.io.IOException
+import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -199,6 +204,79 @@ class AndroidPlatformHooks(
     override fun downloadFailed(id: Long) {}
     override fun allDownloadsDone() {}
     override fun downloadDeleted(id: Long) {}
+
+    /**
+     * The system's CAs as one PEM file, written once per process: OpenSSL in the torrent library can't read
+     * Android's certificate folder (its file names use another hash). User-added CAs are left out, as Android
+     * leaves them out for apps by default.
+     */
+    override fun torrentCaFile(): String? = caFile
+
+    private val caFile: String? by lazy {
+        try {
+            val store = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
+            val pem = StringBuilder()
+            for (alias in store.aliases()) {
+                if (!alias.startsWith("system:")) continue
+                val cert = store.getCertificate(alias) ?: continue
+                pem.append("-----BEGIN CERTIFICATE-----\n")
+                Base64.encodeToString(cert.encoded, Base64.NO_WRAP).chunked(64).forEach { pem.append(it).append('\n') }
+                pem.append("-----END CERTIFICATE-----\n")
+            }
+            val file = File(context.filesDir, "torrent-ca.pem")
+            val tmp = File(context.filesDir, "torrent-ca.pem.tmp")
+            tmp.writeText(pem.toString())
+            if (!tmp.renameTo(file)) throw IOException("Could not write $file")
+            file.absolutePath
+        } catch (e: Exception) {
+            Log.w(TAG, "No CA bundle for torrent trackers", e)
+            null
+        }
+    }
+
+    /** `libxdmtorrent.so` from jniLibs, when this build has it; then the SAF upcalls ([TorrentFs]). */
+    override fun loadTorrentLibrary(): Boolean {
+        try {
+            System.loadLibrary("xdmtorrent")
+        } catch (e: UnsatisfiedLinkError) {
+            Log.i(TAG, "No torrent library in this build")
+            return false
+        }
+        if (!NativeTorrent.abiMatches()) {
+            Log.w(TAG, "Torrent library speaks another C API than ${NativeTorrent.ABI}")
+            return false
+        }
+        if (!TorrentFs.init(storage)) Log.w(TAG, "Torrents can't use folders reached only through a grant")
+        return true
+    }
+
+    /**
+     * The same rule as HTTP downloads' path folders (`PathFolder.onSaf`), so XDM's own access to a torrent's files
+     * and libtorrent's agree: a folder switched to SAF, or not writable by path with a grant covering it, is
+     * routed through the grant; a writable one stays a plain path; neither is refused (and the UI then offers to
+     * pick it). libtorrent needs a path, so a `content:` location of a provider without one is refused.
+     */
+    override fun prepareTorrentFolder(path: String, refused: Boolean): Boolean {
+        if (path.startsWith("content:")) {
+            Log.w(TAG, "Torrents need a folder with a path: $path")
+            return false
+        }
+        val p = File(path).absolutePath
+        val grant = storage.safFolderFor(p) != null
+        if (refused) {
+            // Refused by path (a file of an earlier install, the permission revoked): the grant is the other way.
+            if (!grant || TorrentFs.isRouted(p) || !TorrentFs.route(p)) {
+                storage.markRefused(p)
+                return false
+            }
+            storage.switchToSaf(p)
+            return true
+        }
+        if (storage.isSafOnly(p) || (!storage.pathWritable(p) && grant)) return TorrentFs.route(p)
+        if (storage.pathWritable(p)) return true
+        storage.markRefused(p)
+        return false
+    }
 
     private companion object {
         const val TAG = "XdmDownloads"

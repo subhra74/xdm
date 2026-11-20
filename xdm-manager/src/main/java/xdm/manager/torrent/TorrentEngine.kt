@@ -7,8 +7,13 @@ package xdm.manager.torrent
 import xdm.core.util.Logger
 import java.nio.ByteBuffer
 
-/** Thrown by [TorrentEngine] calls that fail; [code] is the native `XT_E_*` value. */
-class TorrentEngineException(val code: Int, message: String) : Exception(message)
+/** Thrown by [TorrentEngine] calls that fail; [code] is the native `XT_E_*` value, or [FOLDER_REFUSED]. */
+class TorrentEngineException(val code: Int, message: String) : Exception(message) {
+    companion object {
+        /** Not a native code: the save folder can't be written ([JniTorrentEngine]'s `prepareFolder` said no). */
+        const val FOLDER_REFUSED = -100
+    }
+}
 
 /**
  * One BitTorrent session (the native library's, or a fake in tests). Torrents are addressed by their key
@@ -72,8 +77,12 @@ interface TorrentEngine {
     fun magnetKey(uri: String): String?
 }
 
-/** [TorrentEngine] over [NativeTorrent]. The library must be loaded first. */
-class JniTorrentEngine : TorrentEngine {
+/**
+ * [TorrentEngine] over [NativeTorrent]. The library must be loaded first. [prepareFolder] runs before each
+ * call that hands libtorrent a save folder ([PlatformHooks.prepareTorrentFolder][xdm.manager.PlatformHooks]),
+ * so every way in (download, seeding, delete with files, Change folder) gets the folder ready.
+ */
+class JniTorrentEngine(private val prepareFolder: (String) -> Boolean = { true }) : TorrentEngine {
     @Volatile
     private var session = 0L
     private var buffer: ByteBuffer = ByteBuffer.allocateDirect(256 * 1024)
@@ -104,11 +113,21 @@ class JniTorrentEngine : TorrentEngine {
     override fun state(): ByteArray? = NativeTorrent.sessionState(s())
     override fun listenPort(): Int = NativeTorrent.listenPort(s()).coerceAtLeast(0)
 
-    override fun addTorrent(torrent: ByteArray?, resume: ByteArray?, savePath: String?, priorities: ByteArray?, flags: Int) =
-        key(NativeTorrent.addTorrent(s(), torrent, resume, savePath, priorities, flags))
+    private fun prepare(path: String?) {
+        if (path != null && !prepareFolder(path)) {
+            throw TorrentEngineException(TorrentEngineException.FOLDER_REFUSED, "No write access to $path")
+        }
+    }
 
-    override fun addMagnet(uri: String, resume: ByteArray?, savePath: String?, flags: Int) =
-        key(NativeTorrent.addMagnet(s(), uri, resume, savePath, flags))
+    override fun addTorrent(torrent: ByteArray?, resume: ByteArray?, savePath: String?, priorities: ByteArray?, flags: Int): String {
+        prepare(savePath)
+        return key(NativeTorrent.addTorrent(s(), torrent, resume, savePath, priorities, flags))
+    }
+
+    override fun addMagnet(uri: String, resume: ByteArray?, savePath: String?, flags: Int): String {
+        prepare(savePath)
+        return key(NativeTorrent.addMagnet(s(), uri, resume, savePath, flags))
+    }
 
     override fun pause(key: String) { check(NativeTorrent.pause(s(), key)) }
     override fun resume(key: String) { check(NativeTorrent.resume(s(), key)) }
@@ -121,7 +140,10 @@ class JniTorrentEngine : TorrentEngine {
         check(NativeTorrent.setLimits(s(), key, downloadBps, uploadBps, maxConnections))
     }
 
-    override fun moveStorage(key: String, path: String) { check(NativeTorrent.moveStorage(s(), key, path)) }
+    override fun moveStorage(key: String, path: String) {
+        prepare(path)
+        check(NativeTorrent.moveStorage(s(), key, path))
+    }
     override fun addTracker(key: String, url: String, tier: Int) { check(NativeTorrent.addTracker(s(), key, url, tier)) }
     override fun requestResume(key: String, flags: Int) { check(NativeTorrent.requestResume(s(), key, flags)) }
     override fun flush(key: String) { check(NativeTorrent.flush(s(), key)) }

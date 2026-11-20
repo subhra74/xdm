@@ -190,7 +190,9 @@ class DownloadManager(
     /** The BitTorrent session, started when the first torrent runs (or [TorrentService.warmUp]). */
     val torrents = TorrentService(
         configDir,
-        torrentEngineFactory ?: { if (hooks.loadTorrentLibrary()) JniTorrentEngine() else null },
+        torrentEngineFactory ?: {
+            if (hooks.loadTorrentLibrary()) JniTorrentEngine { hooks.prepareTorrentFolder(it) } else null
+        },
         ::torrentSessionSettings,
         keepOpen = { config.torrentKeepSession },
         addFlags = { if (config.torrentPex) 0 else TorrentFlags.DISABLE_PEX },
@@ -803,13 +805,17 @@ class DownloadManager(
         }
 
         DownloadType.Torrent -> taskInfoDB.getTorrentTask(id)?.let {
-            TorrentDownloaderTask(it, host, torrents, taskInfoDB) { taskId, key ->
-                // A download deleted while it ran is not seeded.
-                if (config.torrentSeedAfterFinish && taskId !in toDelete) {
-                    seeder.adopt(taskId, key)
-                    true
-                } else false
-            }
+            TorrentDownloaderTask(
+                it, host, torrents, taskInfoDB,
+                onFinished = { taskId, key ->
+                    // A download deleted while it ran is not seeded.
+                    if (config.torrentSeedAfterFinish && taskId !in toDelete) {
+                        seeder.adopt(taskId, key)
+                        true
+                    } else false
+                },
+                folderRefused = { folder -> hooks.prepareTorrentFolder(folder, refused = true) },
+            )
         }
     }
 
@@ -1404,11 +1410,12 @@ class DownloadManager(
             if (config.socksProxy) TorrentProxy.Type.SOCKS5 else TorrentProxy.Type.HTTP,
             config.proxyHost, config.proxyPort, config.proxyUser.takeIf { it.isNotEmpty() }, config.proxyPass,
         ) else null
+        val caFile = runCatching { hooks.torrentCaFile() }.getOrNull()
         // A fixed port from the settings wins over the saved state's; options() sets it.
         return TorrentSettings.session(
             listenPort.takeIf { config.torrentPort <= 0 },
             config.torrentDownloadLimit.coerceAtLeast(0) * 1024, config.torrentUploadLimit.coerceAtLeast(0) * 1024,
-            proxy, torrentOptions(),
+            proxy, if (caFile != null) torrentOptions() + ("xt.ca_file" to caFile) else torrentOptions(),
         )
     }
 

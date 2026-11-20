@@ -11,6 +11,7 @@ import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.system.ErrnoException
 import android.system.Os
+import android.system.OsConstants
 import xdm.core.storage.PositionalOutput
 import xdm.core.storage.RandomAccessOutput
 import xdm.core.storage.StorageFolder
@@ -223,11 +224,133 @@ class SafFolder(
         }
     }
 
+    // ---- this location as one entry, file or folder: the torrent library's file calls (TorrentFs) ----------
+    // External storage provider only: there a document id follows from the path, so a missing entry has one
+    // too, and each call is one provider query. Errors are exceptions; TorrentFs turns them into errno values.
+
+    private fun entryId(): String {
+        if (!tree.isExternalStorage) throw ErrnoException("saf", OsConstants.ENOTSUP)
+        return join(tree.docId, rel)
+    }
+
+    /** The parent's document id; the granted folder itself has none we may write in. */
+    private fun parentId(): String = parent?.entryId() ?: throw ErrnoException("saf", OsConstants.EACCES)
+
+    /** `[isDir 0/1, size, last modified ms]`; FileNotFoundException when missing. */
+    fun entryStat(): LongArray {
+        val c = resolver.query(uri(entryId()), STAT_COLUMNS, null, null, null) ?: throw FileNotFoundException(location)
+        c.use {
+            if (!it.moveToFirst()) throw FileNotFoundException(location)
+            val dir = it.getString(0) == Document.MIME_TYPE_DIR
+            val size = if (dir || it.isNull(1)) 0L else it.getLong(1)
+            return longArrayOf(if (dir) 1 else 0, size, if (it.isNull(2)) 0L else it.getLong(2))
+        }
+    }
+
+    /**
+     * Opens the file with [mode] (`r`, `rw`, `rwt`) and returns its descriptor, detached: the caller owns it.
+     * [create]: the file is new (the caller checked under its per-folder lock). A provider that had to pick
+     * another name means another app took ours meanwhile: that copy is deleted and ours opened.
+     */
+    fun entryOpen(mode: String, create: Boolean): Int {
+        val id = entryId()
+        if (create) {
+            val made = createEntry("application/octet-stream")
+            if (DocumentsContract.getDocumentId(made) != id) runCatching { DocumentsContract.deleteDocument(resolver, made) }
+        }
+        val fd = resolver.openFileDescriptor(uri(id), mode) ?: throw IOException("No descriptor for $location")
+        return fd.detachFd()
+    }
+
+    /** Creates this folder (its parent exists). A provider that picked another name means it is taken. */
+    fun entryMkdir() {
+        val id = entryId()
+        val made = createEntry(Document.MIME_TYPE_DIR)
+        if (DocumentsContract.getDocumentId(made) != id) {
+            runCatching { DocumentsContract.deleteDocument(resolver, made) }
+            throw TargetExistsException(location)
+        }
+    }
+
+    /**
+     * Creates this entry in its parent. A missing parent is FileNotFoundException (ENOENT), which is what makes
+     * libtorrent create the folders and try again: Android 7 answers null there, later versions throw.
+     */
+    private fun createEntry(mime: String): Uri {
+        val made = try {
+            DocumentsContract.createDocument(resolver, uri(parentId()), mime, name)
+        } catch (e: FileNotFoundException) {
+            null
+        }
+        if (made != null) return made
+        val parentExists = try {
+            parent?.entryStat()?.get(0) == 1L
+        } catch (e: FileNotFoundException) {
+            false
+        }
+        if (!parentExists) throw FileNotFoundException("No folder ${parent?.location}")
+        throw IOException("Could not create $location")
+    }
+
+    /**
+     * Deletes the file, or the folder only when it is empty (ENOTEMPTY otherwise: `deleteDocument` on a folder
+     * deletes everything in it, and libtorrent removes every parent folder of a torrent's files).
+     */
+    fun entryRemove(isDir: Boolean) {
+        if (rel.isEmpty()) throw ErrnoException("saf", OsConstants.EBUSY) // never the granted folder itself
+        val id = entryId()
+        if (isDir && childCount(id) > 0) throw ErrnoException("saf", OsConstants.ENOTEMPTY)
+        if (!DocumentsContract.deleteDocument(resolver, uri(id))) throw IOException("Could not delete $location")
+    }
+
+    /** Children of [id]; throws rather than answering 0 when the provider can't list them. */
+    private fun childCount(id: String): Int =
+        resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree.uri, id), arrayOf(Document.COLUMN_DOCUMENT_ID), null, null, null)
+            ?.use { it.count } ?: throw IOException("Could not list $location")
+
+    /**
+     * Renames or moves this file to [to] as POSIX `rename` does: an existing file there is replaced. EXDEV when
+     * SAF can't do it in place (another grant or volume, or a provider without move), so libtorrent copies;
+     * never EACCES, which would fail libtorrent's move instead.
+     */
+    fun entryRename(to: SafFolder) {
+        val id = entryId()
+        val toId = runCatching { to.entryId() }.getOrNull() ?: throw ErrnoException("saf", OsConstants.EXDEV)
+        if (to.tree.uri != tree.uri || id.substringBefore(':') != toId.substringBefore(':')) {
+            throw ErrnoException("saf", OsConstants.EXDEV)
+        }
+        if (rel.isEmpty() || to.rel.isEmpty()) throw ErrnoException("saf", OsConstants.EBUSY)
+        if (id == toId) return
+        val existing = try {
+            to.entryStat()
+        } catch (e: FileNotFoundException) {
+            null
+        }
+        if (existing != null) {
+            if (existing[0] == 1L) throw ErrnoException("saf", OsConstants.EISDIR)
+            to.entryRemove(false)
+        }
+        var moved = uri(id)
+        val fromParent = parentId()
+        val toParent = to.parentId()
+        if (fromParent != toParent) {
+            moved = try {
+                DocumentsContract.moveDocument(resolver, moved, uri(fromParent), uri(toParent))
+            } catch (e: UnsupportedOperationException) {
+                null
+            } ?: throw ErrnoException("saf", OsConstants.EXDEV)
+        }
+        if (name != to.name) moved = DocumentsContract.renameDocument(resolver, moved, to.name) ?: moved
+        if (DocumentsContract.getDocumentId(moved) != toId) throw TargetExistsException(to.location)
+    }
+
     override fun equals(other: Any?) = other is SafFolder && other.location == location
     override fun hashCode() = location.hashCode()
     override fun toString() = location
 
     companion object {
+        private val STAT_COLUMNS = arrayOf(Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
+
         /** Parses a location written by [location]; null when it is not one of ours or its grant is gone. */
         fun parse(resolver: ContentResolver, grants: Grants, location: String): SafFolder? {
             val hash = location.indexOf('#')
