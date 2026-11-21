@@ -76,6 +76,7 @@ class DownloadService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacks(ticker)
+        Notifications.cancelProgress(this)
         wakeLock?.takeIf { it.isHeld }?.release()
         wifiLock?.takeIf { it.isHeld }?.release()
         running.set(false)

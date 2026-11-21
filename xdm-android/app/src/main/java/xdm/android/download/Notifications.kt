@@ -15,6 +15,7 @@ import xdm.android.MainActivity
 import xdm.android.R
 import xdm.core.downloaders.DownloadError
 import xdm.core.util.FormatHelper
+import xdm.manager.DbRecord
 import xdm.manager.RecordStatus
 
 /**
@@ -73,16 +74,30 @@ object Notifications {
         )
     }
 
-    /** The foreground service's notification: how many downloads run and their combined speed. */
+    /**
+     * The foreground service's notification: one download by name, or how many run; their combined
+     * progress and speed.
+     */
     fun progress(context: Context): Notification {
         val active = Downloads.instance.store.filter { it.status.isActive }
         val running = active.filter { it.status == RecordStatus.DOWNLOADING }
         val speed = running.sumOf { it.speed.toDouble() }
-        val size = active.sumOf { it.size.coerceAtLeast(0) }
-        val done = active.sumOf { it.downloaded }
-        val title = context.resources.getQuantityString(R.plurals.notify_downloading, active.size, active.size)
-        val text = if (running.isEmpty()) context.getString(R.string.notify_waiting)
-        else FormatHelper.formatSize(speed) + "/s"
+        val permille = combinedProgress(active)
+        val title = active.singleOrNull()?.fileName
+            ?: context.resources.getQuantityString(R.plurals.notify_downloading, active.size, active.size)
+        // Joining or moving files transfer nothing over the network, but they are under way, not waiting.
+        val working = active.filter {
+            it.status == RecordStatus.DOWNLOADING || it.status == RecordStatus.ASSEMBLING || it.status == RecordStatus.MOVING
+        }
+        val single = active.singleOrNull()
+        val text = when {
+            working.isEmpty() -> context.getString(R.string.notify_waiting)
+            single?.status == RecordStatus.ASSEMBLING -> context.getString(R.string.status_assembling, single.progress)
+            single?.status == RecordStatus.MOVING -> context.getString(R.string.status_moving, single.progress)
+            else -> listOfNotNull(
+                permille?.let { "${it / 10}%" }, FormatHelper.formatSize(speed).takeIf { running.isNotEmpty() }?.plus("/s"),
+            ).joinToString(" · ")
+        }
         val b = builder(context, CHANNEL_PROGRESS)
             .setSmallIcon(R.drawable.ic_download)
             .setContentTitle(title)
@@ -90,14 +105,36 @@ object Notifications {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(tap(context, 1, ACTION_SHOW_DOWNLOADS))
-        if (size > 0) b.setProgress(1000, (done * 1000 / size).toInt().coerceIn(0, 1000), false)
-        else b.setProgress(0, 0, true)
+        if (permille != null) b.setProgress(1000, permille, false) else b.setProgress(0, 0, true)
         return b.build()
+    }
+
+    /**
+     * Combined progress in thousandths, null while none of [records] has any yet (probing, a stream before its
+     * first segment). Each download's own percentage counts, not bytes: HLS/DASH and torrents before their
+     * metadata have no size, and summing bytes let their data fill the bar while they still ran. Weighted by
+     * size when every download has one, else each counts the same.
+     */
+    internal fun combinedProgress(records: List<DbRecord>): Int? {
+        if (records.isEmpty() || records.all { it.progress <= 0 && it.size <= 0 }) return null
+        val fraction = if (records.all { it.size > 0 }) {
+            records.sumOf { it.size * it.progress.coerceIn(0, 100) / 100.0 } / records.sumOf { it.size }
+        } else {
+            records.sumOf { it.progress.coerceIn(0, 100) / 100.0 } / records.size
+        }
+        return (fraction * 1000).toInt().coerceIn(0, 1000)
     }
 
     fun updateProgress(context: Context) {
         manager(context).notify(ID_PROGRESS, progress(context))
     }
+
+    /**
+     * Removes the progress notification once the service has stopped. Stopping the service removes it too, but an
+     * update the ticker posted just before is delivered after that and would come back as a plain ongoing
+     * notification ("Downloading 0 files") that nothing removes. Posted after it, this cancel is delivered later.
+     */
+    fun cancelProgress(context: Context) = manager(context).cancel(ID_PROGRESS)
 
     fun completed(context: Context, id: Long, folder: String, fileName: String) {
         val n = builder(context, CHANNEL_DONE)

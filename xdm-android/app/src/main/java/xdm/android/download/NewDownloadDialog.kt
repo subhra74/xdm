@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.webkit.URLUtil
 import android.widget.LinearLayout
 import android.widget.Toast
+import xdm.android.AppServices
 import xdm.android.BottomSheet
 import xdm.android.R
 import xdm.capture.CaptureHandler
@@ -42,6 +43,16 @@ object NewDownloadDialog {
      * from xdm-core's parser here.
      */
     fun captured(
+        url: String, headers: HeaderMap?, cookie: String?, origin: String?, contentDisposition: String?,
+        mimeType: String?, size: Long?,
+    ): HttpDownloadTaskInfo? {
+        // CaptureHandler reads CaptureContext, which the capture host sets up. A link opened or shared while the
+        // app wasn't running arrives before the browser has created it.
+        AppServices.captureHost
+        return captureMessage(url, headers, cookie, origin, contentDisposition, mimeType, size)
+    }
+
+    private fun captureMessage(
         url: String, headers: HeaderMap?, cookie: String?, origin: String?, contentDisposition: String?,
         mimeType: String?, size: Long?,
     ): HttpDownloadTaskInfo? = CaptureHandler.toDownload(
