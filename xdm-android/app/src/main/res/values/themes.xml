@@ -173,6 +173,8 @@
     </style>
 
     <style name="Xdm.Badge.Popup">
+        <!-- Taller than the others: it carries the countdown ring. -->
+        <item name="android:layout_height">22dp</item>
         <item name="android:background">@drawable/badge_popup_bg</item>
         <item name="android:textColor">@color/badge_popup_text</item>
         <item name="android:drawableTint">@color/badge_popup_text</item>

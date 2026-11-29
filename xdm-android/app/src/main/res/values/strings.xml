@@ -118,6 +118,18 @@
     <string name="held_tab_under">Redirect after a blocked popup</string>
     <string name="held_app">Link to an app without a tap</string>
     <string name="held_open">Open</string>
+    <!-- The chip over the address after something was held -->
+    <string name="held_chip_popup">Popup blocked</string>
+    <string name="held_chip_redirect">Redirect blocked</string>
+    <string name="held_chip_app">App link blocked</string>
+    <plurals name="held_chip_popups">
+        <item quantity="one">%d popup blocked</item>
+        <item quantity="other">%d popups blocked</item>
+    </plurals>
+    <plurals name="held_chip_items">
+        <item quantity="one">%d item blocked</item>
+        <item quantity="other">%d items blocked</item>
+    </plurals>
     <string name="held_block">Block</string>
     <string name="held_always_allow">Always allow popups on this site</string>
     <string name="held_always_block">Always block on this site</string>

@@ -69,6 +69,9 @@ class BrowserTab(val id: Long, val incognito: Boolean) {
     /** Popups, redirects and app links the page started without a tap, newest first. */
     val held = ArrayList<HeldItem>()
 
+    /** The held-popup chip was shown on the current page; later holds without a tap only count on the badge. */
+    var popupChipShown = false
+
     /** The current page has finished loading; redirects after that without a tap are suspect. */
     var pageFinished = false
 

@@ -13,6 +13,7 @@
     <color name="badge_shield_text">#FF2E6B2A</color>
     <color name="badge_popup_bg">#FFFBEBD3</color>
     <color name="badge_popup_text">#FF85500B</color>
+    <color name="badge_popup_track">#FFEFCB93</color>
     <!-- Launcher icon: the XDM logo's two blues, each a top-to-bottom gradient. -->
     <color name="launcher_light_top">#FF5DB3EE</color>
     <color name="launcher_light">#FF3498DB</color>

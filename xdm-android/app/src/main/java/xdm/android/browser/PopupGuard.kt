@@ -17,6 +17,9 @@ import xdm.adblock.Domains
  * A held real popup keeps its [popup] tab (off-screen) meanwhile, so Open keeps `window.opener`.
  */
 class HeldItem(val kind: Int, val url: String, var popup: BrowserTab? = null, val reason: Int = NO_TAP) {
+    /** When it was held ([SystemClock.elapsedRealtime]); it's dropped [PopupGuard.HOLD_MS] later. */
+    var heldAt = 0L
+
     companion object {
         const val POPUP = 0
         const val REDIRECT = 1
@@ -170,6 +173,7 @@ internal class PopupGuard(private val manager: TabManager) {
             return
         }
         // Newest first; a page flooding popups pushes out its oldest ones.
+        item.heldAt = SystemClock.elapsedRealtime()
         opener.held.add(0, item)
         item.popup?.webView?.onPause()
         while (opener.held.size > MAX_HELD) discard(opener.held.removeAt(opener.held.size - 1))
@@ -180,8 +184,8 @@ internal class PopupGuard(private val manager: TabManager) {
             }
         }, HOLD_MS)
         manager.notifyTabUpdated(opener)
-        // The user tapped and seemingly nothing happened: point them at the badge.
-        if (fromTap) manager.ui?.onPopupHeld(opener)
+        // Say so over the address: after a tap the user expects something to open.
+        manager.ui?.onPopupHeld(opener, item, fromTap)
     }
 
     private fun discard(item: HeldItem) {
@@ -210,6 +214,7 @@ internal class PopupGuard(private val manager: TabManager) {
 
     /** The opener moved to another page: what its old page tried to open no longer applies. */
     fun clear(opener: BrowserTab) {
+        opener.popupChipShown = false
         if (opener.held.isEmpty()) return
         opener.held.toList().forEach(::discard)
         opener.held.clear()

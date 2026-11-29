@@ -31,8 +31,8 @@ interface BrowserUi {
 
     fun onRendererRecovered(tab: BrowserTab)
 
-    /** A popup from the user's tap went behind the popup badge instead of opening. */
-    fun onPopupHeld(tab: BrowserTab)
+    /** [item] went behind the popup badge instead of opening; [fromTap] when the user tapped for it. */
+    fun onPopupHeld(tab: BrowserTab, item: HeldItem, fromTap: Boolean)
 
     /** A JavaScript alert, confirm or prompt; [result] must always be answered. */
     fun showJsDialog(tab: BrowserTab, kind: Int, message: String, defaultValue: String?, result: JsResult)

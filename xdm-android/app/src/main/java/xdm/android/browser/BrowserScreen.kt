@@ -15,10 +15,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.KeyEvent
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -77,6 +79,9 @@ class BrowserScreen(
     private val clearButton = root.findViewById<ImageButton>(R.id.clear_button)
     private val shieldBadge = root.findViewById<TextView>(R.id.shield_badge)
     private val popupBadge = root.findViewById<TextView>(R.id.popup_badge)
+    private val popupChip = root.findViewById<View>(R.id.popup_chip)
+    private val popupChipLabel = root.findViewById<TextView>(R.id.popup_chip_label)
+    private val popupChipOpen = root.findViewById<View>(R.id.popup_chip_open)
     private val videoBadge = root.findViewById<TextView>(R.id.video_badge)
     private val reloadButton = root.findViewById<ImageButton>(R.id.reload_button)
     private val tabsButton = root.findViewById<View>(R.id.tabs_button)
@@ -107,6 +112,29 @@ class BrowserScreen(
     private var compact = false
     private var visible = true
 
+    /** The popup badge's background: a ring that empties until the newest held item is dropped. */
+    private val popupRing = CountdownBadgeDrawable(
+        activity.getColor(R.color.badge_popup_bg),
+        activity.getColor(R.color.badge_popup_track),
+        activity.getColor(R.color.badge_popup_text),
+        1.5f * activity.resources.displayMetrics.density,
+    )
+    /** The held item the ring counts down for (the newest one of the shown tab). */
+    private var countdownItem: HeldItem? = null
+    private val countdownTick = object : Runnable {
+        override fun run() {
+            val item = countdownItem ?: return
+            val left = item.heldAt + PopupGuard.HOLD_MS - SystemClock.elapsedRealtime()
+            popupRing.fraction = left.toFloat() / PopupGuard.HOLD_MS
+            if (left > 0) popupBadge.postDelayed(this, COUNTDOWN_TICK_MS)
+        }
+    }
+    /** The URL field's own end padding, from the layout. */
+    private val urlEndPadding = urlInput.paddingEnd
+    /** The held item the chip over the address offers; null while the chip isn't showing. */
+    private var chipItem: HeldItem? = null
+    private val chipTimeout = Runnable { hidePopupChip(animate = true) }
+
     private val tab: BrowserTab get() = tabs.current
 
     init {
@@ -126,9 +154,27 @@ class BrowserScreen(
             menu.show(toolbar, tab, dropDownHeight(), siteAdBlockState(), library.isBookmarked(tab.url))
         }
         shieldBadge.setOnClickListener { showShield() }
+        popupBadge.background = popupRing
         popupBadge.setOnClickListener {
             hideKeyboard()
             heldDropDown.show(toolbar, tab, dropDownHeight())
+        }
+        // The chip sits at the end, by the badges: it grows out of and shrinks back into that side.
+        popupChip.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            v.pivotX = if (v.layoutDirection == View.LAYOUT_DIRECTION_RTL) 0f else v.width.toFloat()
+            v.pivotY = v.height / 2f
+            // The URL stays readable beside the chip and stops where the chip starts.
+            if (v.visibility == View.VISIBLE) setUrlEndRoom(v.width + CHIP_GAP_DP * v.resources.displayMetrics.density)
+        }
+        popupChip.setOnClickListener {
+            hidePopupChip(animate = false)
+            hideKeyboard()
+            heldDropDown.show(toolbar, tab, dropDownHeight())
+        }
+        popupChipOpen.setOnClickListener {
+            val item = chipItem
+            hidePopupChip(animate = false)
+            if (item != null && item in tab.held) tabs.popupGuard.open(tab, item)
         }
         reloadButton.setOnClickListener { if (tab.loading) tab.webView?.stopLoading() else reload() }
         home.setOnClickListener { focusAddressBar() }
@@ -259,6 +305,7 @@ class BrowserScreen(
             else -> activity.getString(R.string.security_insecure)
         }
         val editing = urlInput.hasFocus()
+        chipItem?.let { if (it !in tab.held || editing || tab.showingHome) hidePopupChip(animate = false, refresh = false) }
         reloadButton.visibility = if (editing || compact || tab.showingHome) View.GONE else View.VISIBLE
         reloadButton.setImageResource(if (tab.loading) R.drawable.ic_close else R.drawable.ic_refresh)
         reloadButton.contentDescription = activity.getString(if (tab.loading) R.string.action_stop else R.string.action_reload)
@@ -267,7 +314,9 @@ class BrowserScreen(
         shieldBadge.text = if (compact) "" else blocked.toString()
         shieldBadge.contentDescription = activity.resources.getQuantityString(R.plurals.adblock_blocked_count, blocked, blocked)
         val held = tab.held.size
-        popupBadge.visibility = if (held > 0 && !editing && !tab.showingHome) View.VISIBLE else View.GONE
+        popupBadge.visibility = if (held > 0 && !editing && !tab.showingHome && chipItem == null) View.VISIBLE else View.GONE
+        if (chipItem != null) updateChipLabel(tab)
+        updateCountdown(tab.held.firstOrNull())
         popupBadge.text = if (compact) "" else held.toString()
         popupBadge.contentDescription = activity.resources.getQuantityString(R.plurals.held_count, held, held)
         videoButton.setBadgeRoom(!editing && !tab.showingHome, compact)
@@ -681,18 +730,91 @@ class BrowserScreen(
         xdm.android.download.NewDownloadDialog.show(activity, task)
     }
 
-    override fun onPopupHeld(tab: BrowserTab) {
+    override fun onPopupHeld(tab: BrowserTab, item: HeldItem, fromTap: Boolean) {
         if (tab !== this.tab) return
-        // Two quick pulses: the tap did something, and this is where it went.
-        popupBadge.post {
-            fun pulse(times: Int) {
-                if (times == 0) return
-                popupBadge.animate().scaleX(1.35f).scaleY(1.35f).setDuration(PULSE_MS).withEndAction {
-                    popupBadge.animate().scaleX(1f).scaleY(1f).setDuration(PULSE_MS).withEndAction { pulse(times - 1) }.start()
-                }.start()
-            }
-            pulse(2)
+        // After a tap the user expects something to open, so every time; otherwise once a page.
+        if (!fromTap && tab.popupChipShown) return
+        tab.popupChipShown = true
+        if (urlInput.hasFocus() || tab.showingHome) return
+        showPopupChip(item)
+    }
+
+    /** Shows what was held and an Open button at the end of the address for [CHIP_MS], then folds into the badge. */
+    private fun showPopupChip(item: HeldItem) {
+        chipItem = item
+        updateChipLabel(tab)
+        popupChip.removeCallbacks(chipTimeout)
+        popupChip.postDelayed(chipTimeout, CHIP_MS)
+        popupChip.animate().cancel()
+        if (popupChip.visibility != View.VISIBLE) {
+            popupChip.visibility = View.VISIBLE
+            popupChip.alpha = 0f
+            popupChip.scaleX = CHIP_START_SCALE
+            popupChip.scaleY = CHIP_START_SCALE
         }
+        popupChip.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(CHIP_ANIM_MS).start()
+        popupChip.performHapticFeedback(
+            if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.KEYBOARD_TAP,
+        )
+        updateToolbar()
+    }
+
+    /** Folds the chip away; the badge takes over. [refresh] is false when called from [updateToolbar]. */
+    private fun hidePopupChip(animate: Boolean, refresh: Boolean = true) {
+        popupChip.removeCallbacks(chipTimeout)
+        if (chipItem == null) return
+        chipItem = null
+        popupChip.animate().cancel()
+        if (animate) {
+            popupChip.animate().alpha(0f).scaleX(CHIP_START_SCALE).scaleY(CHIP_START_SCALE).setDuration(CHIP_ANIM_MS)
+                .withEndAction {
+                    popupChip.visibility = View.GONE
+                    setUrlEndRoom(0f)
+                }.start()
+        } else {
+            popupChip.visibility = View.GONE
+            setUrlEndRoom(0f)
+        }
+        if (!refresh) return
+        updateToolbar()
+        if (animate && popupBadge.visibility == View.VISIBLE) {
+            // The chip shrinks into the badge.
+            popupBadge.scaleX = CHIP_START_SCALE
+            popupBadge.scaleY = CHIP_START_SCALE
+            popupBadge.animate().scaleX(1f).scaleY(1f).setDuration(CHIP_ANIM_MS).start()
+        }
+    }
+
+    /** Room kept free at the URL's end, over and above its own padding: the chip's width while it shows. */
+    private fun setUrlEndRoom(room: Float) {
+        val end = urlEndPadding + room.toInt()
+        if (urlInput.paddingEnd != end) urlInput.setPaddingRelative(urlInput.paddingStart, urlInput.paddingTop, end, urlInput.paddingBottom)
+    }
+
+    private fun updateChipLabel(tab: BrowserTab) {
+        val held = tab.held
+        val res = activity.resources
+        val label = when {
+            held.size > 1 && held.all { it.kind == HeldItem.POPUP } -> res.getQuantityString(R.plurals.held_chip_popups, held.size, held.size)
+            held.size > 1 -> res.getQuantityString(R.plurals.held_chip_items, held.size, held.size)
+            else -> activity.getString(
+                when (held.firstOrNull()?.kind) {
+                    HeldItem.REDIRECT -> R.string.held_chip_redirect
+                    HeldItem.APP -> R.string.held_chip_app
+                    else -> R.string.held_chip_popup
+                },
+            )
+        }
+        popupChipLabel.text = label
+        popupChipLabel.visibility = if (compact) View.GONE else View.VISIBLE
+        popupChip.contentDescription = label
+    }
+
+    private fun updateCountdown(item: HeldItem?) {
+        if (item === countdownItem) return
+        popupBadge.removeCallbacks(countdownTick)
+        countdownItem = item
+        if (item != null) countdownTick.run()
     }
 
     override fun onRendererRecovered(tab: BrowserTab) {
@@ -937,7 +1059,9 @@ class BrowserScreen(
         // Badges: a small icon, with the count beside it unless the bar is compact.
         val icon = (14 * res.displayMetrics.density).toInt()
         listOf(shieldBadge to R.drawable.ic_shield, popupBadge to R.drawable.ic_popup_blocked, videoBadge to R.drawable.ic_download).forEach { (badge, drawable) ->
-            val d = activity.getDrawable(drawable)!!.mutate().apply { setBounds(0, 0, icon, icon) }
+            // The popup badge is the one asking for a tap: a bigger icon inside its ring.
+            val size = if (badge === popupBadge) (16 * res.displayMetrics.density).toInt() else icon
+            val d = activity.getDrawable(drawable)!!.mutate().apply { setBounds(0, 0, size, size) }
             badge.setCompoundDrawablesRelative(d, null, null, null)
             badge.compoundDrawablePadding = if (compact) 0 else (2 * res.displayMetrics.density).toInt()
         }
@@ -1021,7 +1145,11 @@ class BrowserScreen(
     companion object {
         const val REQUEST_FILE = 1001
         private const val MAX_SUGGESTIONS = 6
-        private const val PULSE_MS = 140L
+        private const val CHIP_MS = 8_000L
+        private const val CHIP_ANIM_MS = 180L
+        private const val CHIP_START_SCALE = 0.85f
+        private const val CHIP_GAP_DP = 8
+        private const val COUNTDOWN_TICK_MS = 32L
         private const val PAUSE_MEDIA = "document.querySelectorAll('video,audio').forEach(function(m){m.pause()})"
     }
 }
