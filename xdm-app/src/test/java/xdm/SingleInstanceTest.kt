@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import xdm.app.AppConfig
 import xdm.app.AppContext
+import xdm.app.GuiDownloadRequest
 import xdm.capture.CapturedVideoTracker
 import xdm.app.IAppInstance
 import xdm.integration.BrowserIntegration
@@ -20,6 +21,7 @@ import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Single-instance handling. The integration port is the lock: whoever binds it is XDM, a second
@@ -30,6 +32,7 @@ class SingleInstanceTest {
 
     private lateinit var dir: File
     private val shown = AtomicInteger()
+    private val guiDownload = AtomicReference<GuiDownloadRequest?>()
     private val strays = mutableListOf<ServerSocket>()
 
     @BeforeEach
@@ -38,12 +41,15 @@ class SingleInstanceTest {
         AppContext.configDir = dir.absolutePath
         AppContext.config = AppConfig(dir.absolutePath)
         AppContext.videoTracker = CapturedVideoTracker()
-        // /show raises the window and then falls through to the usual /sync reply, so the app
-        // facade has to be there; count how often it is asked to show itself.
+        guiDownload.set(null)
+        // /show calls the app facade before falling through to the usual /sync reply.
         AppContext.app = Proxy.newProxyInstance(
             IAppInstance::class.java.classLoader, arrayOf(IAppInstance::class.java)
-        ) { _, method, _ ->
-            if (method.name == "showAppWindow") shown.incrementAndGet()
+        ) { _, method, arguments ->
+            when (method.name) {
+                "showAppWindow" -> shown.incrementAndGet()
+                "showGuiDownload" -> guiDownload.set(arguments?.firstOrNull() as? GuiDownloadRequest)
+            }
             null
         } as IAppInstance
     }
@@ -98,6 +104,30 @@ class SingleInstanceTest {
 
         assertEquals(BrowserIntegration.Acquired.AnotherInstance, outcome)
         assertEquals(1, shown.get(), "the running instance should have been asked to show itself")
+    }
+
+    @Test
+    fun secondGuiDownloadLaunchHandsOverUrlAndFileNameToDownloadFlow() {
+        val port = freePort()
+        assertEquals(BrowserIntegration.Acquired.Primary, BrowserIntegration.acquire(emptyArray(), port))
+        BrowserIntegration.serve()
+
+        val outcome = BrowserIntegration.acquire(
+            arrayOf(
+                "--gui-download=https://example.com/archive.zip",
+                "--file-name", "backup.zip",
+                "--output-dir", "C:\\Downloads"
+            ),
+            port
+        )
+
+        assertEquals(BrowserIntegration.Acquired.AnotherInstance, outcome)
+        assertEquals(
+            GuiDownloadRequest("https://example.com/archive.zip", "backup.zip", "C:\\Downloads"),
+            guiDownload.get(),
+            "the existing instance should open the GUI download flow with all supplied values"
+        )
+        assertEquals(0, shown.get(), "GUI download launches should not only raise the main window")
     }
 
     @Test
