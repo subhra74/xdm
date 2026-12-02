@@ -109,7 +109,11 @@ XDM 9 is a ground-up rewrite. Highlights:
   (Apple Silicon and Intel) and Windows on ARM64 support.
 - **Command-line mode:** `xdm-app --headless -o <folder> <url>` downloads HTTP, HLS, DASH and torrents (magnet links,
   `.torrent` files and links) from a terminal, with a quality pick (`-q best|720p|audio`). It can run alongside
-  the app. To open the normal download dialog with a URL prefilled, use `xdm-app --gui-download <url>`; add
+  the app. 
+  
+  
+  To open the normal download dialog with a URL prefilled (Launching from other apps like a URL scheme flow), 
+  Use `xdm-app --gui-download <url>`; add
   `--file-name <name>` to suggest the output name and `--output-dir <folder>` to prefill the destination.
   For example:
   `xdm-app --gui-download "https://example.com/archive.zip"` or
