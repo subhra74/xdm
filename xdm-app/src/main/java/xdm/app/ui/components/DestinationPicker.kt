@@ -133,6 +133,13 @@ class DestinationPicker(
         onChanged()
     }
 
+    /** Uses a one-download destination override without changing the remembered folder preferences. */
+    fun prefillFolder(folder: String) {
+        override = File(folder).absolutePath
+        refillFolders()
+        onChanged()
+    }
+
     /** The file name was edited: a capture re-runs the rules until the user picks a category. */
     fun fileNameChanged(name: String?) {
         fileName = name
