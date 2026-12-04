@@ -33,6 +33,8 @@ pull request, and add tests for new behaviour where practical.
 | Module | What it is |
 |---|---|
 | `xdm-core` | Download engine (HTTP, HLS, DASH, muxing). Pure Kotlin/JVM, JDK 8, **no UI dependencies**. |
+| `xdm-capture` | Media detection (video capture, filters), shared with the Android app. JDK 8, **no UI dependencies**. |
+| `xdm-manager` | Download lifecycle (queue, categories, download list), shared with the Android app. JDK 8, **no UI dependencies**. |
 | `xdm-app` | The desktop app: Swing UI and browser integration. |
 | `browser-extension` | The Chrome and Firefox extensions. |
 
@@ -40,6 +42,8 @@ pull request, and add tests for new behaviour where practical.
 
 - Kotlin sources live in `src/main/java`. Match the style of the code around your change.
 - `xdm-core` must not depend on Swing or app types; it talks to the app through `DownloadHost`.
+  The same goes for `xdm-capture` (through `CaptureHost`) and `xdm-manager` (through `EngineHost`), which also
+  run on Android 7, so no AWT or `java.nio.file` either.
 - All Swing UI changes happen on the Event Dispatch Thread.
 - On-disk formats (config, download lists, `.info`) use numbered tagged fields: add a new number for a
   new field, never reuse or change the type of an existing one.
