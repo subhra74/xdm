@@ -1,5 +1,6 @@
 package xdm.app.ui.components
 
+import xdm.app.AppContext
 import xdm.app.I8N.text
 import xdm.app.ui.screens.moveText
 import xdm.app.ui.screens.retryAtText
@@ -292,10 +293,13 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
                 }
                 prg.isVisible = false
             } else if (ent.status == RecordStatus.READY) {
+                // Its place in the queue, so the user sees which waiting download starts next.
+                val position = AppContext.downloader.queuePosition(ent.id)
+                val label = if (position > 0) text("MSG_WAIT_POS").format(position) else text("MSG_WAIT")
                 prgText = if (ent.progress > 0) {
-                    String.format("%s %d%s", text("MSG_WAIT"), ent.progress, "%")
+                    String.format("%s %d%s", label, ent.progress, "%")
                 } else {
-                    text("MSG_WAIT")
+                    label
                 }
                 prg.isVisible = true
             } else if (ent.status == RecordStatus.ASSEMBLING) {

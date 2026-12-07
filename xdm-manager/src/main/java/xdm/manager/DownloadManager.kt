@@ -139,7 +139,28 @@ interface IDownloadManager {
     /** True while Change folder is moving [id]; it cannot be deleted or resumed meanwhile. */
     fun isMoving(id: Long): Boolean
 
+    /**
+     * Moves the waiting downloads among [ids] within the queue, keeping their order among themselves.
+     * Running and stopped ones are left alone. Nothing starts or stops: only which one starts next changes.
+     */
+    fun moveQueued(ids: Collection<Long>, move: QueueMove)
+
+    /**
+     * Puts [ids] at the front of the queue, so they start before every other waiting download: the
+     * waiting ones in their queue order, then the stopped ones, queued as Resume does, in the order given.
+     * A running one is left alone; nothing running is stopped to make room.
+     */
+    fun downloadNext(ids: Collection<Long>)
+
+    /** [id]'s place in the queue, from 1; 0 when it is not waiting. Takes no lock, so a list row may ask. */
+    fun queuePosition(id: Long): Int
+
+    /** How many downloads are waiting in the queue. Takes no lock. */
+    fun queueLength(): Int
 }
+
+/** Where [IDownloadManager.moveQueued] moves waiting downloads. */
+enum class QueueMove { TOP, UP, DOWN, BOTTOM }
 
 /** Builds the engine task for a persisted download, or returns null if its task info is missing. */
 typealias DownloaderTaskFactory = (type: DownloadType, id: Long, host: DownloadHost) -> DownloaderTask?
@@ -167,6 +188,10 @@ class DownloadManager(
 
     /** Downloads waiting for a free slot. Guarded by its own monitor; only [pumpQueue] starts tasks. */
     private val queue = ArrayDeque<QueueItem>()
+
+    /** Each waiting download's place in [queue], from 1. Rebuilt by [queueChanged]; read without the lock. */
+    @Volatile
+    private var queuePositions: Map<Long, Int> = emptyMap()
     /** Active downloads the user deleted: purged once their task reports it has stopped. */
     private val toDelete: MutableSet<Long> = ConcurrentHashMap.newKeySet()
     /** Of [toDelete], the batches whose downloaded files go too. */
@@ -729,7 +754,7 @@ class DownloadManager(
             it.stop()
             return
         }
-        val removed = synchronized(queue) { queue.removeAll { it.id == id } }
+        val removed = synchronized(queue) { queue.removeAll { it.id == id }.also { if (it) queueChanged() } }
         if (removed) {
             store.getById(id)?.let {
                 it.status = RecordStatus.PAUSED
@@ -739,24 +764,94 @@ class DownloadManager(
     }
 
     override fun resumeDownload(id: Long) {
+        if (queueToResume(id)) pumpQueue()
+    }
+
+    /**
+     * Adds [id] to the end of the queue to resume, shown as waiting; the caller pumps the queue. False when
+     * it is running, being moved, already queued or gone.
+     */
+    private fun queueToResume(id: Long): Boolean {
         activeSessions[id]?.let {
             Logger.info("Attempt made to resume already running download: $id")
-            return
+            return false
         }
 
         if (moving.contains(id)) {
             Logger.info("Download $id is being moved and cannot be resumed yet")
-            return
+            return false
         }
-        store.getById(id)?.let {
-            synchronized(queue) {
-                if (queue.any { q -> q.id == id }) return
-                it.status = RecordStatus.READY
-                store.update(it)
-                ui.downloadUpdated(id)
-                queue.add(QueueItem(id, true))
+        val rec = store.getById(id) ?: return false
+        synchronized(queue) {
+            if (queue.any { q -> q.id == id }) return false
+            rec.status = RecordStatus.READY
+            store.update(rec)
+            ui.downloadUpdated(id)
+            queue.add(QueueItem(id, true))
+        }
+        return true
+    }
+
+    override fun moveQueued(ids: Collection<Long>, move: QueueMove) {
+        val wanted = ids.toHashSet()
+        synchronized(queue) {
+            if (queue.none { it.id in wanted }) return
+            val (picked, rest) = queue.partition { it.id in wanted }
+            val reordered = when (move) {
+                QueueMove.TOP -> picked + rest
+                QueueMove.BOTTOM -> rest + picked
+                QueueMove.UP -> stepUp(queue.toList(), wanted)
+                QueueMove.DOWN -> stepUp(queue.reversed(), wanted).asReversed()
             }
-            pumpQueue()
+            queue.clear()
+            queue.addAll(reordered)
+            queueChanged()
+        }
+    }
+
+    /**
+     * [items] with each wanted one swapped with the one before it, unless that one is wanted too: wanted
+     * items next to each other move up together, and one already first stays there.
+     */
+    private fun stepUp(items: List<QueueItem>, wanted: Set<Long>): List<QueueItem> {
+        val out = items.toMutableList()
+        for (i in 1 until out.size) {
+            if (out[i].id in wanted && out[i - 1].id !in wanted) {
+                val before = out[i - 1]
+                out[i - 1] = out[i]
+                out[i] = before
+            }
+        }
+        return out
+    }
+
+    override fun downloadNext(ids: Collection<Long>) {
+        val wanted = LinkedHashSet(ids)
+        // Stopped ones join at the end first; the move then brings every wanted one to the front.
+        var resumed = false
+        for (id in wanted) {
+            if (store.getById(id)?.status?.isStopped == true && queueToResume(id)) resumed = true
+        }
+        moveQueued(wanted, QueueMove.TOP)
+        // Only when something joined: pumping an empty queue would report every download done.
+        if (resumed) pumpQueue()
+    }
+
+    override fun queuePosition(id: Long): Int = queuePositions[id] ?: 0
+
+    override fun queueLength(): Int = queuePositions.size
+
+    /**
+     * Call with the [queue] lock held after the queue changed: rebuilds [queuePositions] and redraws the
+     * rows whose place moved.
+     */
+    private fun queueChanged() {
+        val old = queuePositions
+        val now = HashMap<Long, Int>(queue.size * 2)
+        queue.forEachIndexed { index, item -> now[item.id] = index + 1 }
+        queuePositions = now
+        for ((id, position) in now) {
+            if (old[id] != position) ui.downloadUpdated(id)
         }
     }
 
@@ -882,7 +977,7 @@ class DownloadManager(
         val wanted = ids.filterTo(HashSet()) { it !in moving }
         // Under the queue lock so a queued download cannot be launched while it is deleted.
         val (removed, running) = synchronized(queue) {
-            queue.removeAll { it.id in wanted && !activeSessions.containsKey(it.id) }
+            if (queue.removeAll { it.id in wanted && !activeSessions.containsKey(it.id) }) queueChanged()
             store.removeWhere { it.id in wanted && !activeSessions.containsKey(it.id) } to
                     wanted.filter { activeSessions.containsKey(it) }
         }
@@ -1799,6 +1894,7 @@ class DownloadManager(
                 val item = queue.removeFirst()
                 if (!launch(item)) markNotStarted(item.id)
             }
+            queueChanged()
             syncKeepAwake()
             if (queue.isEmpty() && activeSessions.isEmpty()) {
                 Logger.info("No pending download")
