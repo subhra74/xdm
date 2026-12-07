@@ -21,6 +21,7 @@ import xdm.manager.EngineConfig
 import java.io.File
 import java.net.Authenticator
 import java.net.Proxy
+import java.util.Calendar
 
 /** How the main download list selects and opens rows (Settings > Appearance). */
 enum class ListSelectionMode(override val id: Int) : StableId {
@@ -172,6 +173,8 @@ interface IAppConfig : EngineConfig {
     var torrentProgressMore: Boolean
     /** The download progress window opens with its segment table (More) shown, as the user last left it. */
     var progressMore: Boolean
+    /** The schedule last confirmed in the scheduler window, offered for the next one; null until then. */
+    var scheduleDefaults: ScheduleDefaults?
     /** The client identity id ([xdm.app.torrent.TorrentClients]); libtorrent's own by default. */
     var torrentClient: String
     override var torrentKeepSession: Boolean
@@ -268,6 +271,7 @@ private const val F_NOTIFIED_UPDATE_VERSION = 55
 private const val F_DETECT_SUBTITLES = 56
 private const val F_SAVE_SUBTITLES_AS_SRT = 57
 private const val F_SAVE_STREAMS_AS_MP4 = 82
+private const val F_SCHEDULE_DEFAULTS = 83
 private const val F_FORCE_IPV4 = 58
 private const val F_COMMAND_RULES = 59
 private const val F_TORRENT_SEED_AFTER_FINISH = 60
@@ -300,6 +304,15 @@ private const val F_COMMAND_RULE = 1
 private const val RULE_EXTENSIONS = 1
 private const val RULE_COMMAND = 2
 private const val RULE_ENABLED = 3
+
+// Inside F_SCHEDULE_DEFAULTS. Days are a bit mask: bit n set for Calendar day constant n.
+private const val SHD_WEEKLY = 1
+private const val SHD_HOUR = 2
+private const val SHD_MINUTE = 3
+private const val SHD_HAS_STOP = 4
+private const val SHD_STOP_HOUR = 5
+private const val SHD_STOP_MINUTE = 6
+private const val SHD_DAYS = 7
 
 // Inside F_CATEGORIES: one F_CATEGORY record per category, in order.
 private const val F_CATEGORY = 1
@@ -476,6 +489,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
     override var torrentSeedTimeLimitMinutes: Int = 0
     override var torrentProgressMore: Boolean = true
     override var progressMore: Boolean = true
+    override var scheduleDefaults: ScheduleDefaults? = null
     override var torrentClient: String = TorrentClients.DEFAULT
     override var torrentKeepSession: Boolean = false
     override var torrentAddTrackers: Boolean = false
@@ -601,6 +615,17 @@ class AppConfig(private val configDir: String) : IAppConfig {
         w.string(F_YTDLP_EXTRA_ARGS, ytDlpExtraArgs)
         w.bool(F_USE_FFMPEG_MUXER, useFfmpegMuxer)
         w.bool(F_PROGRESS_MORE, progressMore)
+        scheduleDefaults?.let { d ->
+            w.message(F_SCHEDULE_DEFAULTS) {
+                bool(SHD_WEEKLY, d.weekly)
+                int(SHD_HOUR, d.hour)
+                int(SHD_MINUTE, d.minute)
+                bool(SHD_HAS_STOP, d.hasStopTime)
+                int(SHD_STOP_HOUR, d.stopHour)
+                int(SHD_STOP_MINUTE, d.stopMinute)
+                int(SHD_DAYS, d.daysOfWeek.fold(0) { mask, day -> mask or (1 shl day) })
+            }
+        }
         w.message(F_COMMAND_RULES) {
             commandRules.forEach { rule ->
                 message(F_COMMAND_RULE) {
@@ -723,6 +748,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
                 F_YTDLP_EXTRA_ARGS -> ytDlpExtraArgs = r.string()
                 F_USE_FFMPEG_MUXER -> useFfmpegMuxer = r.bool()
                 F_PROGRESS_MORE -> progressMore = r.bool()
+                F_SCHEDULE_DEFAULTS -> scheduleDefaults = readScheduleDefaults(r.message())
                 else -> unknown.raw(r.rawField())
             }
         }
@@ -730,6 +756,31 @@ class AppConfig(private val configDir: String) : IAppConfig {
         noneFolder = none
         categories = cats ?: DownloadCategory.defaults(defaultDownloadFolder)
         unknownFields = unknown.toByteArray()
+    }
+
+    private fun readScheduleDefaults(r: TagReader): ScheduleDefaults {
+        var weekly = false
+        var hour = 0
+        var minute = 0
+        var hasStop = false
+        var stopHour = 0
+        var stopMinute = 0
+        var days = 0
+        while (true) {
+            when (r.next()) {
+                -1 -> break
+                SHD_WEEKLY -> weekly = r.bool()
+                SHD_HOUR -> hour = r.int().coerceIn(0, 23)
+                SHD_MINUTE -> minute = r.int().coerceIn(0, 59)
+                SHD_HAS_STOP -> hasStop = r.bool()
+                SHD_STOP_HOUR -> stopHour = r.int().coerceIn(0, 23)
+                SHD_STOP_MINUTE -> stopMinute = r.int().coerceIn(0, 59)
+                SHD_DAYS -> days = r.int()
+                else -> r.skip()
+            }
+        }
+        val daysOfWeek = (Calendar.SUNDAY..Calendar.SATURDAY).filter { days and (1 shl it) != 0 }.toSet()
+        return ScheduleDefaults(weekly, hour, minute, hasStop, stopHour, stopMinute, daysOfWeek)
     }
 
     private fun readCommandRules(r: TagReader): List<CommandRule> {
