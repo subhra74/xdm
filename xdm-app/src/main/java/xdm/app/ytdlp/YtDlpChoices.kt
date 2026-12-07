@@ -1,6 +1,7 @@
 package xdm.app.ytdlp
 
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import xdm.app.AppContext
 import xdm.core.downloaders.DashDownloadTaskInfo
 import xdm.core.downloaders.ExtractorSource
 import xdm.core.downloaders.HlsDownloadTaskInfo
@@ -8,8 +9,11 @@ import xdm.core.downloaders.HttpDownloadTaskInfo
 import xdm.core.downloaders.web.streaming.manifest.dash.DashSegment
 import xdm.core.media.muxer.MuxContainer
 import xdm.core.network.http.HeaderMap
+import xdm.core.network.http.Range
+import xdm.core.network.http.impl.HttpClientImpl
 import xdm.core.util.CoreUtils
 import xdm.core.util.FileUtils
+import xdm.core.util.Logger
 import java.util.Locale
 
 /** A row of the Video download quality list. */
@@ -144,6 +148,53 @@ object YtDlpChoices {
         "H.264" -> 0; "VP9" -> 1; "H.265" -> 2; "AV1" -> 3; else -> 4
     }
 
+    /**
+     * The choice a playlist's settings ([want]) give for one video, from the same list the single
+     * video page shows ([of]); null when the video has nothing of that kind (no audio-only format).
+     *
+     * Video: the highest at or below [PlaylistWant.maxHeight] in the wanted container; else the
+     * highest at or below it in any container; else (all are higher) the lowest, in the wanted
+     * container when there is one. Ties as [of] orders them: higher frame rate, then H.264 first.
+     * A page with no video at all gives its audio. Audio: the same by bitrate.
+     */
+    fun pick(info: YtInfo, want: PlaylistWant): PlaylistPick? {
+        if (info.isLive) return null
+        val all = of(info)
+        // Every audio format, not only the best of each kind that [of] lists, so a lower bitrate can be had.
+        val audio = info.formats.filter { it.supported && !it.hasVideo && it.hasAudio }
+            .map { VideoChoice.Single(it, singleContainer(it)) }
+        val candidates = if (want.audioOnly) audio
+        else all.filter { !it.audioOnly }.ifEmpty { audio }
+        if (candidates.isEmpty()) return null
+        val ordered = if (want.audioOnly || candidates.all { it.audioOnly }) {
+            candidates.sortedByDescending { bitrate(it.formats[0]) }
+        } else {
+            // Stable: a merged pair stays before a single file of the same height, as in [of].
+            candidates.sortedWith(compareByDescending<VideoChoice> { shortSide(it) }
+                .thenByDescending { c -> c.formats.any { it.hasVideo && highFps(it) } }
+                .thenBy { c -> codecRank(c.formats.firstOrNull { it.hasVideo }?.vcodec) })
+        }
+        val limit = if (want.audioOnly) want.maxKbps else want.maxHeight
+        fun level(c: VideoChoice): Int = if (want.audioOnly) bitrate(c.formats[0]).toInt() else shortSide(c)
+        // Unknown height or bitrate (0) is taken as within the limit.
+        fun within(c: VideoChoice) = limit == null || level(c) <= limit
+        fun inContainer(c: VideoChoice) = want.container == null || c.container == want.container
+
+        ordered.firstOrNull { inContainer(it) && within(it) }?.let {
+            return PlaylistPick(it, if (limit != null && level(it) in 1 until limit) PlaylistPick.Note.LOWER else null)
+        }
+        ordered.firstOrNull { within(it) }?.let { return PlaylistPick(it, PlaylistPick.Note.OTHER_CONTAINER) }
+        val lowest = ordered.lastOrNull { inContainer(it) } ?: ordered.last()
+        return PlaylistPick(lowest, if (inContainer(lowest)) PlaylistPick.Note.HIGHER else PlaylistPick.Note.OTHER_CONTAINER)
+    }
+
+    /** The resolution a ladder step means: the short side, so a portrait 1080x1920 video is 1080p. */
+    private fun shortSide(c: VideoChoice): Int {
+        val v = c.formats.firstOrNull { it.hasVideo } ?: return 0
+        val h = v.height ?: return 0
+        return v.width?.takeIf { it > 0 }?.let { minOf(it, h) } ?: h
+    }
+
     /** The name of the file a choice is saved as: the page title with the container's extension. */
     fun fileName(info: YtInfo, choice: VideoChoice): String =
         FileUtils.sanitizeFileName("${info.title.take(150).trim()}.${choice.container}") ?: "video.${choice.container}"
@@ -171,6 +222,24 @@ internal fun codecName(codec: String?): String? {
         c.startsWith("ec-3") || c == "eac3" -> "E-AC-3"
         c.startsWith("flac") -> "FLAC"
         else -> codec.substringBefore('.')
+    }
+}
+
+/**
+ * A playlist's settings: video or audio, the container wanted (`mp4`, `mkv`, `m4a`, `opus`; null for
+ * any) and the highest quality wanted (null for the best there is).
+ */
+data class PlaylistWant(val audioOnly: Boolean, val container: String?, val maxHeight: Int?, val maxKbps: Int?)
+
+/** What [YtDlpChoices.pick] chose, and [note] when it is not exactly what was asked for. */
+data class PlaylistPick(val choice: VideoChoice, val note: Note?) {
+    enum class Note {
+        /** Nothing at the wanted quality: the nearest lower one. */
+        LOWER,
+        /** Everything is above the wanted quality: the lowest there is. */
+        HIGHER,
+        /** Nothing in the wanted container: saved in another one. */
+        OTHER_CONTAINER,
     }
 }
 
@@ -232,6 +301,33 @@ object YtDlpTasks {
                     pieces(it, sizes[it.id])
                 }
             }
+        }
+    }
+
+    /** The total size from a one-byte range request (`Content-Range: bytes 0-0/<total>`). */
+    fun probeSize(f: YtFormat): Long? {
+        val c = AppContext.config
+        val client = HttpClientImpl(1, c.toProxy(), readTimeoutSeconds = 20, proxyUser = c.proxyUser, proxyPassword = c.proxyPass)
+        return try {
+            client.getResponse(f.url!!, headerMap(f.headers), f.cookieHeader, Range(0, 0)).getOrNull()?.use { r ->
+                r.getHeader("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+                    ?: r.contentLength?.takeIf { r.statusCode == 200 && it > 0 }
+            }
+        } catch (e: Exception) {
+            Logger.info("ytdlp", "Size probe failed for format ${f.id}: $e")
+            null
+        } finally {
+            client.close()
+        }
+    }
+
+    /** Adds [task] to the download list and starts it (or queues it, as the queue settings say). */
+    fun start(task: YtDlpTask) {
+        val downloader = AppContext.downloader
+        when (task) {
+            is YtDlpTask.Http -> downloader.startHttpDownload(task.task)
+            is YtDlpTask.Hls -> downloader.startHlsDownload(task.task)
+            is YtDlpTask.Dash -> downloader.startDashDownload(task.task)
         }
     }
 
