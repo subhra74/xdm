@@ -175,8 +175,10 @@ fun offerMacNotificationSettings(parent: Component?) {
 /** Builds a menu-bar friendly monochrome tray icon for macOS. */
 private fun createMacTrayImage(tray: SystemTray): Image {
     val baseSize = tray.trayIconSize.height.takeIf { it > 0 } ?: 22
-    // Render at 2x for crisp results on Retina displays; auto-size fits it to the bar.
-    val raw = trayMacImage(baseSize * 2)
+    // Render at 2x for crisp results on Retina displays. A 2 px frame there is 1 pt, the line weight of
+    // the system's own menu-bar icons. macOS draws the image at the full bar height (22 pt for a 20 pt
+    // trayIconSize), so the box takes 64% of it: about 14 pt on screen, the size of the system's icons.
+    val raw = trayGlyphImage(baseSize * 2, frame = 2, box = 0.64)
     val color = if (SystemTheme.isDark() == true) Color.WHITE else Color(0x26, 0x26, 0x26)
     return tintByAlpha(raw, color)
 }

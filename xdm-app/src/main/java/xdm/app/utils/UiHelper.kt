@@ -4,6 +4,7 @@ import com.formdev.flatlaf.util.UIScale
 import xdm.app.AppContext
 import xdm.app.OS
 import xdm.app.ui.screens.AppWindow
+import java.awt.Color
 import java.awt.Component
 import java.awt.Container
 import java.awt.Dimension
@@ -13,6 +14,10 @@ import java.awt.GridBagConstraints
 import java.awt.Image
 import java.awt.Insets
 import java.awt.RenderingHints
+import java.awt.geom.AffineTransform
+import java.awt.geom.Area
+import java.awt.geom.Path2D
+import java.awt.geom.RoundRectangle2D
 import java.awt.image.BaseMultiResolutionImage
 import java.awt.image.BufferedImage
 import java.io.IOException
@@ -115,8 +120,43 @@ fun logoIcon(size: Int): ImageIcon {
     return ImageIcon(BaseMultiResolutionImage(*variants.toTypedArray()))
 }
 
-/** The monochrome macOS tray glyph (black on transparent) at [size] px. */
-fun trayMacImage(size: Int): BufferedImage = scaleImage(loadImage("/images/xdm-tray-mac-88.png"), size, size)
+/**
+ * The monochrome tray glyph (black on transparent) at [size] px: a rounded box with a down arrow. Same
+ * shapes as the Linux tray icon, packaging/icons/xdm-tray-symbolic.svg: change both. That one is on a
+ * 16-unit grid with the box from 2 to 14; here the box takes [box] of the image, centred, and the arrow
+ * scales with it. The frame is [frame] px wide and sits on whole pixels, so it stays a sharp line at any
+ * size (2 px is 1 pt on a Retina menu bar).
+ */
+fun trayGlyphImage(size: Int, frame: Int, box: Double = 0.75): BufferedImage {
+    val inset = Math.round(size * (1 - box) / 2).toDouble().coerceAtLeast(1.0)
+    val side = size - 2 * inset
+    // One unit of the SVG's grid, where the box is 12 units wide.
+    val unit = side / 12
+    val radius = 2.5 * unit
+    val innerRadius = (radius - frame).coerceAtLeast(0.0)
+    val glyph = Area(RoundRectangle2D.Double(inset, inset, side, side, 2 * radius, 2 * radius)).apply {
+        subtract(Area(RoundRectangle2D.Double(
+            inset + frame, inset + frame, side - 2 * frame, side - 2 * frame, 2 * innerRadius, 2 * innerRadius
+        )))
+        // The SVG's arrow, moved so its box corner (2, 2) lands on (inset, inset).
+        val toImage = AffineTransform().apply {
+            translate(inset - 2 * unit, inset - 2 * unit)
+            scale(unit, unit)
+        }
+        add(Area(Path2D.Double().apply {
+            moveTo(6.5, 5.0); lineTo(9.5, 5.0); lineTo(9.5, 7.25); lineTo(11.75, 7.25)
+            lineTo(8.0, 11.0); lineTo(4.25, 7.25); lineTo(6.5, 7.25); closePath()
+        }).createTransformedArea(toImage))
+    }
+    val image = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+    val g = image.createGraphics()
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+    g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
+    g.color = Color.BLACK
+    g.fill(glyph)
+    g.dispose()
+    return image
+}
 
 /** Gives every component the preferred size of the widest and tallest one among them. */
 fun sameWidth(vararg components: Component) {

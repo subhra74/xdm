@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- The Linux tray icon, the same shapes as the macOS menu-bar icon (trayGlyphImage in UiHelper.kt:
+       change both), as a one-colour icon the panel recolours. KDE Plasma swaps the ColorScheme-Text colour
+       for its panel text colour; GTK and GNOME recolour it because the installed name ends in -symbolic.
+       Filled paths only: GTK's symbolic recolouring sets the fill of every shape, so a stroked outline
+       would come out solid. The box leaves a margin like the system's status icons, and its frame sits on
+       whole pixels (2 to 3, 13 to 14) so it is a sharp 1 px line at 16 px; xdm-tray-symbolic-22.svg and
+       -24.svg are the same icon redrawn for those sizes. -->
+  <style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style>
+  <path class="ColorScheme-Text" style="fill:currentColor" fill-rule="evenodd"
+        d="M4.5 2H11.5A2.5 2.5 0 0 1 14 4.5V11.5A2.5 2.5 0 0 1 11.5 14H4.5A2.5 2.5 0 0 1 2 11.5V4.5A2.5 2.5 0 0 1 4.5 2Z
+           M4.5 3A1.5 1.5 0 0 0 3 4.5V11.5A1.5 1.5 0 0 0 4.5 13H11.5A1.5 1.5 0 0 0 13 11.5V4.5A1.5 1.5 0 0 0 11.5 3Z
+           M6.5 5H9.5V7.25H11.75L8 11L4.25 7.25H6.5Z"/>
+</svg>

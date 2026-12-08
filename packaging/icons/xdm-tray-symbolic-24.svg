@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- The 24 px copy of xdm-tray-symbolic.svg, drawn on a 24-pixel grid so the 1 px frame and the arrow's
+       stem sit on whole pixels (the 16-unit drawing scaled to 24 px blurs them). Panels pick it at 24 px. -->
+  <style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style>
+  <path class="ColorScheme-Text" style="fill:currentColor" fill-rule="evenodd"
+        d="M7 4H17A3 3 0 0 1 20 7V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V7A3 3 0 0 1 7 4Z
+           M7 5A2 2 0 0 0 5 7V17A2 2 0 0 0 7 19H17A2 2 0 0 0 19 17V7A2 2 0 0 0 17 5Z
+           M10 8H14V11H17L12 16L7 11H10Z"/>
+</svg>
