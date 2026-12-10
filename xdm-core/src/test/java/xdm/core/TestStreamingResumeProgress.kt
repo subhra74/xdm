@@ -4,6 +4,7 @@
 
 package xdm.core
 
+import com.sun.net.httpserver.HttpServer
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.BeforeEach
@@ -15,6 +16,7 @@ import xdm.core.downloaders.web.streaming.downloader.StreamingChunkRetriever
 import xdm.core.network.http.impl.HttpClientImpl
 import java.io.File
 import java.io.RandomAccessFile
+import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -104,5 +106,61 @@ class TestStreamingResumeProgress {
 
         assertEquals(ChunkStatus.Finished, piece.status.get())
         assertEquals(total.toLong(), piece.length.get())
+    }
+
+    /** Serves [body] at /seg, answering 416 to any request with a Range header; records each request's Range. */
+    private fun rangeDenyingServer(body: ByteArray, ranges: MutableList<String?>): HttpServer =
+        HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/seg") { ex ->
+                val range = ex.requestHeaders.getFirst("Range")
+                synchronized(ranges) { ranges.add(range) }
+                if (range != null) {
+                    ex.responseHeaders.add("X-Vod-Deny", "range")
+                    ex.sendResponseHeaders(416, -1)
+                } else {
+                    ex.sendResponseHeaders(200, body.size.toLong())
+                    ex.responseBody.use { it.write(body) }
+                }
+                ex.close()
+            }
+            start()
+        }
+
+    @Test
+    fun `fresh segment is asked for without a Range header`() {
+        val body = ByteArray(total) { (it % 251).toByte() }
+        val ranges = mutableListOf<String?>()
+        val srv = rangeDenyingServer(body, ranges)
+        try {
+            val tempFile = File(root, "deny-fresh.part")
+            val piece = chunk("http://127.0.0.1:${srv.address.port}/seg", 0)
+            run(piece, tempFile)
+
+            assertEquals(listOf<String?>(null), ranges, "a fresh whole segment must send no Range")
+            assertEquals(ChunkStatus.Finished, piece.status.get(), "segment must finish")
+            assertEquals(body.toList(), tempFile.readBytes().toList(), "the file must match the source")
+        } finally {
+            srv.stop(0)
+        }
+    }
+
+    @Test
+    fun `resumed segment starts over without Range when the server refuses ranges`() {
+        val body = ByteArray(total) { (it % 251).toByte() }
+        val ranges = mutableListOf<String?>()
+        val srv = rangeDenyingServer(body, ranges)
+        try {
+            val tempFile = File(root, "deny-resume.part")
+            tempFile.writeBytes(body.copyOf(alreadyOnDisk))
+            val piece = chunk("http://127.0.0.1:${srv.address.port}/seg", alreadyOnDisk.toLong())
+            run(piece, tempFile)
+
+            assertEquals(listOf("bytes=$alreadyOnDisk-", null), ranges, "resume, then the whole segment without Range")
+            assertEquals(ChunkStatus.Finished, piece.status.get(), "segment must finish")
+            assertEquals(total.toLong(), piece.downloaded.get(), "downloaded must be the whole segment")
+            assertEquals(body.toList(), tempFile.readBytes().toList(), "the file must match the source")
+        } finally {
+            srv.stop(0)
+        }
     }
 }
