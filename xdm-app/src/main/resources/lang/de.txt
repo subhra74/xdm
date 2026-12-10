@@ -263,7 +263,6 @@ SHOW_DWN_PRG_SUB=Öffnet für jeden gestarteten Download ein Fenster.
 LBL_START_AUTO_SUB=Bestätigungsdialog bei erfassten Downloads überspringen.
 LBL_OVERWRITE_EXISTING_SUB=Gleichnamige Datei ersetzen statt eine Nummer anzuhängen.
 LBL_ON_COMPLETE_SUB=Wird nach Abschluss des Downloads angezeigt.
-MSG_SPEED_LIMIT_SUB=Gilt für alle Downloads zusammen.
 MSG_SPEED_LIMIT_VALUE=Höchstgeschwindigkeit
 MSG_SPEED_LIMIT_UNIT=KB/s
 MSG_MAX_DOWNLOAD_SUB=Wie viele Downloads gleichzeitig laufen. Der Rest wartet in der Warteschlange.

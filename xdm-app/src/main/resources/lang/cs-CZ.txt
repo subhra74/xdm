@@ -267,7 +267,6 @@ SHOW_DWN_PRG_SUB=Otevře okno pro každé zahájené stahování.
 LBL_START_AUTO_SUB=Při zachycení stahování přeskočit potvrzovací dialog.
 LBL_OVERWRITE_EXISTING_SUB=Nahradit soubor se stejným názvem místo přidání čísla.
 LBL_ON_COMPLETE_SUB=Zobrazí se po dokončení stahování.
-MSG_SPEED_LIMIT_SUB=Platí pro všechna stahování dohromady.
 MSG_SPEED_LIMIT_VALUE=Maximální rychlost
 MSG_SPEED_LIMIT_UNIT=KB/s
 MSG_MAX_DOWNLOAD_SUB=Kolik stahování běží současně. Ostatní čekají ve frontě.

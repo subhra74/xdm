@@ -267,7 +267,6 @@ SHOW_DWN_PRG_SUB=Mở một cửa sổ cho mỗi lượt tải bạn bắt đầ
 LBL_START_AUTO_SUB=Bỏ qua hộp thoại xác nhận khi bắt được lượt tải.
 LBL_OVERWRITE_EXISTING_SUB=Thay thế tệp cùng tên thay vì thêm số vào tên.
 LBL_ON_COMPLETE_SUB=Hiện khi tải xong.
-MSG_SPEED_LIMIT_SUB=Áp dụng chung cho mọi lượt tải.
 MSG_SPEED_LIMIT_VALUE=Tốc độ tối đa
 MSG_SPEED_LIMIT_UNIT=KB/s
 MSG_MAX_DOWNLOAD_SUB=Số lượt tải chạy cùng lúc. Số còn lại chờ trong hàng đợi.

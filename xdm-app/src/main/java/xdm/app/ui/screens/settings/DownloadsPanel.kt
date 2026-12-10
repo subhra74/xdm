@@ -44,7 +44,7 @@ class DownloadsPanel : SettingsPanel() {
         add(
             settingsSection(
                 I8N.text("SETTINGS_SEC_SPEED"),
-                settingsRow(I8N.text("MSG_SPEED_LIMIT"), I8N.text("MSG_SPEED_LIMIT_SUB"), tglSpeedLimiter),
+                settingsRow(I8N.text("MSG_SPEED_LIMIT"), I8N.text("MSG_SPEED_LIMIT_EACH_SUB"), tglSpeedLimiter),
                 settingsRow(
                     I8N.text("MSG_SPEED_LIMIT_VALUE"),
                     null,

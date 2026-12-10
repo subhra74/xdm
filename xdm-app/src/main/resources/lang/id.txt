@@ -267,7 +267,6 @@ SHOW_DWN_PRG_SUB=Membuka jendela untuk setiap unduhan yang dimulai.
 LBL_START_AUTO_SUB=Lewati dialog konfirmasi saat unduhan ditangkap.
 LBL_OVERWRITE_EXISTING_SUB=Ganti file bernama sama alih-alih menambahkan angka.
 LBL_ON_COMPLETE_SUB=Ditampilkan saat unduhan selesai.
-MSG_SPEED_LIMIT_SUB=Berlaku untuk semua unduhan sekaligus.
 MSG_SPEED_LIMIT_VALUE=Kecepatan maksimum
 MSG_SPEED_LIMIT_UNIT=KB/s
 MSG_MAX_DOWNLOAD_SUB=Berapa unduhan berjalan bersamaan. Sisanya menunggu di antrean.

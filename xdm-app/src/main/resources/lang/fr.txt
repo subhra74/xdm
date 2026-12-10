@@ -267,7 +267,6 @@ SHOW_DWN_PRG_SUB=Ouvre une fenêtre pour chaque téléchargement lancé.
 LBL_START_AUTO_SUB=Ignore la boîte de confirmation quand un téléchargement est capturé.
 LBL_OVERWRITE_EXISTING_SUB=Remplace un fichier du même nom au lieu d'ajouter un numéro.
 LBL_ON_COMPLETE_SUB=Affiché à la fin du téléchargement.
-MSG_SPEED_LIMIT_SUB=S'applique à l'ensemble des téléchargements.
 MSG_SPEED_LIMIT_VALUE=Vitesse maximale
 MSG_SPEED_LIMIT_UNIT=Ko/s
 MSG_MAX_DOWNLOAD_SUB=Nombre de téléchargements simultanés. Les autres attendent dans la file.

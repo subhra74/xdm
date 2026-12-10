@@ -263,7 +263,6 @@ SHOW_DWN_PRG_SUB=يفتح نافذة لكل تنزيل تبدؤه.
 LBL_START_AUTO_SUB=تخطي نافذة التأكيد عند التقاط تنزيل.
 LBL_OVERWRITE_EXISTING_SUB=استبدال الملف ذي الاسم نفسه بدلاً من إضافة رقم إليه.
 LBL_ON_COMPLETE_SUB=يظهر عند انتهاء التنزيل.
-MSG_SPEED_LIMIT_SUB=يسري على كل التنزيلات معاً.
 MSG_SPEED_LIMIT_VALUE=السرعة القصوى
 MSG_SPEED_LIMIT_UNIT=ك.ب/ث
 MSG_MAX_DOWNLOAD_SUB=عدد التنزيلات التي تعمل معاً. ينتظر الباقي في الطابور.

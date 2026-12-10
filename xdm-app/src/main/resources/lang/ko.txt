@@ -314,7 +314,6 @@ SHOW_DWN_PRG_SUB=다운로드를 시작할 때마다 별도의 창을 엽니다.
 LBL_START_AUTO_SUB=다운로드가 감지될 때 확인 대화 상자를 표시하지 않습니다.
 LBL_OVERWRITE_EXISTING_SUB=파일 이름 뒤에 숫자를 추가하는 대신, 동일한 이름의 파일을 덮어씁니다.
 LBL_ON_COMPLETE_SUB=다운로드가 완료되면 표시됩니다.
-MSG_SPEED_LIMIT_SUB=모든 다운로드에 일괄적으로 적용됩니다.
 MSG_SPEED_LIMIT_VALUE=최대 속도
 MSG_SPEED_LIMIT_UNIT=KB/초
 MSG_MAX_DOWNLOAD_SUB=동시에 진행할 다운로드 개수입니다. 나머지 항목은 대기열에서 기다립니다.
