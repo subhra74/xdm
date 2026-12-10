@@ -86,6 +86,18 @@ class DownloadManagerStoreTest {
     }
 
     @Test
+    fun `a download's own speed limit is kept on its record`() {
+        dm.startHttpDownload(httpTask(4), runNow = false)
+        assertNull(dm.speedLimitOf(4), "follows the global limit at first")
+        dm.setSpeedLimit(4, 120)
+        assertEquals(120, store.getById(4)?.speedLimit, "own limit")
+        dm.setSpeedLimit(4, 0)
+        assertEquals(0, dm.speedLimitOf(4), "no limit")
+        dm.setSpeedLimit(4, null)
+        assertNull(dm.speedLimitOf(4), "back to the global limit")
+    }
+
+    @Test
     fun `nothing queued means no wake lock`() {
         dm.startHttpDownload(httpTask(3), runNow = false)
         assertFalse(dm.hasPendingDownloads(), "a paused download is not pending")

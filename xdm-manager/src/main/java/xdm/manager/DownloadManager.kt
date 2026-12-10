@@ -214,6 +214,12 @@ class DownloadManager(
     private val moving: MutableSet<Long> = ConcurrentHashMap.newKeySet()
     private val activeSessions = ConcurrentHashMap<Long, DownloaderTask>()
 
+    /**
+     * Each download's own speed limit ([DbRecord.speedLimit]) while it may run: 0 none, more KB/s; absent follows
+     * the global setting. Read by the tasks on every block of data, so kept here rather than behind the store's lock.
+     */
+    private val ownLimits = ConcurrentHashMap<Long, Int>()
+
     /** The BitTorrent session, started when the first torrent runs (or [TorrentService.warmUp]). */
     val torrents = TorrentService(
         configDir,
@@ -877,32 +883,60 @@ class DownloadManager(
     private fun muxerFor(extractor: ExtractorSource?): Muxer =
         hooks.muxerFor(extractor) ?: TransmuxingMuxer(configDir)
 
+    /** The config [id]'s task sees: the global one with [id]'s own speed limit, when it has one, in its place. */
+    private fun speedConfig(id: Long) = DownloadSpeedConfig(config) { ownLimits[id] }
+
+    /** [id]'s own torrent download limit in bytes per second, 0 for none (the session's limit still applies). */
+    private fun torrentOwnLimit(id: Long): Int = (ownLimits[id] ?: 0).coerceIn(0, Int.MAX_VALUE / 1024) * 1024
+
+    /**
+     * Sets [id]'s own speed limit: null follows the global setting, 0 is no limit even under a global one, more
+     * is KB/s. Saved with the download and applied at once while it runs. Any thread.
+     */
+    fun setSpeedLimit(id: Long, kbps: Int?) {
+        val limit = kbps?.coerceAtLeast(0)
+        val rec = synchronized(store) {
+            val rec = store.getById(id) ?: return
+            rec.speedLimit = limit
+            store.update(rec)
+            rec
+        }
+        if (limit == null) ownLimits.remove(id) else ownLimits[id] = limit
+        if (rec.downloadType == DownloadType.Torrent && activeSessions.containsKey(id)) {
+            taskInfoDB.getTorrentTask(id)?.let { torrents.setDownloadLimit(it.key, torrentOwnLimit(id)) }
+        }
+        ui.downloadUpdated(id)
+    }
+
+    /** [id]'s own speed limit as [setSpeedLimit] takes it; null when it follows the global setting. */
+    fun speedLimitOf(id: Long): Int? = store.getById(id)?.speedLimit
+
     /** The real engine task for [type], built from its persisted task info. */
     private fun createTask(type: DownloadType, id: Long, host: DownloadHost): DownloaderTask? = when (type) {
         DownloadType.Http -> taskInfoDB.getHttpTask(id)?.let {
-            HttpDownloaderTask(it, host, newHttpClient(id), configDir, config)
+            HttpDownloaderTask(it, host, newHttpClient(id), configDir, speedConfig(id))
         }
 
         DownloadType.Hls -> taskInfoDB.getHlsTask(id)?.let {
             HlsDownloaderTask(
                 taskInfo = it, http = newHttpClient(id), muxer = muxerFor(it.extractor),
-                host = host, configDir = configDir, config = config
+                host = host, configDir = configDir, config = speedConfig(id)
             )
         }
 
         DownloadType.Dash -> taskInfoDB.getDashTask(id)?.let {
             DashDownloaderTask(
                 taskInfo = it, http = newHttpClient(id), muxer = muxerFor(it.extractor),
-                host = host, configDir = configDir, config = config
+                host = host, configDir = configDir, config = speedConfig(id)
             )
         }
 
         DownloadType.Batch -> taskInfoDB.getBatchTask(id)?.let {
-            BatchDownloaderTask(it, newHttpClient(id), host, configDir, config) { muxerFor(null) }
+            BatchDownloaderTask(it, newHttpClient(id), host, configDir, speedConfig(id)) { muxerFor(null) }
         }
 
         DownloadType.Torrent -> taskInfoDB.getTorrentTask(id)?.let {
-            TorrentDownloaderTask(it, host, torrents, taskInfoDB) { taskId, key ->
+            TorrentDownloaderTask(it, host, torrents, taskInfoDB, { torrentOwnLimit(id) }) { taskId, key ->
                 // A download deleted while it ran is not seeded.
                 if (config.torrentSeedAfterFinish && taskId !in toDelete) {
                     seeder.adopt(taskId, key)
@@ -924,6 +958,7 @@ class DownloadManager(
         moveCancelled.remove(id)
         return try {
             val rec = store.getById(id) ?: return false
+            rec.speedLimit?.let { ownLimits[id] = it } ?: ownLimits.remove(id)
             val controller = taskFactory(rec.downloadType, id, downloadHost) ?: run {
                 Logger.error("XDM", "Task info missing for download $id")
                 return false

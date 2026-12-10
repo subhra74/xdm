@@ -82,6 +82,8 @@ class StoredFormatTest {
         id = id, size = 100, downloaded = 50, progress = 50, date = 1_700_000_000_000 + id,
         fileName = "file$id.bin", eta = 0, speed = 0f, selected = false, status = status,
         downloadType = type, categoryId = if (id % 2 == 0L) "CAT_VIDEOS" else null,
+        // Follows the global limit, no limit, its own limit.
+        speedLimit = when (id % 3) { 1L -> null; 2L -> 0; else -> 250 },
     )
 
     @Test

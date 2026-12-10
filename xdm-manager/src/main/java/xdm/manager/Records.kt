@@ -74,6 +74,12 @@ data class DbRecord(
      * (see [DownloadStatusInfo.ProgressInfo.retryAt]); 0 otherwise. Not persisted.
      */
     var retryAt: Long = 0,
+    /**
+     * This download's own speed limit, set from its progress window: null follows the global setting, 0 is no
+     * limit (even when a global one is on), more is KB/s. A torrent's own limit sits under the session's limit,
+     * which still caps every torrent together. Persisted.
+     */
+    var speedLimit: Int? = null,
 )
 
 data class QueueItem(val id: Long, val resume: Boolean)
