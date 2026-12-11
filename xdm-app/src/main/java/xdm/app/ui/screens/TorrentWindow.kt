@@ -1,6 +1,7 @@
 package xdm.app.ui.screens
 
 import xdm.app.AppContext
+import xdm.app.I8N
 import xdm.app.I8N.text
 import xdm.app.torrent.PeerText
 import xdm.app.torrent.PieceBar
@@ -46,7 +47,6 @@ import java.awt.Rectangle
 import java.awt.Window
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
-import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.Box
@@ -292,14 +292,14 @@ class TorrentTabs(private val id: Long, private val compact: Boolean, private va
             set("TW_SPEED", if (s != null) "↓ ${size(s.downloadRate.toLong())}/s   ↑ ${size(s.uploadRate.toLong())}/s" else null)
             set("TW_TIME_LEFT", if (s != null && rec.status == RecordStatus.DOWNLOADING && rec.eta > 0) toLongEta(rec.eta) else null)
             set("TW_UPLOADED", s?.let {
-                "${size(it.allTimeUpload)}   (" + String.format(Locale.ROOT, text("TORRENT_RATIO"), ratio(it.allTimeUpload, it.allTimeDownload)) + ")"
+                "${size(it.allTimeUpload)}   (" + formatTorrentRatio(ratio(it.allTimeUpload, it.allTimeDownload)) + ")"
             })
             set("TW_PEERS_ROW", s?.let {
                 val swarm = if (it.incomplete >= 0 || it.complete >= 0)
                     "   ·   " + String.format(text("TW_SWARM"), maxOf(it.complete, 0), maxOf(it.incomplete, 0)) else ""
                 String.format(text("TW_CONNECTED"), it.peers, it.seeds) + swarm
             })
-            set("TW_AVAILABILITY", s?.availabilityMilli?.takeIf { it >= 0 }?.let { String.format(Locale.ROOT, "%.2f", it / 1000f) })
+            set("TW_AVAILABILITY", s?.availabilityMilli?.takeIf { it >= 0 }?.let(::formatTorrentAvailability))
             set("TW_PIECES", info?.let {
                 val have = s?.piecesDone ?: if (rec.status == RecordStatus.FINISHED) it.numPieces else null
                 (if (have != null) "$have / " else "") + "${it.numPieces} × ${size(it.pieceLength.toLong())}"
@@ -475,6 +475,12 @@ fun torrentStatusText(rec: DbRecord): String = when {
 private fun size(bytes: Long) = formatSize(bytes.coerceAtLeast(0).toDouble())
 
 private fun ratio(up: Long, down: Long) = if (down > 0) up.toFloat() / down else 0f
+
+internal fun formatTorrentRatio(ratio: Float, template: String = text("TORRENT_RATIO")): String =
+    String.format(I8N.formatLocale, template, ratio)
+
+internal fun formatTorrentAvailability(availabilityMilli: Int): String =
+    String.format(I8N.formatLocale, "%.2f", availabilityMilli / 1000f)
 
 /**
  * Properties of a torrent: name, status and piece map over the tabs; Pause/Resume and Start/Stop seeding.
@@ -691,7 +697,7 @@ class TorrentProgressWindow(private val id: Long) : JFrame() {
         val seeds = s?.seeds ?: rec.torrent?.seeds
         lblPeers.text = if (peers != null) String.format(text("TW_PEERS_SEEDS"), peers, seeds ?: 0) else "---"
         lblRight.text = when {
-            seeding -> String.format(Locale.ROOT, text("TORRENT_RATIO"),
+            seeding -> formatTorrentRatio(
                 s?.let { ratio(it.allTimeUpload, it.allTimeDownload) } ?: rec.torrent?.ratio ?: 0f)
             rec.status == RecordStatus.DOWNLOADING && rec.eta > 0 -> toLongEta(rec.eta) + " left"
             else -> "---"
