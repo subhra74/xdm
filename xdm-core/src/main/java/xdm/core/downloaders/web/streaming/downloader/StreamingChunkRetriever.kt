@@ -63,7 +63,10 @@ class StreamingChunkRetriever(
                 // single-file byte-range segment. A null byteRange means "whole resource".
                 val (offset, absEnd) = piece.byteRange?.let { (off, len) -> off to (off + len - 1) }
                     ?: (0L to null)
-                val realRange = Range(offset + if (fromStart) 0 else downloadedBefore, absEnd)
+                val start = offset + if (fromStart) 0 else downloadedBefore
+                // A whole segment from its first byte goes without a Range header, as a player asks for it:
+                // some CDNs answer 416 to any Range on segments, even bytes=0-.
+                val realRange = if (piece.byteRange == null && start == 0L) null else Range(start, absEnd)
                 val decision: RetryDecision = try {
                     httpClient.getResponse(piece.url, headers, cookie, realRange).getOrThrow().use { response ->
                         if (stopFlag.get()) return

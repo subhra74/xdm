@@ -5,6 +5,7 @@ import xdm.app.I8N.text
 import xdm.app.ui.components.AppMenuHandler
 import xdm.app.ui.components.CircularProgress
 import xdm.app.ui.components.SegmentPanel
+import xdm.app.ui.components.moreButton
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.WEBSITE_URL
 import xdm.app.utils.padColumns
@@ -236,7 +237,6 @@ class ProgressWindow(val id: Long) : JFrame() {
         dispose() // no-op if hideProgressWindow already disposed it; needed when it is no longer mapped (error state)
     }
 
-    private val btnMore = JButton().apply { addActionListener { setMore(!tableHolder.isVisible, remember = true) } }
     private val segModel = SegmentTableModel()
     private val tableHolder = JPanel(BorderLayout()).apply {
         border = ScaledEmptyBorder(0, 10, 10, 10)
@@ -286,9 +286,10 @@ class ProgressWindow(val id: Long) : JFrame() {
         iconImages = windowIconImages
         size = scaledSize(400, BASE_HEIGHT)
 
+        val btnOptions = moreButton(this, id, { tableHolder.isVisible }) { setMore(it, remember = true) }
         val b1 = Box.createHorizontalBox().apply {
             border = ScaledEmptyBorder(10, 15, 10, 15)
-            add(btnMore)
+            add(btnOptions)
             add(Box.createHorizontalGlue())
             add(btnCancel)
             add(Box.createRigidArea(scaledSize(10, 10)))
@@ -412,7 +413,6 @@ class ProgressWindow(val id: Long) : JFrame() {
     /** Shows or hides the segment table, growing or shrinking the window by its [MORE_HEIGHT] px. */
     private fun setMore(on: Boolean, remember: Boolean) {
         tableHolder.isVisible = on
-        btnMore.text = text(if (on) "TW_LESS" else "TW_MORE")
         (contentPane.layout as GridBagLayout).rowWeights.let {
             it[5] = if (on) 0.0 else 1.0
             it[7] = if (on) 1.0 else 0.0

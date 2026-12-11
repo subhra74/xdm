@@ -267,7 +267,6 @@ SHOW_DWN_PRG_SUB=Deschide o fereastră pentru fiecare descărcare pornită.
 LBL_START_AUTO_SUB=Omite confirmarea când o descărcare e capturată.
 LBL_OVERWRITE_EXISTING_SUB=Înlocuiește un fișier cu același nume în loc să adauge un număr.
 LBL_ON_COMPLETE_SUB=Afișat la finalul descărcării.
-MSG_SPEED_LIMIT_SUB=Se aplică tuturor descărcărilor împreună.
 MSG_SPEED_LIMIT_VALUE=Viteză maximă
 MSG_SPEED_LIMIT_UNIT=KB/s
 MSG_MAX_DOWNLOAD_SUB=Câte descărcări rulează simultan. Restul așteaptă în coadă.

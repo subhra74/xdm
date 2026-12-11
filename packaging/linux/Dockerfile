@@ -43,9 +43,11 @@ RUN set -eux; \
 
 # The .flatpak bundle (packaging/flatpak/build-flatpak.sh): flatpak itself and the Platform runtime the
 # bundle names, per user from Flathub. Keep FLATPAK_RUNTIME_BRANCH in step with build-flatpak.sh.
+# librsvg2-common: gdk-pixbuf's SVG loader. build-export checks each exported icon with flatpak-validate-icon,
+# which reads it through gdk-pixbuf, so without it the tray-symbolic SVGs fail as "Format not recognized".
 ARG FLATPAK_RUNTIME_BRANCH=25.08
 RUN apt-get update \
- && apt-get install -y --no-install-recommends flatpak \
+ && apt-get install -y --no-install-recommends flatpak librsvg2-common \
  && rm -rf /var/lib/apt/lists/* \
  && flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo \
  && flatpak install --user -y --noninteractive flathub "org.freedesktop.Platform//${FLATPAK_RUNTIME_BRANCH}"

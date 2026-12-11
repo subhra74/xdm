@@ -39,6 +39,13 @@ for size in 16 24 32 48 64 128 256 512; do
   install -Dm644 "$ROOT/xdm-app/src/main/resources/images/xdm-logo-$size.png" \
     "$share/icons/hicolor/${size}x${size}/apps/$APP_ID.png"
 done
+# The tray icon the panel recolours (DBusTray.TRAY_ICON_NAME); exported because its name starts with the app ID.
+install -Dm644 "$ROOT/packaging/icons/xdm-tray-symbolic.svg" \
+  "$share/icons/hicolor/scalable/status/$APP_ID-tray-symbolic.svg"
+for size in 22 24; do
+  install -Dm644 "$ROOT/packaging/icons/xdm-tray-symbolic-$size.svg" \
+    "$share/icons/hicolor/${size}x${size}/status/$APP_ID-tray-symbolic.svg"
+done
 install -Dm644 "$HERE/$APP_ID.desktop" "$share/applications/$APP_ID.desktop"
 mkdir -p "$share/metainfo"
 sed -e "s|@VERSION@|$VERSION|" -e "s|@DATE@|$(date -u +%Y-%m-%d)|" \

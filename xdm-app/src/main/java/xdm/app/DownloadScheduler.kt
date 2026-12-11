@@ -21,6 +21,43 @@ data class ScheduleEntry(
     val stopEpochMillis: Long = -1L,   // ONE_TIME stop instant; -1 for WEEKLY
 )
 
+/**
+ * The schedule last confirmed in the scheduler window, kept in the config. A download that has no
+ * schedule yet opens the window with these values, so a user who always picks the same time sets it
+ * only once. The times apply to both the one-time and the weekly card; [weekly] picks the card shown.
+ */
+data class ScheduleDefaults(
+    val weekly: Boolean,
+    val hour: Int,
+    val minute: Int,
+    val hasStopTime: Boolean,
+    val stopHour: Int,
+    val stopMinute: Int,
+    val daysOfWeek: Set<Int>, // Calendar constants (MONDAY–SUNDAY); kept from the last weekly schedule
+) {
+    /** The next start at [hour]:[minute]: today if that minute has not passed yet, otherwise tomorrow. */
+    fun nextStart(now: Calendar): Calendar {
+        val start = at(now, hour, minute)
+        val thisMinute = (now.clone() as Calendar).apply { set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+        if (start.before(thisMinute)) start.add(Calendar.DAY_OF_MONTH, 1)
+        return start
+    }
+
+    /** The first [stopHour]:[stopMinute] after [start]; the next day when the window runs past midnight. */
+    fun stopAfter(start: Calendar): Calendar {
+        val stop = at(start, stopHour, stopMinute)
+        if (!stop.after(start)) stop.add(Calendar.DAY_OF_MONTH, 1)
+        return stop
+    }
+
+    private fun at(day: Calendar, hour: Int, minute: Int): Calendar = (day.clone() as Calendar).apply {
+        set(Calendar.HOUR_OF_DAY, hour)
+        set(Calendar.MINUTE, minute)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+}
+
 class DownloadScheduler(private val appDB: AppDB, private val configDir: String) {
 
     private val scheduleFileName = "schedule.dat"

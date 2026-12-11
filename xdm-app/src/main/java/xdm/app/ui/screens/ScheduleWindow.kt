@@ -2,6 +2,7 @@ package xdm.app.ui.screens
 
 import xdm.app.AppContext
 import xdm.app.I8N.text
+import xdm.app.ScheduleDefaults
 import xdm.app.ScheduleEntry
 import xdm.app.ScheduleType
 import xdm.app.ui.components.MessageBox
@@ -94,7 +95,7 @@ class ScheduleWindow(parent: Window, private val downloadId: Long, modal: Boolea
         ).forEach { rounded(it) }
 
         initUI()
-        populateExistingEntry()
+        if (!populateExistingEntry()) applyDefaults()
         syncStopControls()
 
         defaultCloseOperation = DISPOSE_ON_CLOSE
@@ -360,9 +361,9 @@ class ScheduleWindow(parent: Window, private val downloadId: Long, modal: Boolea
         stopLabelsWeekly.forEach { it.isEnabled = weeklyEnabled }
     }
 
-    /** If a schedule entry already exists for this download, pre-populate the UI. */
-    private fun populateExistingEntry() {
-        val entry = AppContext.scheduler.getEntryFor(downloadId) ?: return
+    /** If a schedule entry already exists for this download, pre-populate the UI; false when there is none. */
+    private fun populateExistingEntry(): Boolean {
+        val entry = AppContext.scheduler.getEntryFor(downloadId) ?: return false
 
         when (entry.scheduleType) {
             ScheduleType.ONE_TIME -> {
@@ -396,6 +397,57 @@ class ScheduleWindow(parent: Window, private val downloadId: Long, modal: Boolea
                 }
             }
         }
+        return true
+    }
+
+    /**
+     * Fills both cards with the schedule last confirmed ([ScheduleDefaults]), so a user who always
+     * picks the same time sets it once. The one-time card gets the next date that time comes round.
+     */
+    private fun applyDefaults() {
+        val defaults = AppContext.config.scheduleDefaults ?: return
+
+        val start = defaults.nextStart(Calendar.getInstance())
+        val stop = defaults.stopAfter(start)
+        dateSpinner.value = start.time
+        hourSpinnerOneTime.value = defaults.hour
+        minuteSpinnerOneTime.value = defaults.minute
+        stopDateSpinner.value = stop.time
+        stopHourSpinnerOneTime.value = defaults.stopHour
+        stopMinuteSpinnerOneTime.value = defaults.stopMinute
+        chkStopOneTime.isSelected = defaults.hasStopTime
+
+        dayCheckBoxes.forEachIndexed { i, cb -> cb.isSelected = dayConstants[i] in defaults.daysOfWeek }
+        hourSpinnerWeekly.value = defaults.hour
+        minuteSpinnerWeekly.value = defaults.minute
+        stopHourSpinnerWeekly.value = defaults.stopHour
+        stopMinuteSpinnerWeekly.value = defaults.stopMinute
+        chkStopWeekly.isSelected = defaults.hasStopTime
+
+        if (defaults.weekly) {
+            radioWeekly.isSelected = true
+            cardLayout.show(cardPanel, CARD_WEEKLY)
+        }
+    }
+
+    /** Keeps [entry]'s times as the defaults for the next schedule; a one-time entry keeps the last weekly days. */
+    private fun rememberDefaults(entry: ScheduleEntry) {
+        val config = AppContext.config
+        val weekly = entry.scheduleType == ScheduleType.WEEKLY
+        val stop = if (!weekly && entry.hasStopTime) {
+            Calendar.getInstance().apply { timeInMillis = entry.stopEpochMillis }
+        } else null
+        val previous = config.scheduleDefaults
+        config.scheduleDefaults = ScheduleDefaults(
+            weekly = weekly,
+            hour = entry.hour,
+            minute = entry.minute,
+            hasStopTime = entry.hasStopTime,
+            stopHour = stop?.get(Calendar.HOUR_OF_DAY) ?: if (weekly) entry.stopHour else previous?.stopHour ?: 0,
+            stopMinute = stop?.get(Calendar.MINUTE) ?: if (weekly) entry.stopMinute else previous?.stopMinute ?: 0,
+            daysOfWeek = if (weekly) entry.daysOfWeek else previous?.daysOfWeek ?: emptySet(),
+        )
+        config.save()
     }
 
     private fun onSchedule() {
@@ -471,6 +523,7 @@ class ScheduleWindow(parent: Window, private val downloadId: Long, modal: Boolea
         // Remove old entry (if any) then add the new one
         AppContext.scheduler.removeEntry(downloadId)
         AppContext.scheduler.addEntry(entry)
+        rememberDefaults(entry)
         scheduled = true
         dispose()
     }

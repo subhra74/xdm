@@ -4,6 +4,7 @@ import xdm.app.AppContext
 import xdm.app.I8N.text
 import xdm.core.downloaders.DownloadType
 import xdm.manager.DbRecord
+import xdm.manager.QueueMove
 import xdm.manager.RecordStatus
 import java.awt.Component
 import javax.swing.JMenuItem
@@ -44,6 +45,7 @@ class DownloadRowMenu(private val withPrimaryActions: Boolean) {
             if (ent.canResume) menu.item("MENU_RESUME") { AppMenuHandler.resumeDownload(ent) }
             menu.addSeparator()
         }
+        if (queueItems(menu, listOf(ent))) menu.addSeparator()
         val torrent = ent.downloadType == DownloadType.Torrent
         if (torrent && ent.status == RecordStatus.FINISHED) {
             if (ent.seeding) menu.item("TORRENT_STOP_SEEDING") { AppContext.downloader.stopSeeding(ent.id) }
@@ -94,12 +96,40 @@ class DownloadRowMenu(private val withPrimaryActions: Boolean) {
         if (entries.any { it.canRestart }) {
             menu.item("MENU_RESTART") { entries.filter { it.canRestart }.forEach { AppMenuHandler.restartDownload(it) } }
         }
+        if (menu.componentCount > 0 && entries.any { it.queuePosition > 0 || it.status.isStopped }) menu.addSeparator()
+        queueItems(menu, entries)
         if (menu.componentCount > 0) menu.addSeparator()
         menu.item("TOOL_DELETE") {
             AppMenuHandler.deleteSelectedDownloads(entries, SwingUtilities.getWindowAncestor(invoker))
         }
         return menu
     }
+
+    /**
+     * The queue-order items for [entries]: Download next for waiting and stopped ones, and the moves for
+     * waiting ones, each shown only when it would change something. Returns whether any was added.
+     */
+    private fun queueItems(menu: JPopupMenu, entries: List<DbRecord>): Boolean {
+        val dm = AppContext.downloader
+        val count = menu.componentCount
+        val ids = entries.map { it.id }
+        val positions = entries.map { it.queuePosition }.filter { it > 0 }
+        val length = dm.queueLength()
+        // Nothing to gain when the waiting ones already lead the queue and none is stopped.
+        val alreadyNext = positions.sorted() == (1..positions.size).toList()
+        if (entries.any { it.status.isStopped } || (positions.isNotEmpty() && !alreadyNext)) {
+            menu.item("CTX_DOWNLOAD_NEXT") { dm.downloadNext(ids) }
+        }
+        if (positions.any { it > 1 }) menu.item("CTX_MOVE_UP") { dm.moveQueued(ids, QueueMove.UP) }
+        if (positions.any { it < length }) {
+            menu.item("CTX_MOVE_DOWN") { dm.moveQueued(ids, QueueMove.DOWN) }
+            menu.item("CTX_MOVE_LAST") { dm.moveQueued(ids, QueueMove.BOTTOM) }
+        }
+        return menu.componentCount > count
+    }
+
+    private val DbRecord.queuePosition: Int
+        get() = if (status == RecordStatus.READY) AppContext.downloader.queuePosition(id) else 0
 
     private val DbRecord.canRestart: Boolean
         get() = (status.isStopped || status == RecordStatus.FINISHED) && downloadType != DownloadType.Batch

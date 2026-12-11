@@ -267,7 +267,6 @@ SHOW_DWN_PRG_SUB=Başlattığınız her indirme için bir pencere açar.
 LBL_START_AUTO_SUB=İndirme yakalandığında onay penceresini atlar.
 LBL_OVERWRITE_EXISTING_SUB=Numara eklemek yerine aynı adlı dosyanın üzerine yazar.
 LBL_ON_COMPLETE_SUB=İndirme bitince gösterilir.
-MSG_SPEED_LIMIT_SUB=Tüm indirmelere toplu olarak uygulanır.
 MSG_SPEED_LIMIT_VALUE=En yüksek hız
 MSG_SPEED_LIMIT_UNIT=KB/sn
 MSG_MAX_DOWNLOAD_SUB=Aynı anda kaç indirme çalışır. Diğerleri kuyrukta bekler.

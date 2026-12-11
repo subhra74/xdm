@@ -33,6 +33,10 @@ contents:
   - { src: xdm-app/src/main/resources/images/xdm-logo-128.png, dst: /usr/share/icons/hicolor/128x128/apps/xdm-app.png }
   - { src: xdm-app/src/main/resources/images/xdm-logo-256.png, dst: /usr/share/icons/hicolor/256x256/apps/xdm-app.png }
   - { src: xdm-app/src/main/resources/images/xdm-logo-512.png, dst: /usr/share/icons/hicolor/512x512/apps/xdm-app.png }
+  # The tray icon the panel recolours (DBusTray.TRAY_ICON_NAME).
+  - { src: packaging/icons/xdm-tray-symbolic.svg, dst: /usr/share/icons/hicolor/scalable/status/com.xtremedownloadmanager.XDM-tray-symbolic.svg }
+  - { src: packaging/icons/xdm-tray-symbolic-22.svg, dst: /usr/share/icons/hicolor/22x22/status/com.xtremedownloadmanager.XDM-tray-symbolic.svg }
+  - { src: packaging/icons/xdm-tray-symbolic-24.svg, dst: /usr/share/icons/hicolor/24x24/status/com.xtremedownloadmanager.XDM-tray-symbolic.svg }
   # app/.package: the jpackage launcher reads a per-user .cfg (~/.local/xdm-app/) only when it exists,
   # and it only works where dpkg / rpm own the launcher, so deb and rpm only (PACKAGING.md 7.3, 8).
   - src: packaging/linux/package-name

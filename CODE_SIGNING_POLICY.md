@@ -8,8 +8,7 @@ Only the Windows installers (`.msi`) of Xtreme Download Manager are signed. The 
 certificate.
 
 Every signed file is built by [GitHub Actions](.github/workflows/binaries.yml) from the source code in this
-repository ([subhra74/xdm](https://github.com/subhra74/xdm)), at the tagged release commit. Nothing built on a
-developer's machine is signed. Third-party components bundled in the installer (the Java runtime and
+repository ([subhra74/xdm](https://github.com/subhra74/xdm)). Nothing built on a developer's machine is signed. Third-party components bundled in the installer (the Java runtime and
 libraries) are not signed with this certificate.
 
 ## Team roles

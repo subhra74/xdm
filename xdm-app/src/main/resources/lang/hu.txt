@@ -267,7 +267,6 @@ SHOW_DWN_PRG_SUB=Minden elindított letöltéshez ablakot nyit.
 LBL_START_AUTO_SUB=Kihagyja a megerősítést, ha letöltést észlel.
 LBL_OVERWRITE_EXISTING_SUB=Az azonos nevű fájlt cseréli szám hozzáfűzése helyett.
 LBL_ON_COMPLETE_SUB=A letöltés végén jelenik meg.
-MSG_SPEED_LIMIT_SUB=Az összes letöltésre együtt vonatkozik.
 MSG_SPEED_LIMIT_VALUE=Maximális sebesség
 MSG_SPEED_LIMIT_UNIT=KB/s
 MSG_MAX_DOWNLOAD_SUB=Hány letöltés fut egyszerre. A többi a sorban vár.

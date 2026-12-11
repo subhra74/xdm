@@ -19,7 +19,11 @@ https://github.com/subhra74/xdm/security/advisories/new
 
 ## Area
 
-- [ ] `xdm-core` (download engine, Apache 2.0)
+<!-- Licenses: see "Licensing of contributions" in CONTRIBUTING.md. -->
+
+- [ ] `xdm-core` (download engine; GPL v3 with the terms in `xdm-android/NOTICE`)
+- [ ] `xdm-capture` (media detection, shared with Android; GPL v3 with the terms in `xdm-android/NOTICE`)
+- [ ] `xdm-manager` (download lifecycle, shared with Android; GPL v3 with the terms in `xdm-android/NOTICE`)
 - [ ] `xdm-app` (desktop app, GPL v3)
 - [ ] `browser-extension` (GPL v3)
 - [ ] Packaging / build / CI
@@ -35,10 +39,11 @@ and browser? For UI changes, add before/after screenshots.
 
 - [ ] The project builds (`mvn -q -pl xdm-app -am package`) and the relevant tests pass.
 - [ ] New behaviour has tests, or this PR explains why it can't be tested.
-- [ ] `xdm-core` stays free of Swing/app dependencies.
+- [ ] `xdm-core`, `xdm-capture` and `xdm-manager` stay free of Swing/AWT/app dependencies (they are shared with Android).
 - [ ] Saved formats (config, download lists, `.info`) only gain new tagged fields; existing ones are unchanged.
 - [ ] Every commit is signed off (`git commit -s`), per the [DCO](https://developercertificate.org/).
-- [ ] Any code copied from elsewhere is named below with its source and license (permissive only for `xdm-core`).
+- [ ] New source files in `xdm-core`, `xdm-capture` and `xdm-manager` start with the SPDX header from CONTRIBUTING.md.
+- [ ] Any code copied from elsewhere is named below with its source and license (permissive only, such as Apache 2.0, MIT or BSD, for `xdm-core`, `xdm-capture` and `xdm-manager`).
 
 ## Notes for the reviewer
 

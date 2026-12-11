@@ -263,7 +263,6 @@ SHOW_DWN_PRG_SUB=برای هر بارگیری که شروع می‌کنید پن
 LBL_START_AUTO_SUB=هنگام دریافت بارگیری، پنجره تأیید را رد می‌کند.
 LBL_OVERWRITE_EXISTING_SUB=فایل هم‌نام را جایگزین می‌کند به‌جای افزودن شماره.
 LBL_ON_COMPLETE_SUB=پس از پایان بارگیری نمایش داده می‌شود.
-MSG_SPEED_LIMIT_SUB=روی مجموع همه بارگیری‌ها اعمال می‌شود.
 MSG_SPEED_LIMIT_VALUE=بیشینه سرعت
 MSG_SPEED_LIMIT_UNIT=KB/s
 MSG_MAX_DOWNLOAD_SUB=چند بارگیری هم‌زمان اجرا شود. بقیه در صف می‌مانند.

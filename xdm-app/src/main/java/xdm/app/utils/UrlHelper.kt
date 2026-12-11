@@ -11,6 +11,8 @@ import kotlin.concurrent.thread
 /** XDM's website: download page, user guide and the help pages linked from the app. */
 const val WEBSITE_URL = "https://xtremedownloadmanager.com"
 const val WEBSITE_HELP_URL = "$WEBSITE_URL/help/"
+/** The guide to downloading a video from the browser or from its page link (first-run dialog). */
+const val VIDEO_WAYS_GUIDE_URL = "$WEBSITE_URL/guide/video-download-ways/"
 
 /** Compares `?v=<version>` with the latest GitHub release (docs/update-checker.html on GitHub Pages). */
 const val UPDATE_CHECK_PAGE_URL = "https://subhra74.github.io/xdm/update-checker.html"

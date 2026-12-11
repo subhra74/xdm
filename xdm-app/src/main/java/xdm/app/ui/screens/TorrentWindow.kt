@@ -10,6 +10,7 @@ import xdm.app.torrent.TorrentSelection
 import xdm.app.ui.components.AppMenuHandler
 import xdm.app.ui.components.AppTheme
 import xdm.app.ui.components.CircularProgress
+import xdm.app.ui.components.moreButton
 import xdm.app.ui.components.canPause
 import xdm.app.ui.components.canResume
 import xdm.app.utils.RemixIcon
@@ -71,7 +72,7 @@ import javax.swing.table.DefaultTableCellRenderer
  * The two torrent windows. Both show the same tabs (TorrentTabs) and read the engine through a TorrentPoller:
  *
  * - TorrentProgressWindow: the progress window while a torrent downloads or seeds, laid out and sized like the
- *   HTTP one (400 × 260), with More on the button row adding 150 px for the tabs;
+ *   HTTP one (400 × 260), with "Show details" (More on the button row) adding 150 px for the tabs;
  * - TorrentPropertiesWindow: Properties, the size of the Properties dialog, the tabs always shown.
  */
 
@@ -562,7 +563,7 @@ class TorrentPropertiesWindow(near: Window?, private val id: Long) : JFrame() {
  * [More]                                    [Hide] [Pause]
  * ```
  *
- * More adds 150 px with the tabs (compact General); shown by default, and remembered
+ * "Show details" in the More menu adds 150 px with the tabs (compact General); shown by default, and remembered
  * ([xdm.app.IAppConfig.torrentProgressMore]).
  * Seeding: Stop seeding in place of Pause, the ratio in place of the time left. Failed: Close.
  */
@@ -588,7 +589,6 @@ class TorrentProgressWindow(private val id: Long) : JFrame() {
         border = ScaledEmptyBorder(8, 10, 0, 10)
         add(tabs)
     }
-    private val btnMore = JButton()
     private val btnHide = JButton(text("DWN_HIDE")).apply { addActionListener { dispose() } }
     private val btnAction = JButton(text("MENU_PAUSE")).apply { addActionListener { action() } }
 
@@ -617,9 +617,10 @@ class TorrentProgressWindow(private val id: Long) : JFrame() {
         lblFileName.preferredSize = Dimension(10, lblFileName.preferredSize.height)
         lblFileName.minimumSize = Dimension(0, lblFileName.preferredSize.height)
 
+        val btnOptions = moreButton(this, id, { tabsHolder.isVisible }) { setMore(it, remember = true) }
         val buttons = Box.createHorizontalBox().apply {
             border = ScaledEmptyBorder(10, 15, 10, 15)
-            add(btnMore)
+            add(btnOptions)
             add(Box.createHorizontalGlue())
             add(btnHide)
             add(Box.createRigidArea(scaledSize(10, 10)))
@@ -630,7 +631,6 @@ class TorrentProgressWindow(private val id: Long) : JFrame() {
         add(top, BorderLayout.NORTH)
         add(tabsHolder)
         add(buttons, BorderLayout.SOUTH)
-        btnMore.addActionListener { setMore(!tabsHolder.isVisible, remember = true) }
         rootPane.defaultButton = btnAction
 
         size = scaledSize(400, BASE_HEIGHT)
@@ -650,7 +650,6 @@ class TorrentProgressWindow(private val id: Long) : JFrame() {
     /** Shows or hides the tabs, growing or shrinking the window by their 150 px. */
     private fun setMore(on: Boolean, remember: Boolean) {
         tabsHolder.isVisible = on
-        btnMore.text = text(if (on) "TW_LESS" else "TW_MORE")
         setSize(width, (if (on) BASE_HEIGHT + MORE_HEIGHT else BASE_HEIGHT).px)
         validate()
         if (remember) AppContext.config.torrentProgressMore = on

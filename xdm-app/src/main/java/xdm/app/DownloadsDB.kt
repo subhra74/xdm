@@ -32,6 +32,8 @@ private const val R_CATEGORY_ID = 9
 /** Retired: was a per-download "ignore certificate errors" flag. Skipped when read; never reuse 10. */
 @Suppress("unused")
 private const val R_RETIRED_IGNORE_CERT_ERRORS = 10
+/** The download's own speed limit (DbRecord.speedLimit): 0 none, more KB/s; absent follows the global setting. */
+private const val R_SPEED_LIMIT = 11
 
 /**
  * The desktop's download list: every record in memory, saved as three tagged files by state (active,
@@ -273,6 +275,7 @@ class AppDB(private val configDir: String) : DownloadStore {
         w.int(R_DOWNLOAD_TYPE, rec.downloadType.id)
         w.bool(R_FAILED, rec.status == RecordStatus.ERROR)
         w.stringOrNull(R_CATEGORY_ID, rec.categoryId)
+        rec.speedLimit?.let { w.int(R_SPEED_LIMIT, it) }
     }
 
     /** Null for a record without an id or with a download type this build does not know. */
@@ -286,6 +289,7 @@ class AppDB(private val configDir: String) : DownloadStore {
         var downloadType: DownloadType? = null
         var failed = false
         var categoryId: String? = null
+        var speedLimit: Int? = null
         while (true) {
             when (r.next()) {
                 -1 -> break
@@ -298,6 +302,7 @@ class AppDB(private val configDir: String) : DownloadStore {
                 R_DOWNLOAD_TYPE -> downloadType = DownloadType.entries.toTypedArray().byStableId(r.int())
                 R_FAILED -> failed = r.bool()
                 R_CATEGORY_ID -> categoryId = r.string()
+                R_SPEED_LIMIT -> speedLimit = r.int().coerceAtLeast(0)
                 else -> r.skip()
             }
         }
@@ -319,6 +324,7 @@ class AppDB(private val configDir: String) : DownloadStore {
             },
             downloadType = downloadType ?: return null,
             categoryId = categoryId,
+            speedLimit = speedLimit,
         )
     }
 

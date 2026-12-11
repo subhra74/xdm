@@ -19,6 +19,7 @@ import xdm.app.utils.px
 import xdm.app.utils.scaledSize
 import java.awt.BasicStroke
 import java.awt.BorderLayout
+import java.awt.CardLayout
 import java.awt.Color
 import java.awt.Component
 import java.awt.Cursor
@@ -40,6 +41,7 @@ import java.awt.event.MouseEvent
 import java.awt.geom.RoundRectangle2D
 import javax.swing.Box
 import javax.swing.BoxLayout
+import javax.swing.Icon
 import javax.swing.JComboBox
 import javax.swing.JLabel
 import javax.swing.JPanel
@@ -52,49 +54,68 @@ import kotlin.concurrent.thread
 /**
  * The "install the browser extension" block, shared by the settings Browsers section and the
  * first-run [xdm.app.ui.screens.BrowserSetupDialog]: a row of browser tiles, each opening XDM's install
- * page for that browser, then a picker for other browsers with a copyable link to open in them. The app
- * never links a store directly: the website pages carry the store links, so a listing can move without
- * an app update, and they walk the user through the steps after installing.
+ * page for that browser, and an Other tile. Other swaps the row for a picker of other browsers with a
+ * copyable link to open in them, and a back button to the tiles; both views keep one height, so the
+ * window does not jump. The app never links a store directly: the website pages carry the store links,
+ * so a listing can move without an app update, and they walk the user through the steps after installing.
  */
 class BrowserExtensionPanel : JPanel() {
 
+    private val cards = CardLayout()
     private val hint = JLabel().apply {
         alignmentX = LEFT_ALIGNMENT
         foreground = settingsMutedColor()
         border = ScaledEmptyBorder(0, 2, 7, 0)
     }
     private val link = LinkRow(fitText = false)
+    private val picker = rounded(JComboBox(OTHER_BROWSERS.toTypedArray())).apply {
+        maximumSize = preferredSize
+        addActionListener { (selectedItem as? OtherBrowser)?.let { show(it) } }
+    }
+    private val otherTile = Tile(
+        createIcon(RemixIcon.MORE_2_FILL, ICON_SIZE, settingsMutedColor()),
+        I8N.text("BROWSER_EXT_OTHER_TILE"),
+        I8N.text("BROWSER_EXT_OTHER"),
+    ) { showCard(OTHER) }
 
     init {
         isOpaque = false
-        layout = BoxLayout(this, BoxLayout.Y_AXIS)
+        layout = cards
 
         add(JPanel(GridLayout(1, 0, 8.px, 0)).apply {
             isOpaque = false
-            alignmentX = LEFT_ALIGNMENT
-            add(BrowserTile(Browser.CHROME, BrandIcon.CHROME, Color(0x4285F4), extensionPageUrl("chrome")))
-            add(BrowserTile(Browser.FIREFOX, BrandIcon.FIREFOX_BROWSER, Color(0xFF7139), extensionPageUrl("firefox")))
-            add(BrowserTile(Browser.EDGE, BrandIcon.EDGE, Color(0x24B0C4), extensionPageUrl("edge")))
-            add(BrowserTile(Browser.BRAVE, BrandIcon.BRAVE, Color(0xFB542B), extensionPageUrl("brave")))
-            maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
-        })
+            add(browserTile(Browser.CHROME, BrandIcon.CHROME, Color(0x4285F4), "chrome"))
+            add(browserTile(Browser.FIREFOX, BrandIcon.FIREFOX_BROWSER, Color(0xFF7139), "firefox"))
+            add(browserTile(Browser.EDGE, BrandIcon.EDGE, Color(0x24B0C4), "edge"))
+            add(browserTile(Browser.BRAVE, BrandIcon.BRAVE, Color(0xFB542B), "brave"))
+            add(otherTile)
+        }, TILES)
 
-        val picker = rounded(JComboBox(OTHER_BROWSERS.toTypedArray())).apply {
-            maximumSize = preferredSize
-            addActionListener { (selectedItem as? OtherBrowser)?.let { show(it) } }
-        }
-        add(Box.createRigidArea(scaledSize(0, 16)))
-        add(Box.createHorizontalBox().apply {
-            alignmentX = LEFT_ALIGNMENT
-            add(JLabel(I8N.text("BROWSER_EXT_OTHER")).apply { border = ScaledEmptyBorder(0, 2, 0, 0) })
-            add(Box.createRigidArea(scaledSize(10, 0)))
-            add(Box.createHorizontalGlue())
-            add(picker)
-        })
-        add(Box.createRigidArea(scaledSize(0, 12)))
-        add(hint)
-        add(link)
+        add(JPanel().apply {
+            isOpaque = false
+            layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            add(Box.createHorizontalBox().apply {
+                alignmentX = LEFT_ALIGNMENT
+                add(settingsIconButton(RemixIcon.ARROW_LEFT_LINE, I8N.text("BROWSER_EXT_BACK")) { showCard(TILES) })
+                add(Box.createRigidArea(scaledSize(4, 0)))
+                add(JLabel(I8N.text("BROWSER_EXT_OTHER")))
+                add(Box.createRigidArea(scaledSize(10, 0)))
+                add(Box.createHorizontalGlue())
+                add(picker)
+            })
+            add(Box.createRigidArea(scaledSize(0, 12)))
+            add(hint)
+            add(link)
+            // Keeps the view at the top when the tiles make the panel taller than it needs.
+            add(Box.createVerticalGlue())
+        }, OTHER)
         show(OTHER_BROWSERS.first())
+    }
+
+    /** Switches between the tiles and the other-browser view, moving focus into the one shown. */
+    private fun showCard(name: String) {
+        cards.show(this, name)
+        (if (name == OTHER) picker else otherTile).requestFocusInWindow()
     }
 
     /** Points the hint and the link at [browser]'s family install page. */
@@ -113,16 +134,31 @@ class BrowserExtensionPanel : JPanel() {
     }
 
     /**
-     * One browser tile: large brand icon above the name, a rounded fill on hover. Clicking it (or
-     * Space/Enter when focused) opens [url], XDM's install page for it, in that browser, or explains
-     * that it is not installed.
+     * A tile that opens XDM's install page [page] in [browser], or explains that it is not installed.
+     * Launching may wait on a helper process (macOS `open`), so it runs off the EDT.
      */
-    private class BrowserTile(
-        private val browser: Browser,
-        icon: BrandIcon,
-        accent: Color,
-        private val url: String,
-    ) : JPanel(BorderLayout(0, 8.px)) {
+    private fun browserTile(browser: Browser, icon: BrandIcon, accent: Color, page: String): Tile {
+        val url = extensionPageUrl(page)
+        return Tile(
+            BrandFontIcon(icon, ICON_SIZE.px, accent),
+            browser.displayName,
+            "${I8N.text("BROWSER_EXT_INSTALL")} - ${browser.displayName}",
+        ) {
+            val owner = SwingUtilities.getWindowAncestor(this)
+            thread(isDaemon = true, name = "browser-launch") {
+                if (!BrowserLauncher.launch(browser, url)) {
+                    SwingUtilities.invokeLater { showNotInstalled(owner, browser, url) }
+                }
+            }
+        }
+    }
+
+    /**
+     * One tile: large icon above the name, a rounded fill on hover. Clicking it (or Space/Enter when
+     * focused) runs [action].
+     */
+    private class Tile(icon: Icon, name: String, tooltip: String, private val action: () -> Unit) :
+        JPanel(BorderLayout(0, 8.px)) {
 
         private var hovered = false
 
@@ -131,12 +167,12 @@ class BrowserExtensionPanel : JPanel() {
             isFocusable = true
             border = ScaledEmptyBorder(14, 6, 12, 6)
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-            toolTipText = "${I8N.text("BROWSER_EXT_INSTALL")} - ${browser.displayName}"
+            toolTipText = tooltip
 
-            add(JLabel(BrandFontIcon(icon, ICON_SIZE.px, accent)).apply {
+            add(JLabel(icon).apply {
                 horizontalAlignment = SwingConstants.CENTER
             }, BorderLayout.CENTER)
-            add(JLabel(browser.displayName).apply {
+            add(JLabel(name).apply {
                 horizontalAlignment = SwingConstants.CENTER
                 font = font.deriveFont(Font.BOLD, 13f.px)
             }, BorderLayout.SOUTH)
@@ -145,14 +181,14 @@ class BrowserExtensionPanel : JPanel() {
                 override fun mouseEntered(e: MouseEvent) = setHovered(true)
                 override fun mouseExited(e: MouseEvent) = setHovered(false)
                 override fun mouseClicked(e: MouseEvent) {
-                    if (SwingUtilities.isLeftMouseButton(e)) launch()
+                    if (SwingUtilities.isLeftMouseButton(e)) action()
                 }
             })
             addKeyListener(object : KeyAdapter() {
                 override fun keyPressed(e: KeyEvent) {
                     if (e.keyCode == KeyEvent.VK_SPACE || e.keyCode == KeyEvent.VK_ENTER) {
                         e.consume()
-                        launch()
+                        action()
                     }
                 }
             })
@@ -190,20 +226,12 @@ class BrowserExtensionPanel : JPanel() {
             }
             super.paintComponent(g)
         }
-
-        private fun launch() {
-            val owner = SwingUtilities.getWindowAncestor(this)
-            // Launching may wait on a helper process (macOS `open`), so keep it off the EDT.
-            thread(isDaemon = true, name = "browser-launch") {
-                if (!BrowserLauncher.launch(browser, url)) {
-                    SwingUtilities.invokeLater { showNotInstalled(owner, browser, url) }
-                }
-            }
-        }
     }
 
     companion object {
         private const val ICON_SIZE = 36
+        private const val TILES = "tiles"
+        private const val OTHER = "other"
 
         /** The picker's entries: popular browsers first, then the two catch-alls. */
         private val OTHER_BROWSERS = listOf(

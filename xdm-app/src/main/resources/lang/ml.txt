@@ -265,7 +265,6 @@ SHOW_DWN_PRG_SUB=ആരംഭിക്കുന്ന ഓരോ ഡൗൺലോ�
 LBL_START_AUTO_SUB=ഡൗൺലോഡ് പിടിച്ചെടുക്കുമ്പോൾ സ്ഥിരീകരണ ഡയലോഗ് ഒഴിവാക്കുക.
 LBL_OVERWRITE_EXISTING_SUB=നമ്പർ ചേർക്കുന്നതിന് പകരം ഒരേ പേരുള്ള ഫയൽ മാറ്റിസ്ഥാപിക്കുക.
 LBL_ON_COMPLETE_SUB=ഡൗൺലോഡ് കഴിയുമ്പോൾ കാണിക്കും.
-MSG_SPEED_LIMIT_SUB=എല്ലാ ഡൗൺലോഡുകൾക്കും ഒരുമിച്ച് ബാധകം.
 MSG_SPEED_LIMIT_VALUE=പരമാവധി വേഗത
 MSG_SPEED_LIMIT_UNIT=KB/s
 MSG_MAX_DOWNLOAD_SUB=ഒരേസമയം എത്ര ഡൗൺലോഡുകൾ പ്രവർത്തിക്കും. ബാക്കിയുള്ളവ ക്യൂവിൽ കാത്തിരിക്കും.

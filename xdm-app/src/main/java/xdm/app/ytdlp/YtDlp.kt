@@ -86,6 +86,39 @@ data class YtInfo(
     val formats: List<YtFormat>,
 )
 
+/**
+ * One entry of a playlist read with `--flat-playlist`: only what the list itself says, no formats.
+ * [index] is the 1-based position in the playlist. [unavailable] is why it cannot be downloaded
+ * (a nested playlist, members only, live), or null when it may be: the lookup can still fail.
+ */
+data class YtPlaylistEntry(
+    val index: Int,
+    val id: String?,
+    val url: String?,
+    val title: String,
+    val duration: Double?,
+    val unavailable: Unavailable?,
+) {
+    enum class Unavailable { NO_LINK, PLAYLIST, RESTRICTED, LIVE }
+}
+
+data class YtPlaylist(val title: String, val webpageUrl: String, val entries: List<YtPlaylistEntry>) {
+    /**
+     * The entry the pasted [pageUrl] names, when it is a link to one video inside the playlist: an
+     * entry whose id is a whole part (path segment or query value) of the link. Null otherwise.
+     */
+    fun entryNamedBy(pageUrl: String): YtPlaylistEntry? {
+        val parts = pageUrl.split('/', '?', '&', '=', '#').toSet()
+        return entries.firstOrNull { e -> e.unavailable == null && e.id != null && e.id.length >= 4 && e.id in parts }
+    }
+}
+
+/** What a page link turned out to be. */
+sealed class YtProbe {
+    data class Video(val info: YtInfo) : YtProbe()
+    data class Playlist(val playlist: YtPlaylist) : YtProbe()
+}
+
 class YtDlpException(message: String, val stderr: String = "") : IOException(message) {
     /** yt-dlp's own words for the failure: its last `ERROR:` line. */
     val reason: String
@@ -116,10 +149,17 @@ object YtDlp {
     const val EXTRACTOR_ID = "yt-dlp"
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * [flat]: a playlist is listed (`--flat-playlist`, no formats per entry), and a link to a video
+     * inside a playlist gives the playlist. Otherwise only the one video is read (`--no-playlist`).
+     */
     fun command(
         ytDlp: String, deno: String?, extraArgs: String, pageUrl: String, formatIds: List<String> = emptyList(),
+        flat: Boolean = false,
     ): List<String> {
-        val cmd = arrayListOf(ytDlp, "-J", "--no-playlist", "--ignore-config", "--no-progress")
+        val cmd = arrayListOf(ytDlp, "-J")
+        if (flat) cmd.addAll(listOf("--flat-playlist", "--yes-playlist")) else cmd.add("--no-playlist")
+        cmd.addAll(listOf("--ignore-config", "--no-progress"))
         // The deno from XDM's tools folder is not on PATH: name it. A system one is found by yt-dlp itself.
         deno?.let { cmd.add("--js-runtimes"); cmd.add("deno:$it") }
         if (formatIds.isNotEmpty()) {
@@ -136,25 +176,43 @@ object YtDlp {
      * Resolves [pageUrl]. Blocking; [cancelled] or [processRef] stops it. Throws [YtDlpException] with
      * yt-dlp's error text on failure.
      */
+    /**
+     * Resolves [pageUrl]. Blocking; [cancelled] or [processRef] stops it. Throws [YtDlpException] with
+     * yt-dlp's error text on failure. [playlistFirst]: a playlist answer gives its first entry (the
+     * main dialog), otherwise it is an error (a playlist entry that is itself a playlist).
+     */
     fun resolve(
         pageUrl: String, cancelled: AtomicBoolean, formatIds: List<String> = emptyList(),
-        processRef: AtomicReference<Process?> = AtomicReference(),
-    ): YtInfo {
+        processRef: AtomicReference<Process?> = AtomicReference(), playlistFirst: Boolean = true,
+    ): YtInfo = parse(runYtDlp(pageUrl, cancelled, processRef, formatIds, flat = false), playlistFirst)
+
+    /**
+     * Reads [pageUrl] as a playlist or as one video: one yt-dlp run with `--flat-playlist`, which
+     * lists a playlist without looking its entries up and reads a single video in full.
+     */
+    fun probe(pageUrl: String, cancelled: AtomicBoolean, processRef: AtomicReference<Process?> = AtomicReference()): YtProbe {
+        val body = runYtDlp(pageUrl, cancelled, processRef, emptyList(), flat = true)
+        return parsePlaylist(body)?.let { YtProbe.Playlist(it) } ?: YtProbe.Video(parse(body))
+    }
+
+    private fun runYtDlp(
+        pageUrl: String, cancelled: AtomicBoolean, processRef: AtomicReference<Process?>, formatIds: List<String>, flat: Boolean,
+    ): String {
         val ytDlp = ExternalTools.find(ExternalTool.YT_DLP) ?: throw YtDlpException("yt-dlp not found")
         val deno = ExternalTools.find(ExternalTool.DENO)?.takeIf { it.origin != ToolOrigin.SYSTEM }?.path
-        val cmd = command(ytDlp.path, deno, AppContext.config.ytDlpExtraArgs, pageUrl, formatIds)
+        val cmd = command(ytDlp.path, deno, AppContext.config.ytDlpExtraArgs, pageUrl, formatIds, flat)
         Logger.info("ytdlp", "Running ${cmd.dropLast(1)} <url>")
         val lock = ToolInstaller.inUse.readLock()
         lock.lock()
         try {
-            val out = run(cmd, cancelled, processRef)
-            return parse(out)
+            // Listing a long playlist (thousands of entries) takes longer than reading one video.
+            return run(cmd, cancelled, processRef, if (flat) FLAT_TIMEOUT_MS else TIMEOUT_MS)
         } finally {
             lock.unlock()
         }
     }
 
-    private fun run(cmd: List<String>, cancelled: AtomicBoolean, processRef: AtomicReference<Process?>): String {
+    private fun run(cmd: List<String>, cancelled: AtomicBoolean, processRef: AtomicReference<Process?>, timeoutMs: Long): String {
         val process = ProcessBuilder(cmd).start()
         processRef.set(process)
         process.outputStream.close()
@@ -166,7 +224,7 @@ object YtDlp {
         val outReader = Thread({
             runCatching { stdout.set(process.inputStream.bufferedReader().readText()) }
         }, "yt-dlp-stdout").apply { isDaemon = true; start() }
-        val deadline = System.currentTimeMillis() + TIMEOUT_MS
+        val deadline = System.currentTimeMillis() + timeoutMs
         try {
             while (!process.waitFor(200, TimeUnit.MILLISECONDS)) {
                 if (cancelled.get()) throw YtDlpException("cancelled")
@@ -187,12 +245,19 @@ object YtDlp {
     }
 
     private const val TIMEOUT_MS = 120_000L
+    private const val FLAT_TIMEOUT_MS = 300_000L
 
-    /** `yt-dlp -J` output. A playlist (`--no-playlist` should prevent it) uses its first entry. */
-    fun parse(body: String): YtInfo {
-        val root = runCatching { json.parseToJsonElement(body) as JsonObject }
-            .getOrElse { throw YtDlpException("yt-dlp gave no usable output") }
+    private fun root(body: String): JsonObject = runCatching { json.parseToJsonElement(body) as JsonObject }
+        .getOrElse { throw YtDlpException("yt-dlp gave no usable output") }
+
+    /**
+     * `yt-dlp -J` output. A playlist (`--no-playlist` should prevent it) uses its first entry when
+     * [playlistFirst], and is an error otherwise.
+     */
+    fun parse(body: String, playlistFirst: Boolean = true): YtInfo {
+        val root = root(body)
         val o = if (root.str("_type") == "playlist") {
+            if (!playlistFirst) throw YtDlpException("This entry is a playlist")
             (root["entries"] as? JsonArray)?.firstOrNull() as? JsonObject ?: throw YtDlpException("The playlist is empty")
         } else root
         val formats = (o["formats"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::format) }
@@ -205,10 +270,48 @@ object YtDlp {
             duration = o.dbl("duration"),
             // Live streams (and ones about to start, or just ended and still being processed) are not
             // supported: they have no fixed length to download in pieces.
-            isLive = o.bool("is_live") == true || o.str("live_status") in setOf("is_live", "is_upcoming", "post_live"),
+            isLive = o.bool("is_live") == true || o.str("live_status") in LIVE,
             formats = formats,
         )
     }
+
+    /**
+     * `yt-dlp -J --flat-playlist` output as a playlist, or null when it is a single video. Entries
+     * keep the playlist's order; an entry that is itself a playlist (a channel's tabs) is listed but
+     * not downloadable here.
+     */
+    fun parsePlaylist(body: String): YtPlaylist? {
+        val root = root(body)
+        if (root.str("_type") != "playlist") return null
+        val entries = (root["entries"] as? JsonArray).orEmpty().mapIndexedNotNull { i, e ->
+            val o = e as? JsonObject ?: return@mapIndexedNotNull null
+            val url = listOfNotNull(o.str("url"), o.str("webpage_url"), o.str("original_url"))
+                .firstOrNull { it.startsWith("http://", true) || it.startsWith("https://", true) }
+            val unavailable = when {
+                o.str("_type") == "playlist" || o["entries"] != null -> YtPlaylistEntry.Unavailable.PLAYLIST
+                url == null -> YtPlaylistEntry.Unavailable.NO_LINK
+                o.str("availability") in RESTRICTED -> YtPlaylistEntry.Unavailable.RESTRICTED
+                o.bool("is_live") == true || o.str("live_status") in LIVE -> YtPlaylistEntry.Unavailable.LIVE
+                else -> null
+            }
+            YtPlaylistEntry(
+                index = i + 1,
+                id = o.str("id"),
+                url = url,
+                title = o.str("title") ?: o.str("id") ?: url ?: "video",
+                duration = o.dbl("duration"),
+                unavailable = unavailable,
+            )
+        }
+        return YtPlaylist(
+            title = root.str("title") ?: root.str("id") ?: "playlist",
+            webpageUrl = root.str("webpage_url") ?: root.str("original_url") ?: "",
+            entries = entries,
+        )
+    }
+
+    private val RESTRICTED = setOf("subscriber_only", "premium_only", "needs_auth")
+    private val LIVE = setOf("is_live", "is_upcoming", "post_live")
 
     private fun format(f: JsonObject): YtFormat? {
         val id = f.str("format_id") ?: return null

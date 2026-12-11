@@ -267,7 +267,6 @@ SHOW_DWN_PRG_SUB=सुरु गरिएको हरेक डाउनलो
 LBL_START_AUTO_SUB=डाउनलोड समातिँदा पुष्टि संवाद छोड्छ।
 LBL_OVERWRITE_EXISTING_SUB=नम्बर थप्नुको सट्टा उही नामको फाइल बदल्छ।
 LBL_ON_COMPLETE_SUB=डाउनलोड सकिएपछि देखाइन्छ।
-MSG_SPEED_LIMIT_SUB=सबै डाउनलोडमा एकसाथ लागू हुन्छ।
 MSG_SPEED_LIMIT_VALUE=अधिकतम गति
 MSG_SPEED_LIMIT_UNIT=KB/s
 MSG_MAX_DOWNLOAD_SUB=एकै पटक कति डाउनलोड चल्छन्। बाँकी लाइनमा कुर्छन्।

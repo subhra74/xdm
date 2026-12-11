@@ -71,6 +71,7 @@ class ConfigSnapshot private constructor(private val values: List<Any?>) {
             Prop(IAppConfig::completeSoundFile), Prop(IAppConfig::failedSoundFile),
             Prop(IAppConfig::torrentSeedAfterFinish), Prop(IAppConfig::torrentSeedRatioLimit),
             Prop(IAppConfig::torrentSeedTimeLimitMinutes), Prop(IAppConfig::torrentProgressMore), Prop(IAppConfig::progressMore),
+            Prop(IAppConfig::scheduleDefaults),
             Prop(IAppConfig::torrentPort), Prop(IAppConfig::torrentPortMapping), Prop(IAppConfig::torrentDht),
             Prop(IAppConfig::torrentLsd), Prop(IAppConfig::torrentEncryption), Prop(IAppConfig::torrentDownloadLimit),
             Prop(IAppConfig::torrentUploadLimit), Prop(IAppConfig::torrentClient),

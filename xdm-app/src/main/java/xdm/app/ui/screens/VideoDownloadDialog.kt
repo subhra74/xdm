@@ -34,8 +34,8 @@ import xdm.app.ytdlp.YtDlpTask
 import xdm.app.ytdlp.YtDlpTasks
 import xdm.app.ytdlp.YtFormat
 import xdm.app.ytdlp.YtInfo
-import xdm.core.network.http.Range
-import xdm.core.network.http.impl.HttpClientImpl
+import xdm.app.ytdlp.YtPlaylist
+import xdm.app.ytdlp.YtProbe
 import xdm.core.util.FileUtils
 import xdm.core.util.FormatHelper
 import xdm.core.util.Logger
@@ -52,6 +52,7 @@ import java.awt.datatransfer.DataFlavor
 import java.awt.event.FocusAdapter
 import java.awt.event.FocusEvent
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.swing.Box
@@ -87,12 +88,14 @@ import javax.swing.event.DocumentListener
  * 2. Page URL and the extra yt-dlp arguments, with the tool versions and the update check below.
  *    This is the only place tools are checked for updates and updated.
  * 3. Formats: a progress bar while yt-dlp runs, then the qualities and where to save.
+ * 4. Playlist ([PlaylistPanel]): when the page is a playlist, its entries with one setting for all.
  *
  * Below every page, a notice strip ([Notice]) reports update checks and tool updates. When the
- * dialog opens and a tool lives in XDM's tools folder, updates are checked by themselves: the first
- * open in an app run asks GitHub; an update found is remembered for the run and offered again on
- * every later open without asking again, while "up to date" (or a failed check) is checked again on
- * the next open. Updates are only offered, never installed without the user's click.
+ * dialog opens and a tool lives in XDM's tools folder, updates are checked by themselves, at most
+ * once an hour ([CHECK_INTERVAL_NS]): within the hour the last answer is reused (an update found is
+ * offered again, "up to date" shows nothing); a failed check is not kept, so the next open asks again.
+ * Nothing checks while the dialog is closed. "Check for updates" always asks GitHub. Updates are only
+ * offered, never installed without the user's click.
  *
  * No site is named anywhere in this dialog. An independent frame like the stream dialog
  * (docs/windows-and-modality.md). Everything runs on the EDT except yt-dlp, the size probe and the
@@ -147,6 +150,9 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
     private val btnDownload = JButton(text("ND_DOWNLOAD"))
 
     private var info: YtInfo? = null
+
+    /** Page 4, while a playlist is shown. */
+    private var playlistPanel: PlaylistPanel? = null
     private var generation = 0
     private var cancel = AtomicBoolean()
     private val ytProcess = AtomicReference<Process?>()
@@ -231,7 +237,8 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
             putClientProperty("JButton.buttonType", "toolBarButton")
             toolTipText = text("ND_CANCEL")
             isFocusable = false
-            addActionListener { hide() }
+            // Qualified: inside apply, a bare hide() is the button's own Component.hide().
+            addActionListener { this@Notice.hide() }
         }
         private var hideTimer: javax.swing.Timer? = null
 
@@ -280,7 +287,7 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
             hideTimer = null
             panel.isVisible = false
             update.isVisible = false
-            panel.revalidate()
+            panel.parent?.let { it.revalidate(); it.repaint() }
         }
 
         val offering get() = panel.isVisible && update.isVisible
@@ -486,6 +493,7 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         rootPane.defaultButton = when (name) {
             PAGE_TOOLS -> btnNext
             PAGE_URL -> btnGet
+            PAGE_PLAYLIST -> playlistPanel?.defaultButton
             else -> btnDownload
         }
         updateButtons()
@@ -522,8 +530,12 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         btnUpdateRetry.isEnabled = !busy
     }
 
-    private fun resolve() {
-        val url = txtUrl.text.trim()
+    /**
+     * Reads the page: one video goes to the formats page, a playlist to the playlist page. [single]
+     * reads only the video a playlist link points to ("Only this video").
+     */
+    private fun resolve(single: String? = null) {
+        val url = single ?: txtUrl.text.trim()
         if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
             lblUrlStatus.text = text("SD_ERR_URL")
             return
@@ -539,12 +551,44 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         showFormats(false)
         showPage(PAGE_FORMATS)
         Thread({
-            val result = runCatching { YtDlp.resolve(url, cancelled, processRef = ytProcess) }
+            val result = runCatching {
+                if (single != null) YtProbe.Video(YtDlp.resolve(url, cancelled, processRef = ytProcess))
+                else YtDlp.probe(url, cancelled, ytProcess)
+            }
             SwingUtilities.invokeLater {
                 if (gen != generation || !isDisplayable) return@invokeLater
-                result.onSuccess { show(it) }.onFailure { showError(it) }
+                result.onSuccess { r ->
+                    when (r) {
+                        is YtProbe.Video -> show(r.info)
+                        is YtProbe.Playlist -> showPlaylist(r.playlist, url)
+                    }
+                }.onFailure { showError(it) }
             }
         }, "yt-dlp-resolve").apply { isDaemon = true }.start()
+    }
+
+    /** The playlist page, made anew for each playlist. */
+    private fun showPlaylist(list: YtPlaylist, url: String) {
+        if (list.entries.none { it.unavailable == null }) return showProblem(text("VD_PL_EMPTY"))
+        closePlaylist()
+        val panel = PlaylistPanel(
+            this, list, url,
+            onBack = { closePlaylist(); showPage(PAGE_URL) },
+            onOnlyVideo = { closePlaylist(); resolve(single = it) },
+            onDone = { dispose() },
+        )
+        playlistPanel = panel
+        cardPanel.add(panel, PAGE_PLAYLIST)
+        showPage(PAGE_PLAYLIST)
+        panel.scrollToTop()
+    }
+
+    private fun closePlaylist() {
+        playlistPanel?.let {
+            it.stop()
+            cardPanel.remove(it)
+        }
+        playlistPanel = null
     }
 
     private fun showFormats(results: Boolean) {
@@ -651,7 +695,7 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         lblFound.text = text("VD_PROBING")
         val gen = generation
         Thread({
-            val sizes = unknown.mapNotNull { f -> probeSize(f)?.let { f.id to it } }.toMap()
+            val sizes = unknown.mapNotNull { f -> YtDlpTasks.probeSize(f)?.let { f.id to it } }.toMap()
             SwingUtilities.invokeLater {
                 if (gen != generation || !isDisplayable) return@invokeLater
                 start(YtDlpTasks.build(resolved, choice, save, sizes))
@@ -660,30 +704,8 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
     }
 
     private fun start(task: YtDlpTask) {
-        val downloader = AppContext.downloader
-        when (task) {
-            is YtDlpTask.Http -> downloader.startHttpDownload(task.task)
-            is YtDlpTask.Hls -> downloader.startHlsDownload(task.task)
-            is YtDlpTask.Dash -> downloader.startDashDownload(task.task)
-        }
+        YtDlpTasks.start(task)
         dispose()
-    }
-
-    /** The total size from a one-byte range request (`Content-Range: bytes 0-0/<total>`). */
-    private fun probeSize(f: YtFormat): Long? {
-        val c = AppContext.config
-        val client = HttpClientImpl(1, c.toProxy(), readTimeoutSeconds = 20, proxyUser = c.proxyUser, proxyPassword = c.proxyPass)
-        return try {
-            client.getResponse(f.url!!, YtDlpTasks.headerMap(f.headers), f.cookieHeader, Range(0, 0)).getOrNull()?.use { r ->
-                r.getHeader("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
-                    ?: r.contentLength?.takeIf { r.statusCode == 200 && it > 0 }
-            }
-        } catch (e: Exception) {
-            Logger.info("ytdlp", "Size probe failed for format ${f.id}: $e")
-            null
-        } finally {
-            client.close()
-        }
     }
 
     // ---- tools ----------------------------------------------------------------------------
@@ -770,16 +792,17 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
     }
 
     /**
-     * The check when the dialog opens, for tools in XDM's tools folder only. Updates found earlier in
-     * this app run are offered again without asking GitHub; otherwise GitHub is asked.
+     * The check when the dialog opens, for tools in XDM's tools folder only. A check done less than
+     * an hour ago is reused without asking GitHub; otherwise GitHub is asked.
      */
     private fun autoCheckUpdates() {
         if (found?.values?.none { it?.origin == ToolOrigin.MANAGED } != false) return
-        sessionUpdates?.let { remembered ->
-            latest = remembered
+        lastCheck?.takeIf { System.nanoTime() - it.at < CHECK_INTERVAL_NS }?.let { recent ->
+            latest = recent.latest
             val newer = ExternalTool.entries.filter { canUpdate(it) }
-            if (newer.isNotEmpty()) return notice.updates(updatesText(newer))
-            sessionUpdates = null
+            if (newer.isNotEmpty()) notice.updates(updatesText(newer))
+            updateButtons()
+            return
         }
         checkUpdates()
     }
@@ -803,8 +826,8 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
                 latest = results.mapNotNull { (k, v) -> v.getOrNull()?.let { k to it } }.toMap()
                 val failure = results.values.firstNotNullOfOrNull { it.exceptionOrNull() }
                 val newer = ExternalTool.entries.filter { canUpdate(it) }
-                // Remembered for the app run only when there is something to offer.
-                sessionUpdates = latest.takeIf { newer.isNotEmpty() }
+                // Kept for an hour only when every tool answered; a failure is asked again next open.
+                lastCheck = if (failure == null) UpdateCheck(System.nanoTime(), latest) else null
                 when {
                     newer.isNotEmpty() -> notice.updates(updatesText(newer))
                     failure != null -> notice.error(text("VD_CHECK_FAILED").format(failure.message ?: failure.javaClass.simpleName))
@@ -891,6 +914,7 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
 
     override fun dispose() {
         closed.set(true)
+        closePlaylist()
         cancel.set(true)
         ytProcess.get()?.destroy()
         picker.dispose()
@@ -952,6 +976,7 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         private const val PAGE_TOOLS = "tools"
         private const val PAGE_URL = "url"
         private const val PAGE_FORMATS = "formats"
+        private const val PAGE_PLAYLIST = "playlist"
         private const val FORMATS_LOADING = "loading"
         private const val FORMATS_RESULTS = "results"
         private const val ROW_CHECKING = "checking"
@@ -959,11 +984,14 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         private val MISSING = Color(0xD9, 0x53, 0x4F)
         private const val NOTICE_HIDE_MS = 5000
 
-        /**
-         * The latest releases from a check in this app run that found an update, so later opens offer
-         * it without asking GitHub again; null when the last check found none or failed. EDT only.
-         */
-        private var sessionUpdates: Map<ExternalTool, ToolRelease>? = null
+        /** How long an update check is reused by later opens of the dialog. */
+        private val CHECK_INTERVAL_NS = TimeUnit.HOURS.toNanos(1)
+
+        /** The last update check in which every tool answered; null before one. EDT only. */
+        private var lastCheck: UpdateCheck? = null
+
+        /** [at] is [System.nanoTime]; [latest] the release each tool would be updated to. */
+        private class UpdateCheck(val at: Long, val latest: Map<ExternalTool, ToolRelease>)
         private const val DIALOG_WIDTH = 720
         private const val DIALOG_HEIGHT = 560
         private const val MIN_WIDTH = 560

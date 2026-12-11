@@ -437,6 +437,14 @@ class TorrentService(
             .onFailure { Logger.error("Torrent", "Priorities of $key", it) }.isSuccess
     }
 
+    /** Sets a torrent's own download limit in bytes per second (0 for none); false when it is not in the session. */
+    fun setDownloadLimit(key: String, bytesPerSecond: Int): Boolean {
+        val e = engine ?: return false
+        if (!isAttached(key)) return false
+        return runCatching { e.setLimits(key, bytesPerSecond, 0, TorrentSettings.MAX_CONNECTIONS_PER_TORRENT) }
+            .onFailure { Logger.error("Torrent", "Speed limit of $key", it) }.isSuccess
+    }
+
     fun readResume(id: Long): ByteArray? = readFile(resumeFile(id))
     fun readTorrent(id: Long): ByteArray? = readFile(torrentFile(id))
 

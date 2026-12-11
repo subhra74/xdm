@@ -28,6 +28,8 @@ class TorrentDownloaderTask(
     private val host: DownloadHost,
     private val service: TorrentService,
     private val taskInfoDB: TaskInfoDB,
+    /** The torrent's own download limit in bytes per second, 0 for none; read when it joins the session. */
+    private val downloadLimit: () -> Int = { 0 },
     /**
      * Called on the event thread when the torrent finished, after its resume data is saved and before the
      * success is reported. Returns true when it takes the torrent over (seeding); else it is removed.
@@ -85,7 +87,7 @@ class TorrentDownloaderTask(
             else -> throw IllegalStateException("Torrent $id has no metadata, resume data or magnet link")
         }
         if (added != key) Logger.error("Torrent", "Torrent $id was added as $added, expected $key")
-        runCatching { e.setLimits(key, 0, 0, TorrentSettings.MAX_CONNECTIONS_PER_TORRENT) }
+        runCatching { e.setLimits(key, downloadLimit(), 0, TorrentSettings.MAX_CONNECTIONS_PER_TORRENT) }
         host.onDownloadActivated(id)
         Logger.info("Torrent", "Torrent $id ($key) added to the session")
     }
