@@ -64,6 +64,17 @@ object CaptureHandler {
         VideoHelper.processMediaMessage(msg, manifestBody)
     }
 
+    /** The subtitle tracks of a page's player, with their labels; a page-built one with its text. */
+    fun onPageTracks(msg: PageTrackMessage) {
+        // Counts only: no subtitle text.
+        Logger.info(
+            "INTEGRATION",
+            "tracks=${msg.tracks.size} tab=${msg.tabId} frame=${msg.frameUrl} " +
+                    "texts=${msg.tracks.count { it.body != null }}"
+        )
+        VideoHelper.processPageTracks(msg)
+    }
+
     /** The user picked a captured video in the browser. */
     fun onVideoPicked(msg: ExtensionMessage) {
         logMessage(msg)

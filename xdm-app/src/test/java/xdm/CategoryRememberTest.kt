@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test
 import xdm.app.AppConfig
 import xdm.app.AppContext
 import xdm.app.utils.captureDestination
+import xdm.app.utils.clearFolderHistory
 import xdm.app.utils.rememberCategoryPick
 import xdm.app.utils.rememberHandPickedFolder
 import xdm.core.downloaders.HttpDownloadTaskInfo
@@ -74,6 +75,16 @@ class CategoryRememberTest {
         assertEquals(AppConfig.MAX_FOLDER_HISTORY, config.folderHistory.size)
         assertEquals(File(dir, "f3").absolutePath, config.folderHistory.first())
         assertEquals(config.folderHistory.distinct(), config.folderHistory)
+    }
+
+    @Test
+    fun clearingTheFolderHistory_keepsTheNoneFolder() {
+        val a = File(dir, "a").absolutePath
+        rememberHandPickedFolder(a, underNone = true)
+        clearFolderHistory()
+        assertEquals(emptyList<String>(), config.folderHistory)
+        assertEquals(a, config.noneFolder, "the None folder is a destination, not history")
+        assertEquals(emptyList<String>(), AppConfig(dir.absolutePath).apply { load() }.folderHistory, "cleared on disk too")
     }
 
     @Test

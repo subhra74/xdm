@@ -41,6 +41,14 @@
     <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of Xtreme Download Manager is already installed." />
 
+    <!-- REINSTALLMODE=amus: install every file whatever the version of the copy already there (§5.1). The
+         component GUIDs are derived from the install path, so the old and new versions share them, and costing
+         runs before the old version is removed: a runtime DLL whose installed copy has a higher file version
+         (the JDK's own version, e.g. 9.0.12's 25.0.5.1 against 9.0.13's 25.0.4.1) is "disallowed" and never
+         copied, then the old version's removal deletes it, leaving runtime\bin nearly empty. Everything here
+         installs into XDM's own folder, so forcing the copy overwrites nothing shared. -->
+    <Property Id="REINSTALLMODE" Value="amus" />
+
     <!-- On Windows 10 the Installer reports 8.1's version, so this lets 8.1 through too; JDK 25 needs 10. -->
     <Launch Condition="Installed OR VersionNT &gt; 602"
             Message="Xtreme Download Manager needs Windows 10 or later." />

@@ -95,6 +95,8 @@ object AppMenuHandler {
         val db = AppContext.taskInfoDB
         when (ent.downloadType) {
             DownloadType.Http -> db.getHttpTask(ent.id)?.let { t ->
+                // A subtitle saved from the text the page held was never downloaded: nothing to restart.
+                if (t.savedFromText) return
                 val (categoryId, folder) = captureDestination(t.fileName, t.url, t.origin)
                 AppContext.app.addDownload(
                     t.copy(

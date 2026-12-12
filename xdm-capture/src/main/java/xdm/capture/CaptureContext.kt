@@ -54,6 +54,12 @@ interface CaptureHost {
 
     /** The user picked captured video [videoId] (the extension's popup, or the app's own list). */
     fun offerVideo(videoId: Long, fileName: String, size: Long, contentType: String?)
+
+    /**
+     * A folder of the app's own (not the user's) for the text of subtitles a page built itself,
+     * until they are downloaded or their tab is cleared. Null: such subtitles are not offered.
+     */
+    fun capturedTextDir(): java.io.File? = null
 }
 
 /**

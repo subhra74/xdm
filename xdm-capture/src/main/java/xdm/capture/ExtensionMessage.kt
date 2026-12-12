@@ -68,3 +68,32 @@ object IntAsStringSerializer : KSerializer<String> {
         }
     }
 }
+
+/**
+ * `/track`: the subtitle tracks a page's player has, read from its `<track>` elements. It gives what
+ * the requests alone do not: each track's label and language, and the text of a track the page
+ * built itself (a `blob:` or `data:` source that XDM cannot fetch).
+ */
+@Serializable
+data class PageTrackMessage(
+    val tabId: String? = null,
+    val tabUrl: String? = null,
+    val tabTitle: String? = null,
+    /** The frame the tracks are in (logged only: a track is never fetched from it). */
+    val frameUrl: String? = null,
+    val tracks: List<PageTrack> = emptyList(),
+)
+
+@Serializable
+data class PageTrack(
+    /** The track's source: an http(s) URL, a `blob:` URL, or `data:` with a hash in place of the data. */
+    val url: String? = null,
+    /** The player's name for it (`<track label>`), e.g. "English (Forced)". */
+    val label: String? = null,
+    /** `<track srclang>`: usually a language tag (`en`), sometimes a name (`english`). */
+    val language: String? = null,
+    /** `<track kind>`: `subtitles` or `captions`. */
+    val kind: String? = null,
+    /** The track's text as the player loaded it; absent when the player hasn't loaded it. */
+    val body: String? = null,
+)

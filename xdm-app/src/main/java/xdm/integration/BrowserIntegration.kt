@@ -16,6 +16,7 @@ import xdm.capture.CaptureContext
 import xdm.capture.CaptureHandler
 import xdm.capture.ExtensionMessage
 import xdm.capture.MediaFilter
+import xdm.capture.PageTrackMessage
 import xdm.core.util.*
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -72,7 +73,7 @@ object BrowserIntegration {
         "safari-web-extension://"
     )
     private val stateChangingPaths =
-        setOf("/download", "/media", "/vid", "/batch", "/clear", "/clear-tab", "/tab-update", "/show", "/poll", "/preview")
+        setOf("/download", "/media", "/track", "/vid", "/batch", "/clear", "/clear-tab", "/tab-update", "/show", "/poll", "/preview")
 
     /** What [acquire] found when it tried to take ownership of [PORT]. */
     sealed interface Acquired {
@@ -208,6 +209,7 @@ object BrowserIntegration {
                 "/download" -> onDownloadMessage(context)
                 "/batch" -> onBatchMessage(context)
                 "/media" -> onMediaMessage(context)
+                "/track" -> decodeBody<PageTrackMessage>(context)?.let { CaptureHandler.onPageTracks(it) }
                 "/vid" -> onVideoDownloadMessage(context)
                 "/clear" -> CaptureContext.tracker.clear()
                 "/clear-tab" -> onClearTabMessage(context)

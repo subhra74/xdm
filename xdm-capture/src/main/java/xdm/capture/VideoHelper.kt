@@ -438,7 +438,23 @@ object VideoHelper {
         }
 
         override fun offer(subtitle: CapturedSubtitle) = CaptureContext.tracker.addSubtitle(subtitle)
+
+        override fun relabel(tabId: String?, url: String, change: (CapturedSubtitle) -> CapturedSubtitle) =
+            CaptureContext.tracker.relabelSubtitle(tabId, url, change)
+
+        override fun saveText(text: String): java.io.File? {
+            val dir = CaptureContext.host.capturedTextDir() ?: return null
+            return runCatching {
+                dir.mkdirs()
+                java.io.File(dir, "${CoreUtils.uniqueId()}.txt").also { it.writeText(text, Charsets.UTF_8) }
+            }.onFailure { Logger.error("XDM", "Couldn't keep a page subtitle in $dir", it) }.getOrNull()
+        }
     })
+
+    /** The subtitle tracks of a page's player (the extension's `/track`); see [SubtitleDetector.onPageTracks]. */
+    fun processPageTracks(msg: PageTrackMessage) {
+        if (CaptureContext.host.config.detectSubtitles) subtitles.onPageTracks(msg)
+    }
 
     /** Head bytes read first; a `moov`/`sidx` reaching past them is fetched again in full, up to [MAX_HEAD_BYTES]. */
     private const val HEAD_PROBE_BYTES = 16 * 1024L
@@ -803,7 +819,7 @@ object VideoHelper {
                     listOf(
                         Pair(
                             dashDownloadTaskInfo, StreamingVideoDisplayInfo(
-                                quality = withSubtitleCount(getDashDisplayInfo(video, audio), plc.subtitles.size),
+                                quality = withSubtitles(getDashDisplayInfo(video, audio), plc.subtitles),
                                 tabId = msg.tabId ?: "0",
                                 tabUrl = msg.tabUrl,
                                 height = video.height.takeIf { it > 0 },
@@ -828,12 +844,32 @@ object VideoHelper {
         }
     }
 
-    /** Adds "· CC n" to a quality line when the stream has subtitles; the download window offers them. */
-    private fun withSubtitleCount(quality: String?, count: Int): String? {
-        if (count == 0) return quality
+    /**
+     * Adds "· CC: English, English [CC]" to a quality line when the stream has subtitles, which the
+     * download window offers. Past [MAX_LISTED_SUBTITLES] names the rest are counted: "… +4".
+     */
+    internal fun withSubtitles(quality: String?, tracks: List<SubtitleTrack>): String? {
+        if (tracks.isEmpty()) return quality
+        val names = tracks.map { subtitleTrackName(it) }.distinct()
+        val shown = names.take(MAX_LISTED_SUBTITLES).joinToString(", ")
+        val more = names.size - MAX_LISTED_SUBTITLES
+        val cc = "CC: " + if (more > 0) "$shown +$more" else shown
         val base = quality?.trim().orEmpty()
-        return if (base.isEmpty()) "CC $count" else "$base · CC $count"
+        return if (base.isEmpty()) cc else "$base · $cc"
     }
+
+    /**
+     * The manifest's name for a subtitle track, else its language's name (in the JVM's language, as
+     * the download window's list shows it), else the language tag itself.
+     */
+    internal fun subtitleTrackName(track: SubtitleTrack): String =
+        track.name.trim().ifEmpty {
+            val tag = track.language.trim()
+            if (tag.isEmpty()) "?" else Locale.forLanguageTag(tag).displayName.ifBlank { tag }
+        }
+
+    /** Subtitle names a quality line lists before it only counts the rest. */
+    private const val MAX_LISTED_SUBTITLES = 3
 
     private fun getDashDisplayInfo(video: Representation, audio: Representation): String {
         val res = if (video.height > 0) "${video.height}p" else ""
@@ -883,7 +919,7 @@ object VideoHelper {
                 items.add(
                     Pair(
                         hlsSource, StreamingVideoDisplayInfo(
-                            quality = withSubtitleCount(playlist.getInfoString(), playlist.subtitles.size),
+                            quality = withSubtitles(playlist.getInfoString(), playlist.subtitles),
                             tabId = tab,
                             tabUrl = msg.tabUrl,
                             height = playlist.attributes["RESOLUTION"]

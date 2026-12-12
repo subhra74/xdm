@@ -12,15 +12,21 @@ import xdm.app.utils.px
 import xdm.manager.DbRecord
 import xdm.manager.DownloadCategory
 import xdm.manager.RecordStatus
+import java.awt.BasicStroke
 import java.awt.BorderLayout
+import java.awt.Color
 import java.awt.Component
 import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Font
+import java.awt.Graphics
+import java.awt.Graphics2D
 import java.awt.Rectangle
+import java.awt.RenderingHints
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.font.TextAttribute
+import java.awt.geom.RoundRectangle2D
 import javax.swing.*
 import javax.swing.border.MatteBorder
 
@@ -103,10 +109,10 @@ class FilterListPanel(
             viewport.background = AppTheme.sidebarBackground
         }
 
-        // The "Stay in touch" link stays pinned below the lists rather than scrolling with them.
+        // The "Feedback / Question?" link stays pinned below the lists rather than scrolling with them.
         root = JPanel(BorderLayout()).apply {
             add(jsp, BorderLayout.CENTER)
-            add(stayInTouchLink(), BorderLayout.SOUTH)
+            add(feedbackLink(), BorderLayout.SOUTH)
             border = MatteBorder(0, 0, 0, 1, AppTheme.sidebarBorder)
             background = AppTheme.sidebarBackground
         }
@@ -253,40 +259,62 @@ class FilterListPanel(
     }
 
     /**
-     * The "Stay in touch" link at the foot of the sidebar: opens the GitHub page on supporting XDM.
-     * Uses the same inset and padding as a selected row's pill, so it lines up with the rows.
+     * The "Feedback / Question?" link at the foot of the sidebar: opens SUPPORT.md on GitHub, which points to the
+     * issue tracker first. Drawn as a centred label in a rounded outline with the same width, height and corner
+     * radius as a row's pill, so it lines up with the rows. Text and outline are in the accent colour; on hover
+     * the box fills with a faint tint of it.
      * The label truncates with an ellipsis instead of widening the sidebar.
      */
-    private fun stayInTouchLink(): JComponent {
-        val label = JLabel(text("SIDEBAR_STAY_IN_TOUCH")).apply {
+    private fun feedbackLink(): JComponent {
+        var hovered = false
+        val label = JLabel(text("SIDEBAR_FEEDBACK"), SwingConstants.CENTER).apply {
             font = font.deriveFont(Font.BOLD, font.size2D - 1f)
-            foreground = AppTheme.sidebarForeground
+            foreground = AppTheme.accent
         }
-        val card = JPanel(BorderLayout(8.px, 0)).apply {
+        val card = object : JPanel(BorderLayout()) {
+            override fun paintComponent(g: Graphics) {
+                val g2 = g.create() as Graphics2D
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                g2.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
+                val stroke = 1f.px
+                val inset = stroke / 2.0
+                val arc = 14.px.toDouble()
+                val shape = RoundRectangle2D.Double(inset, inset, width - stroke.toDouble(), height - stroke.toDouble(), arc, arc)
+                val accent = AppTheme.accent
+                if (hovered) {
+                    g2.color = Color(accent.red, accent.green, accent.blue, 38)
+                    g2.fill(shape)
+                }
+                g2.stroke = BasicStroke(stroke)
+                g2.color = accent
+                g2.draw(shape)
+                g2.dispose()
+            }
+        }.apply {
             isOpaque = false
-            border = ScaledEmptyBorder(9, 8, 9, 10)
+            border = ScaledEmptyBorder(9, 8, 9, 8)
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
             toolTipText = SUPPORT_URL
-            add(JLabel(createIcon(RemixIcon.USER_HEART_FILL, 16, AppTheme.accent)), BorderLayout.WEST)
             add(label, BorderLayout.CENTER)
-            addMouseListener(object : MouseAdapter() {
-                override fun mouseClicked(e: MouseEvent) {
-                    if (SwingUtilities.isLeftMouseButton(e)) openInDefaultBrowser(SUPPORT_URL)
-                }
-
-                override fun mouseEntered(e: MouseEvent) {
-                    label.foreground = AppTheme.accent
-                }
-
-                override fun mouseExited(e: MouseEvent) {
-                    label.foreground = AppTheme.sidebarForeground
-                }
-            })
         }
+        card.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                if (SwingUtilities.isLeftMouseButton(e)) openInDefaultBrowser(SUPPORT_URL)
+            }
+
+            override fun mouseEntered(e: MouseEvent) = setHover(true)
+
+            override fun mouseExited(e: MouseEvent) = setHover(false)
+
+            private fun setHover(on: Boolean) {
+                hovered = on
+                card.repaint()
+            }
+        })
         // 12px sides: the lists' 10px padding plus the box's 2px, so the card lines up with the pills.
         return JPanel(BorderLayout()).apply {
             isOpaque = false
-            border = ScaledEmptyBorder(6, 12, 6, 12)
+            border = ScaledEmptyBorder(6, 12, 10, 12)
             add(card)
         }
     }

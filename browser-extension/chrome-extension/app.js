@@ -13,8 +13,10 @@ const MAX_BATCH_ITEMS = 5000;
 const OBSERVER_SCRIPT_ID = "xdm-rt-observer";
 /**
  * hls-hook.js (page world) and hls-relay.js (extension world): hand the HLS playlist text a player
- * received to RequestWatcher, so XDM need not fetch a playlist link that only works once. In every
- * frame of every page except the blocked sites, from document_start.
+ * received to RequestWatcher, so XDM need not fetch a playlist link that only works once.
+ * track-watcher.js (extension world): reports the player's <track>s, with their labels and the text
+ * of page-built ones (App.sendPageTracks). In every frame of every page except the blocked sites,
+ * from document_start.
  */
 const HLS_SCRIPTS = (() => {
     const common = {
@@ -26,7 +28,8 @@ const HLS_SCRIPTS = (() => {
     };
     return [
         Object.assign({ id: "xdm-hls-hook", js: ["hls-hook.js"], world: "MAIN" }, common),
-        Object.assign({ id: "xdm-hls-relay", js: ["hls-relay.js"] }, common)
+        Object.assign({ id: "xdm-hls-relay", js: ["hls-relay.js"] }, common),
+        Object.assign({ id: "xdm-track-watcher", js: ["track-watcher.js"] }, common)
     ];
 })();
 
@@ -631,9 +634,50 @@ export default class App {
             const tabId = sender && sender.tab ? sender.tab.id : undefined;
             this.whenReady(() => this.requestWatcher.onPlaylistBody(tabId, request.url, request.body));
         }
+        else if (request.type === "subtitle-tracks") {
+            // From track-watcher.js in a page frame; tab and frame come from the sender, never the message.
+            this.whenReady(() => this.sendPageTracks(sender, request.tracks));
+        }
         else if (request.type === "batch") {
             this.sendBatch(request).then(sendResponse, err => sendResponse({ ok: false, error: err.message }));
             return true;
+        }
+    }
+
+    /**
+     * The <track>s track-watcher.js found in a frame, sent to XDM as "/track": their labels, and the
+     * text of those the player has loaded. XDM fetches none of them, so no cookies go with them.
+     * Labels, URLs and texts are capped: the page wrote them.
+     */
+    sendPageTracks(sender, tracks) {
+        const tab = sender && sender.tab;
+        const frameUrl = sender && sender.url;
+        if (!tab || !Array.isArray(tracks) || !this.isMonitoringEnabled() || !this.connector.isConnected()) {
+            return;
+        }
+        if (isBlockedUrl(tab.url) || isBlockedUrl(frameUrl)) {
+            return;
+        }
+        const str = (v, max) => typeof v === "string" ? v.slice(0, max) : undefined;
+        const list = [];
+        for (const t of tracks.slice(0, 128)) {
+            if (!t || typeof t.url !== "string" || t.url.length > 8192 || !/^(https?|blob|data):/i.test(t.url)) {
+                continue;
+            }
+            const track = { url: t.url, label: str(t.label, 200), language: str(t.language, 80), kind: str(t.kind, 20) };
+            if (typeof t.body === "string" && t.body.length <= 4 * 1024 * 1024) {
+                track.body = t.body;
+            }
+            list.push(track);
+        }
+        if (list.length) {
+            this.connector.postMessage("/track", {
+                tabId: tab.id + "",
+                tabUrl: tab.url,
+                tabTitle: tab.title,
+                frameUrl: frameUrl,
+                tracks: list
+            });
         }
     }
 

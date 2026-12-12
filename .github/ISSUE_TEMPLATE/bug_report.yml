@@ -11,6 +11,9 @@ body:
         **Security issues:** don't open an issue; report them privately at
         https://github.com/subhra74/xdm/security/advisories/new
 
+        **Links or logs you don't want to post publicly:** email them to
+        [xdm.dev@proton.me](mailto:xdm.dev@proton.me) with the issue number in the subject.
+
   - type: dropdown
     id: area
     attributes:
@@ -70,7 +73,8 @@ body:
       label: Web page link
       description: >
         The page the download started from (not only the file link: those usually expire). If you
-        can't post it publicly, write "can share privately" and say what kind of site it is.
+        can't post it publicly, email it to xdm.dev@proton.me with the issue number in the subject,
+        write "sent by email" here and say what kind of site it is.
       placeholder: https://example.com/watch/12345
     validations:
       required: true
@@ -102,7 +106,8 @@ body:
       label: Log files
       description: >
         Settings > Advanced > Log files > Open folder. Attach the log of the launch where the problem
-        happened (drag the file here). Remove anything you don't want to share (it may contain links).
+        happened (drag the file here). Logs may contain links: if you'd rather not post them publicly,
+        email them to xdm.dev@proton.me with the issue number in the subject and write "sent by email" here.
 
   - type: textarea
     id: video

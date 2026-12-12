@@ -25,6 +25,9 @@ interface ICapturedVideoTracker {
 
     fun getSubtitle(videoId: Long): CapturedSubtitle? = null
 
+    /** Replaces the subtitle captured for [url] in tab [tabId] with [change] of it; nothing when there is none. */
+    fun relabelSubtitle(tabId: String?, url: String, change: (CapturedSubtitle) -> CapturedSubtitle) {}
+
     /** What was shown for a captured HLS/DASH/HTTP video; null for a Restart or an unknown id. */
     fun getDisplayInfo(videoId: Long): StreamingVideoDisplayInfo?
 
@@ -103,19 +106,41 @@ class CapturedVideoTracker : ICapturedVideoTracker {
     }
 
     override fun addSubtitle(item: CapturedSubtitle) {
+        val dropped = ArrayList<CapturedSubtitle>()
         val added = synchronized(this) {
             val tabId = item.display.tabId
             // The newest capture of a URL in a tab replaces the older one, as for videos.
-            subtitleList.entries.removeIf { (id, s) -> id != item.task.id && s.display.tabId == tabId && s.task.url == item.task.url }
+            val older = subtitleList.values.filter { s -> s.task.id != item.task.id && s.display.tabId == tabId && s.task.url == item.task.url }
+            older.forEach { subtitleList.remove(it.task.id) }
+            dropped.addAll(older)
             if (subtitleList.values.count { it.display.tabId == tabId } >= MAX_SUBTITLES_PER_TAB) {
                 Logger.info("XDM", "Tab $tabId has $MAX_SUBTITLES_PER_TAB subtitles, ignoring ${item.task.url}")
+                dropped.add(item)
                 false
             } else {
                 subtitleList[item.task.id] = item
                 true
             }
         }
-        if (added) CaptureContext.host.videoListChanged()
+        deleteTextFiles(dropped)
+        if (added || dropped.isNotEmpty()) CaptureContext.host.videoListChanged()
+    }
+
+    override fun relabelSubtitle(tabId: String?, url: String, change: (CapturedSubtitle) -> CapturedSubtitle) {
+        val changed = synchronized(this) {
+            val entry = subtitleList.entries.firstOrNull { (_, s) -> s.display.tabId == tabId && s.task.url == url }
+                ?: return@synchronized false
+            entry.setValue(change(entry.value))
+            true
+        }
+        if (changed) CaptureContext.host.videoListChanged()
+    }
+
+    /** The text files of page-built subtitles in [removed]: a download saves the text when it is added, not later. */
+    private fun deleteTextFiles(removed: Collection<CapturedSubtitle>) {
+        for (s in removed) {
+            s.textFile?.delete()
+        }
     }
 
     override fun getSubtitle(videoId: Long): CapturedSubtitle? = synchronized(this) { subtitleList[videoId] }
@@ -208,7 +233,8 @@ class CapturedVideoTracker : ICapturedVideoTracker {
             // Rebuilt from the title, so the language part of the name is kept.
             for (s in subtitleList.values) {
                 if (s.display.tabUrl == tabUrl) {
-                    s.task.fileName = SubtitleDetector.subtitleName(tabTitle, s.language, s.format)
+                    s.base = tabTitle
+                    s.task.fileName = SubtitleDetector.subtitleName(tabTitle, s.nameTag, s.format)
                 }
             }
         }
@@ -264,25 +290,30 @@ class CapturedVideoTracker : ICapturedVideoTracker {
     }
 
     override fun clear() {
-        synchronized(this) {
+        val removed = synchronized(this) {
             hlsVideoList.clear()
             dashVideoList.clear()
             httpVideoList.clear()
-            subtitleList.clear()
+            subtitleList.values.toList().also { subtitleList.clear() }
         }
+        deleteTextFiles(removed)
         CaptureContext.host.videoListChanged()
     }
 
     override fun clearTab(tabId: String) {
         // Only entries captured in this very tab go; ones with no meaningful tab id are shown in
         // every tab (see the extension's isVideoForTab) and must survive a single tab reloading.
+        val subtitles = ArrayList<CapturedSubtitle>()
         val removed = synchronized(this) {
+            subtitleList.values.filterTo(subtitles) { it.display.tabId == tabId }
+            subtitles.forEach { subtitleList.remove(it.task.id) }
             // `or`, not `||`: every list must be swept, not just up to the first match.
             removeTabEntries(hlsVideoList, tabId) or
                     removeTabEntries(dashVideoList, tabId) or
                     removeTabEntries(httpVideoList, tabId) or
-                    subtitleList.values.removeIf { it.display.tabId == tabId }
+                    subtitles.isNotEmpty()
         }
+        deleteTextFiles(subtitles)
         if (removed) {
             CaptureContext.host.videoListChanged()
         }
@@ -316,7 +347,7 @@ class CapturedVideoTracker : ICapturedVideoTracker {
 }
 
 /** Most subtitle files kept per tab: a page with every language of every episode stays usable. */
-const val MAX_SUBTITLES_PER_TAB = 30
+const val MAX_SUBTITLES_PER_TAB = 64
 
 /**
  * Whether the text of every media playlist [task] needs (video, and the separate audio) is at hand: carried

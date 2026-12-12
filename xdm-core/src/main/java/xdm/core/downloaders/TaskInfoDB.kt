@@ -36,6 +36,7 @@ private const val HTTP_KNOWN_FILE_SIZE = 20
 private const val HTTP_CONVERT_TO_SRT = 21
 private const val HTTP_SOURCE_URL = 22
 private const val HTTP_SOURCE_COOKIE = 23
+private const val HTTP_SAVED_FROM_TEXT = 24
 
 private const val HLS_AUDIO_URL = 20
 private const val HLS_AUDIO_ONLY = 21
@@ -311,6 +312,7 @@ class TaskInfoDB(private val configDir: String) {
             var convertToSrt = false
             var sourceUrl: String? = null
             var sourceCookie: String? = null
+            var savedFromText = false
             while (true) {
                 val no = r.next()
                 if (no == -1) break
@@ -320,6 +322,7 @@ class TaskInfoDB(private val configDir: String) {
                     HTTP_CONVERT_TO_SRT -> convertToSrt = r.bool()
                     HTTP_SOURCE_URL -> sourceUrl = r.string()
                     HTTP_SOURCE_COOKIE -> sourceCookie = r.string()
+                    HTTP_SAVED_FROM_TEXT -> savedFromText = r.bool()
                     else -> r.skip()
                 }
             }
@@ -341,6 +344,7 @@ class TaskInfoDB(private val configDir: String) {
                 extractor = c.extractor,
                 sourceUrl = sourceUrl,
                 sourceCookie = sourceCookie,
+                savedFromText = savedFromText,
             )
         }
         return null
@@ -457,6 +461,7 @@ class TaskInfoDB(private val configDir: String) {
                 if (task.convertToSrt) bool(HTTP_CONVERT_TO_SRT, true)
                 task.sourceUrl?.let { string(HTTP_SOURCE_URL, it) }
                 task.sourceCookie?.let { string(HTTP_SOURCE_COOKIE, it) }
+                if (task.savedFromText) bool(HTTP_SAVED_FROM_TEXT, true)
             }
         }.onFailure { Logger.error("XDM", "Error saving task info ${task.id}", it) }.isSuccess
 
