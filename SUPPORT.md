@@ -3,6 +3,8 @@
 XDM is free and open source, and it stays that way. No ads, no paid tiers, no donations needed.
 If XDM saves you time, here are a few small things that really help keep it going.
 
+Contact me: [xdm.dev@proton.me](mailto:xdm.dev@proton.me)
+
 ## ⭐ Star XDM on GitHub
 
 This helps the most. Click **Star** at the top of the [XDM repository](https://github.com/subhra74/xdm).

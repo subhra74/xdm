@@ -27,6 +27,10 @@
 </p>
 
 <p align="center">
+  Contact me: <a href="mailto:xdm.dev@proton.me">xdm.dev@proton.me</a>
+</p>
+
+<p align="center">
   <a href="https://xtremedownloadmanager.com/#downloads"><img src="docs/assets/download-button.svg" width="360" alt="Download XDM"/></a>
 </p>
 
