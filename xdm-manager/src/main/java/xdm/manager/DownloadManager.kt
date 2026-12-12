@@ -381,32 +381,7 @@ class DownloadManager(
                 deleteTempFolders(event.id)
                 // Only a start over needs the captured playlists, and a finished download has no use for them.
                 HlsPlaylistStore.delete(event.id, configDir)
-                // Before the record turns FINISHED, so nothing (the dialog, "Open", the virus scan,
-                // the custom command) can reach the file unmarked.
-                if (config.markDownloadedFiles) markDownloaded(event)
-                synchronized(store) {
-                    store.getById(event.id)?.let { e ->
-                        e.status = RecordStatus.FINISHED
-                        e.fileName = event.finalFileName
-                        e.size = event.fileSize
-                        e.failedFiles = event.failedFiles
-                        if (!e.seeding) e.torrent = null
-                        store.update(e)
-                    }
-                }
-                ui.downloadUpdated(event.id)
-                ui.hideProgress(event.id)
-                when (config.downloadCompleteNotification) {
-                    DownloadCompleteNotification.DIALOG -> ui.downloadCompleteDialog(
-                        event.id, event.finalOutputFolder, event.finalFileName, event.fileSize, event.note, event.noteDetail
-                    )
-
-                    DownloadCompleteNotification.NOTIFICATION ->
-                        ui.downloadCompleteNotification(event.finalOutputFolder, event.finalFileName)
-
-                    DownloadCompleteNotification.NONE -> {}
-                }
-                runPostDownloadActions(event)
+                finished(event)
                 if (toDelete.remove(event.id)) {
                     // Finished before the stop took effect: keep the file, drop the record as asked.
                     deleteRecord(event.id)
@@ -605,6 +580,40 @@ class DownloadManager(
                 null
             }
         }
+    }
+
+    /**
+     * A download's file is in place: marks it, turns the record FINISHED and runs what follows a
+     * finished download (the complete dialog or notification, the post-download actions). For an
+     * engine download ([DownloadHost.onDownloadSuccess]) and a page subtitle written from its text ([saveText]).
+     */
+    private fun finished(event: DownloadStatusInfo.FinalInfo) {
+        // Before the record turns FINISHED, so nothing (the dialog, "Open", the virus scan,
+        // the custom command) can reach the file unmarked.
+        if (config.markDownloadedFiles) markDownloaded(event)
+        synchronized(store) {
+            store.getById(event.id)?.let { e ->
+                e.status = RecordStatus.FINISHED
+                e.fileName = event.finalFileName
+                e.size = event.fileSize
+                e.failedFiles = event.failedFiles
+                if (!e.seeding) e.torrent = null
+                store.update(e)
+            }
+        }
+        ui.downloadUpdated(event.id)
+        ui.hideProgress(event.id)
+        when (config.downloadCompleteNotification) {
+            DownloadCompleteNotification.DIALOG -> ui.downloadCompleteDialog(
+                event.id, event.finalOutputFolder, event.finalFileName, event.fileSize, event.note, event.noteDetail
+            )
+
+            DownloadCompleteNotification.NOTIFICATION ->
+                ui.downloadCompleteNotification(event.finalOutputFolder, event.finalFileName)
+
+            DownloadCompleteNotification.NONE -> {}
+        }
+        runPostDownloadActions(event)
     }
 
     /**
@@ -1185,6 +1194,88 @@ class DownloadManager(
     }
 
     /**
+     * Saves a subtitle the page built itself (`CapturedSubtitle.textFile`) without downloading it:
+     * the text is written to a part file in the target folder and published through
+     * [DownloadHost.commitOutputFile], as an HTTP download's would be (name rules, "Save as SRT"),
+     * then the record finishes like any other ([finished]). Its task info is kept for the record's
+     * folder and properties, marked `savedFromText`: it was never downloaded, so it has no Restart.
+     * The text is read here, so a tab cleared meanwhile changes nothing; the write runs on a thread.
+     */
+    private fun saveText(task: HttpDownloadTaskInfo, source: File): Long? {
+        val bytes = try {
+            source.readBytes()
+        } catch (e: Exception) {
+            Logger.error("XDM", "Couldn't read the page subtitle $source", e)
+            return null
+        }
+        val id = uniqueDownloadId(task.id)
+        val t = task.copy(id = id, savedFromText = true)
+        Logger.info("Saving page subtitle: $id ${t.fileName}, ${bytes.size} bytes")
+        taskInfoDB.saveHttpTask(t)
+        store.add(
+            DbRecord(
+                id = id,
+                size = bytes.size.toLong(),
+                downloaded = 0,
+                progress = 0,
+                date = System.currentTimeMillis(),
+                fileName = t.fileName,
+                eta = 0,
+                speed = 0.0f,
+                status = RecordStatus.READY,
+                selected = false,
+                downloadType = DownloadType.Http,
+                categoryId = t.categoryId,
+            )
+        )
+        ui.downloadAdded(id)
+        Thread({ writeText(t, bytes) }, "save-text-$id").apply { isDaemon = true }.start()
+        return id
+    }
+
+    private fun writeText(task: HttpDownloadTaskInfo, bytes: ByteArray) {
+        val id = task.id
+        val folder = storage.folder(task.targetFolder)
+        val part = folder.file(partFileName(id))
+        val result = try {
+            folder.create()
+            part.open(create = true).use { out ->
+                out.setLength(0)
+                out.write(bytes, 0, bytes.size)
+                out.force()
+            }
+            downloadHost.commitOutputFile(id, part, DownloadType.Http, null)
+        } catch (e: Exception) {
+            Logger.error("XDM", "Couldn't write the page subtitle $id to ${task.targetFolder}", e)
+            CommitResult.Failed(if (isOutOfSpace(e)) DownloadError.DiskSpaceError else DownloadError.OutputWriteError)
+        }
+        when (result) {
+            is CommitResult.Success -> finished(
+                DownloadStatusInfo.FinalInfo(
+                    id = id,
+                    fileSize = convertedSizes.remove(id) ?: bytes.size.toLong(),
+                    finalFileName = result.fileName,
+                    finalOutputFolder = result.outputDir,
+                )
+            )
+
+            is CommitResult.Failed -> {
+                convertedSizes.remove(id)
+                part.delete()
+                synchronized(store) {
+                    store.getById(id)?.let {
+                        it.status = RecordStatus.ERROR
+                        store.update(it)
+                    }
+                }
+                ui.downloadUpdated(id)
+                ui.downloadFailed(id, result.error)
+                hooks.downloadFailed(id)
+            }
+        }
+    }
+
+    /**
      * A download id identifies its record, `task-<id>.info`, `<id>.state` and temp files, so it must be
      * unique. Returns [id] if no record uses it yet, otherwise a fresh id (logged).
      */
@@ -1243,13 +1334,14 @@ class DownloadManager(
         }
 
         tracker.getSubtitle(videoId)?.let { captured ->
-            return startHttpDownload(
-                captured.task.copy(
-                    id = CoreUtils.uniqueId(), fileName = fileName, categoryId = categoryId,
-                    targetFolder = targetFolder,
-                    convertToSrt = convertToSrt && captured.format.convertible,
-                )
+            val task = captured.task.copy(
+                id = CoreUtils.uniqueId(), fileName = fileName, categoryId = categoryId,
+                targetFolder = targetFolder,
+                convertToSrt = convertToSrt && captured.format.convertible,
             )
+            // A subtitle the page built itself: XDM already has its text, there is nothing to fetch.
+            captured.textFile?.let { return saveText(task, it) }
+            return startHttpDownload(task)
         }
 
         // The tracker's entry lists every subtitle the stream has; the download keeps the picked one.

@@ -94,6 +94,11 @@ data class HttpDownloadTaskInfo(
     var sourceUrl: String? = null,
     /** The cookies of [sourceUrl]'s host, sent only to it. */
     var sourceCookie: String? = null,
+    /**
+     * Never downloaded: a subtitle saved from the text the page held (its player's cues or a `blob:`
+     * file). [url] only says where it came from, so it can't be restarted.
+     */
+    var savedFromText: Boolean = false,
 )
 
 /**

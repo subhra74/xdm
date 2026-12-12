@@ -19,9 +19,22 @@ data class CapturedSubtitle(
     val task: HttpDownloadTaskInfo,
     val display: StreamingVideoDisplayInfo,
     val format: Subtitles.Format,
-    /** The cue language from the file or its URL (`en`, `pt-BR`); null when neither says. */
+    /** The language tag from the page's `<track srclang>`, the file or its URL (`en`, `pt-BR`); null when none says. */
     val language: String?,
-)
+    /** The page player's name for the track (`<track label>`, "English (Forced)"); null when the page gave none. */
+    val label: String? = null,
+    /** The name without language and extension: the tab title, else the URL's file name. */
+    var base: String = "subtitle",
+    /**
+     * A subtitle the page built itself: the file of the app's that holds its text. The download
+     * saves this text, it fetches nothing. Deleted when the entry leaves the captured list.
+     */
+    val textFile: java.io.File? = null,
+) {
+    /** The language part of the file name: the tag, else the player's label. */
+    val nameTag: String?
+        get() = language ?: label
+}
 
 /**
  * Turns subtitle responses ([MediaFilter.isSubtitle]) into [CapturedSubtitle]s. Each one is read
@@ -33,7 +46,14 @@ data class CapturedSubtitle(
  * - a seek-bar thumbnail track (cues that are only image references) is not;
  * - nor a file with no cue, or one that is no subtitle format at all.
  *
- * The same URL in the same tab is looked at once until the tab navigates.
+ * The same URL in the same tab is looked at once until the tab navigates; a fetch that fails lets
+ * a later request for it be looked at again.
+ *
+ * The page's player adds what the requests cannot say ([onPageTracks]): each `<track>`'s label and
+ * language, kept per (tab, URL) and given to the subtitle whether it was captured before or after,
+ * and the text of a track the player loaded (the browser's parsed cues, or a `blob:` file's text),
+ * which is kept in a file of the app's. Nothing is fetched for a `<track>`: XDM can't make the
+ * request the browser made, so only the browser's own requests are fetched again.
  */
 internal class SubtitleDetector(private val env: Env) {
     interface Env {
@@ -43,6 +63,12 @@ internal class SubtitleDetector(private val env: Env) {
         fun fetch(url: String, msg: ExtensionMessage, maxBytes: Int): ByteArray?
 
         fun offer(subtitle: CapturedSubtitle)
+
+        /** Applies [change] to the subtitle captured for [url] in tab [tabId], when there is one. */
+        fun relabel(tabId: String?, url: String, change: (CapturedSubtitle) -> CapturedSubtitle) {}
+
+        /** Keeps [text] in a file of the app's; null when the app keeps none. */
+        fun saveText(text: String): java.io.File? = null
     }
 
     /** (tab id, folder URL) of HLS subtitle segments. */
@@ -51,11 +77,25 @@ internal class SubtitleDetector(private val env: Env) {
     /** (tab id, URL) already looked at. */
     private val seen = lruSet<Pair<String?, String>>(1024)
 
+    /**
+     * What the page said about (tab id, URL). Read and written under [labelsLock] only, which is also
+     * held while a subtitle is offered or relabelled: a label that comes in while its subtitle is
+     * being fetched is then never lost between the two.
+     */
+    private val labels = object : LinkedHashMap<Pair<String?, String>, PageLabel>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String?, String>, PageLabel>) = size > 1024
+    }
+    private val labelsLock = Any()
+
+    /** A track's label and language as its `<track>` element gives them. */
+    internal data class PageLabel(val label: String?, val language: String?)
+
     /** Takes a subtitle response; [body] is its text when the sender already has it. */
     fun onMediaMessage(msg: ExtensionMessage, body: String? = null) {
         val url = msg.url ?: return
         folderOf(url)?.let { if (segmentFolders.contains(msg.tabId to it)) return }
-        if (!seen.add(msg.tabId to url)) return
+        val key = msg.tabId to url
+        if (!seen.add(key)) return
         env.execute {
             val text = body ?: env.fetch(url, msg, MAX_BYTES)?.let { bytes ->
                 if (bytes.size > MAX_BYTES) {
@@ -63,10 +103,68 @@ internal class SubtitleDetector(private val env: Env) {
                     return@execute
                 }
                 Subtitles.decode(bytes)
-            } ?: return@execute
-            process(msg, text)?.let { env.offer(it) }
+            } ?: run {
+                // Not read: a later request for it (the player's next one, or the page's copy) may be.
+                synchronized(seen) { seen.remove(key) }
+                return@execute
+            }
+            process(msg, text)?.let { offerLabelled(msg.tabId, url, it) }
         }
     }
+
+    /**
+     * The `<track>`s of a page's player. Each one's label and language go to its subtitle, now or
+     * when it is offered. A track the player has loaded comes with its text and is offered from it,
+     * unless its URL was captured already (the first capture of a URL stays). A track without text
+     * is not fetched: the browser loads it when the player shows it, and that request is captured.
+     */
+    fun onPageTracks(msg: PageTrackMessage) {
+        for (track in msg.tracks.take(MAX_PAGE_TRACKS)) {
+            val url = track.url?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_URL_CHARS } ?: continue
+            if (track.kind != null && track.kind.lowercase(Locale.ROOT) !in TEXT_KINDS) continue
+            val page = PageLabel(
+                track.label?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_LABEL_CHARS),
+                track.language?.trim()?.takeIf { it.isNotEmpty() }?.take(MAX_LABEL_CHARS),
+            )
+            if (page.label != null || page.language != null) {
+                synchronized(labelsLock) {
+                    labels[msg.tabId to url] = page
+                    env.relabel(msg.tabId, url) { withPageLabel(it, page) }
+                }
+            }
+            if (url.substringBefore(':').lowercase(Locale.ROOT) !in TRACK_SCHEMES) continue
+            track.body?.takeIf { it.length <= MAX_BYTES }?.let { onPageText(trackMessage(msg, url), it) }
+        }
+    }
+
+    /** A track the player loaded: offered from [text], which is kept in a file for the download. */
+    private fun onPageText(msg: ExtensionMessage, text: String) {
+        val url = msg.url ?: return
+        val key = msg.tabId to url
+        if (!seen.add(key)) return
+        env.execute {
+            val subtitle = process(msg, text) ?: return@execute
+            val file = env.saveText(text) ?: run {
+                Logger.info("XDM", "No folder for page subtitles, not offering $url")
+                synchronized(seen) { seen.remove(key) }
+                return@execute
+            }
+            offerLabelled(msg.tabId, url, subtitle.copy(textFile = file))
+        }
+    }
+
+    private fun offerLabelled(tabId: String?, url: String, subtitle: CapturedSubtitle) = synchronized(labelsLock) {
+        env.offer(labels[tabId to url]?.let { withPageLabel(subtitle, it) } ?: subtitle)
+    }
+
+    /** The tab and URL of a `<track>` whose text the page sent: no headers, it is never fetched. */
+    private fun trackMessage(msg: PageTrackMessage, url: String) = ExtensionMessage(
+        url = url,
+        tabUrl = msg.tabUrl,
+        tabId = msg.tabId,
+        tabTitle = msg.tabTitle,
+        resourceType = "track",
+    )
 
     /** What [text], the body of [msg]'s URL, is offered as; null when it is not offered. */
     internal fun process(msg: ExtensionMessage, text: String): CapturedSubtitle? {
@@ -87,7 +185,8 @@ internal class SubtitleDetector(private val env: Env) {
             summary.cues == 0 -> return null
         }
         val language = summary.language ?: languageFromUrl(url)
-        val name = subtitleName(withoutLanguage(baseName(msg), language), language, summary.format)
+        val base = withoutLanguage(baseName(msg), language)
+        val name = subtitleName(base, language, summary.format)
         val dest = CaptureContext.host.destination(name, url, getHeader("Referer", msg.requestHeaders) ?: msg.tabUrl)
         val size = text.toByteArray(Charsets.UTF_8).size.toLong()
         val task = HttpDownloadTaskInfo(
@@ -112,12 +211,27 @@ internal class SubtitleDetector(private val env: Env) {
             tabUrl = msg.tabUrl,
             tabId = msg.tabId,
         )
-        return CapturedSubtitle(task, display, summary.format, language)
+        return CapturedSubtitle(task, display, summary.format, language, base = base)
+    }
+
+    /**
+     * [subtitle] with what its `<track>` says: the language when `srclang` is a tag (it overrides a
+     * guess from the URL), and the label, which the list shows and the name uses when there is no
+     * tag ("Show.English (Forced).vtt"). Changes the subtitle's name and description in place.
+     */
+    internal fun withPageLabel(subtitle: CapturedSubtitle, page: PageLabel): CapturedSubtitle {
+        val language = tag(page.language, threeLetters = true) ?: subtitle.language
+        val label = page.label ?: subtitle.label
+        val labelled = subtitle.copy(language = language, label = label)
+        labelled.task.fileName = subtitleName(subtitle.base, labelled.nameTag, subtitle.format)
+        labelled.display.quality = description(subtitle.format, language, label)
+        return labelled
     }
 
     fun onTabNavigated(tabId: String) {
         synchronized(seen) { seen.removeIf { it.first == tabId } }
         synchronized(segmentFolders) { segmentFolders.removeIf { it.first == tabId } }
+        synchronized(labelsLock) { labels.keys.removeIf { it.first == tabId } }
     }
 
     /** The page's title, else the URL's file name without its extension. */
@@ -145,6 +259,15 @@ internal class SubtitleDetector(private val env: Env) {
         /** Larger than any text subtitle file; a bigger body is something else. */
         const val MAX_BYTES = 4 shl 20
 
+        /** `<track kind>`s that hold text to read; `metadata`, `chapters` and `descriptions` do not. */
+        private val TEXT_KINDS = setOf("subtitles", "captions")
+        /** Sources a `<track>`'s text can come from. */
+        private val TRACK_SCHEMES = setOf("http", "https", "blob", "data")
+        /** Tracks taken from one report: more than any player lists. */
+        private const val MAX_PAGE_TRACKS = 128
+        private const val MAX_URL_CHARS = 8192
+        private const val MAX_LABEL_CHARS = 80
+
         private val ISO_LANGUAGES: Set<String> = Locale.getISOLanguages().toSet()
         private val QUERY_KEYS = setOf("lang", "language", "srclang", "locale", "tlang")
         private val LANG_TAG = Regex("""^([a-z]{2,3})(?:[-_]([a-z]{2}|[a-z]{4}|\d{3}))?$""", RegexOption.IGNORE_CASE)
@@ -160,8 +283,8 @@ internal class SubtitleDetector(private val env: Env) {
          * The list's description: `[VTT] en`, the `[ext]` form plain videos use, so lists show the
          * format as a badge. Language-neutral, the list has no translations.
          */
-        fun description(format: Subtitles.Format, language: String?): String =
-            "[${format.name}]" + (language?.let { " $it" } ?: "")
+        fun description(format: Subtitles.Format, language: String?, label: String? = null): String =
+            "[${format.name}]" + ((label ?: language)?.let { " $it" } ?: "")
 
         /**
          * A language tag the URL carries: a `lang`-like query parameter, the file name's last
@@ -191,7 +314,7 @@ internal class SubtitleDetector(private val env: Env) {
          * Three-letter codes only where the spot says it is a language ([threeLetters]): in a
          * path, too many words are three letters long.
          */
-        private fun tag(s: String?, threeLetters: Boolean = false): String? {
+        internal fun tag(s: String?, threeLetters: Boolean = false): String? {
             val m = LANG_TAG.find(s?.trim() ?: return null) ?: return null
             val lang = m.groupValues[1].lowercase(Locale.ROOT)
             if (lang.length == 2 && lang !in ISO_LANGUAGES) return null

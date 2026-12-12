@@ -89,6 +89,14 @@ class TestTaskInfoDB : HttpDownloadTestBase() {
     }
 
     @Test
+    fun http_roundTripKeepsSavedFromText() {
+        db().saveHttpTask(httpTask(4).copy(savedFromText = true))
+        assertEquals(true, db().getHttpTask(4)!!.savedFromText, "a subtitle saved from text stays unrestartable")
+        db().saveHttpTask(httpTask(5))
+        assertEquals(false, db().getHttpTask(5)!!.savedFromText)
+    }
+
+    @Test
     fun hls_roundTripKeepsCookieHeadersOriginAndFolder() {
         val task = HlsDownloadTaskInfo(
             id = 2, fileName = "v.mp4", tempDir = "/tmp/v", respectFileName = false,
