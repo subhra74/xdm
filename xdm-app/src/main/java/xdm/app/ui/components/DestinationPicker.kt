@@ -8,6 +8,7 @@ import xdm.app.utils.RemixIcon
 import xdm.app.utils.captureCategory
 import xdm.app.utils.categoryById
 import xdm.app.utils.chooseFile
+import xdm.app.utils.clearFolderHistory
 import xdm.app.utils.createIcon
 import xdm.app.utils.folderFor
 import xdm.app.utils.rememberCategoryPick
@@ -20,6 +21,7 @@ import java.awt.Color
 import java.awt.Component
 import java.awt.Container
 import java.awt.Dimension
+import java.awt.Font
 import java.awt.GridBagConstraints
 import java.awt.Window
 import java.io.File
@@ -49,7 +51,8 @@ import javax.swing.SwingUtilities
  * - hand-picking None remembers it, hand-picking a category clears it; a preselection changes nothing;
  * - a folder chosen by hand joins the history; under None it also becomes the None folder, under a
  *   category it is a one-off for this download;
- * - everything is saved the moment it changes.
+ * - everything is saved the moment it changes;
+ * - the last Save to entry, shown while there is history, clears the history.
  *
  * [onChanged] runs after any change of category or folder, so the dialog can refresh its storage line.
  * Call [dispose] when the dialog closes: it stops listening to config changes and closes the + child.
@@ -66,9 +69,10 @@ class DestinationPicker(
     }
 
     private val categoryModel = DefaultComboBoxModel<Item>()
-    private val folderModel = DefaultComboBoxModel<String>()
+    /** Folder paths as strings, plus [ClearHistory] last while there is history. */
+    private val folderModel = DefaultComboBoxModel<Any>()
     val categoryCombo = javax.swing.JComboBox(categoryModel).apply { renderer = CategoryRenderer() }
-    val folderCombo = javax.swing.JComboBox(folderModel)
+    val folderCombo = javax.swing.JComboBox(folderModel).apply { renderer = FolderRenderer() }
     val addButton = fieldIconButton(RemixIcon.ADD_FILL).apply { toolTipText = text("ND_ADD_CATEGORY") }
     val browseButton = fieldIconButton(RemixIcon.FOLDER_FILL)
 
@@ -99,8 +103,13 @@ class DestinationPicker(
         }
         folderCombo.addActionListener {
             if (populating) return@addActionListener
-            val chosen = folderCombo.selectedItem as? String ?: return@addActionListener
-            folderChosen(chosen)
+            when (val chosen = folderCombo.selectedItem) {
+                ClearHistory -> {
+                    clearFolderHistory()
+                    refillFolders()
+                }
+                is String -> folderChosen(chosen)
+            }
         }
         browseButton.addActionListener {
             val start = File(targetFolder).let { f -> generateSequence(f) { it.parentFile }.firstOrNull { it.isDirectory } }
@@ -254,7 +263,10 @@ class DestinationPicker(
         }
     }
 
-    /** The resolved folder first and selected (or the one-off folder), then the history, then the default. */
+    /**
+     * The resolved folder first and selected (or the one-off folder), then the history, then the default;
+     * last, while there is history, the entry that clears it.
+     */
     private fun refillFolders() {
         populating = true
         try {
@@ -265,10 +277,27 @@ class DestinationPicker(
                 .distinct()
             folderModel.removeAllElements()
             items.forEach { folderModel.addElement(it) }
+            if (AppContext.config.folderHistory.isNotEmpty()) folderModel.addElement(ClearHistory)
             folderCombo.selectedItem = File(override ?: resolved).absolutePath
             folderCombo.toolTipText = folderCombo.selectedItem as? String
         } finally {
             populating = false
+        }
+    }
+
+    /** The Save to entry that clears the folder history. */
+    private object ClearHistory {
+        override fun toString(): String = text("ND_CLEAR_FOLDER_HISTORY")
+    }
+
+    /** Shows [ClearHistory] in italics, so it reads as an action rather than a folder. */
+    private class FolderRenderer : DefaultListCellRenderer() {
+        override fun getListCellRendererComponent(
+            list: JList<*>?, value: Any?, index: Int, isSelected: Boolean, cellHasFocus: Boolean
+        ): Component {
+            val c = super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus)
+            if (value === ClearHistory) c.font = c.font.deriveFont(Font.ITALIC)
+            return c
         }
     }
 

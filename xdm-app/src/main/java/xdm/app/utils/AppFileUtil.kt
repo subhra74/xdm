@@ -53,3 +53,13 @@ fun rememberHandPickedFolder(folder: String, underNone: Boolean) {
     if (underNone) config.noneFolder = path
     config.save()
 }
+
+/**
+ * Forgets the hand-chosen folders in the Save to list. The None folder and the category folders stay:
+ * they are where downloads go, not history.
+ */
+fun clearFolderHistory() {
+    if (config.folderHistory.isEmpty()) return
+    config.folderHistory = emptyList()
+    config.save()
+}
