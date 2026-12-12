@@ -1,4 +1,12 @@
-# Stay in touch
+# Feedback, questions and support
+
+## ❓ Have a question or feedback?
+
+If you have a question, found a bug, or have an idea for XDM, please
+[open an issue on GitHub](https://github.com/subhra74/xdm/issues). Every issue gets read, and the answer stays
+there for the next person with the same question.
+
+## Stay in touch
 
 XDM is free and open source, and it stays that way. No ads, no paid tiers, no donations needed.
 If XDM saves you time, here are a few small things that really help keep it going.
@@ -33,8 +41,3 @@ A good place to start is [r/software](https://www.reddit.com/r/software/). Other
 
 Each subreddit has its own rules on self-promotion and software posts, so please read them before posting.
 Replying in an existing thread where someone asks for a download manager works just as well.
-
-
----
-
-Found a bug or have an idea? [Open an issue](https://github.com/subhra74/xdm/issues).

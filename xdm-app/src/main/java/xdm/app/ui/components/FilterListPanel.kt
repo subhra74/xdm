@@ -103,10 +103,10 @@ class FilterListPanel(
             viewport.background = AppTheme.sidebarBackground
         }
 
-        // The "Stay in touch" link stays pinned below the lists rather than scrolling with them.
+        // The "Feedback / Question?" link stays pinned below the lists rather than scrolling with them.
         root = JPanel(BorderLayout()).apply {
             add(jsp, BorderLayout.CENTER)
-            add(stayInTouchLink(), BorderLayout.SOUTH)
+            add(feedbackLink(), BorderLayout.SOUTH)
             border = MatteBorder(0, 0, 0, 1, AppTheme.sidebarBorder)
             background = AppTheme.sidebarBackground
         }
@@ -253,21 +253,20 @@ class FilterListPanel(
     }
 
     /**
-     * The "Stay in touch" link at the foot of the sidebar: opens the GitHub page on supporting XDM.
+     * The "Feedback / Question?" link at the foot of the sidebar: opens SUPPORT.md on GitHub, which points to the issue tracker first.
      * Uses the same inset and padding as a selected row's pill, so it lines up with the rows.
      * The label truncates with an ellipsis instead of widening the sidebar.
      */
-    private fun stayInTouchLink(): JComponent {
-        val label = JLabel(text("SIDEBAR_STAY_IN_TOUCH")).apply {
+    private fun feedbackLink(): JComponent {
+        val label = JLabel(text("SIDEBAR_FEEDBACK")).apply {
             font = font.deriveFont(Font.BOLD, font.size2D - 1f)
             foreground = AppTheme.sidebarForeground
         }
-        val card = JPanel(BorderLayout(8.px, 0)).apply {
+        val card = JPanel(BorderLayout()).apply {
             isOpaque = false
             border = ScaledEmptyBorder(9, 8, 9, 10)
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
             toolTipText = SUPPORT_URL
-            add(JLabel(createIcon(RemixIcon.USER_HEART_FILL, 16, AppTheme.accent)), BorderLayout.WEST)
             add(label, BorderLayout.CENTER)
             addMouseListener(object : MouseAdapter() {
                 override fun mouseClicked(e: MouseEvent) {

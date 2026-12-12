@@ -102,7 +102,6 @@ enum class RemixIcon(val codepoint: Int) {
     THUMB_UP_FILL(0xf206),
     TOGGLE_FILL(0xf218),
     TOGGLE_LINE(0xf219),
-    USER_HEART_FILL(0xf262),
     WIFI_LINE(0xf2c0),
     WINDOW_2_LINE(0xf2c4),
 }
