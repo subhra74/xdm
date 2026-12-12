@@ -5,6 +5,8 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import xdm.app.AppContext
+import xdm.app.GuiDownloadCli
+import xdm.app.GuiDownloadUsageException
 import xdm.app.I8N
 import xdm.app.torrent.TorrentLaunch
 import xdm.app.BatchRequest
@@ -359,17 +361,27 @@ object BrowserIntegration {
     }
 
     /**
-     * A second launch handing over to this one: bring the window up. Reachable only by a local
-     * process - it is POST-only and every request carrying a web page's `Origin` is refused before
-     * this point - and it does nothing but raise a window, which is also what the tray icon does.
+     * A second launch handing over its arguments: raise the window, open the GUI download dialog,
+     * or open Add torrent. Reachable only by a local process - it is POST-only and every request
+     * carrying a web page's `Origin` is refused before this point.
      */
     private fun onShowMessage(context: RequestContext) {
         Logger.info("INTEGRATION", "Another launch asked this instance to show itself")
         val args = runCatching { decodeBody<ShowRequest>(context) }.getOrNull()?.args.orEmpty()
         Logger.info("INTEGRATION", "Launch arguments: $args")
+        val guiDownload = try {
+            GuiDownloadCli.parse(args.toTypedArray())
+        } catch (e: GuiDownloadUsageException) {
+            Logger.info("INTEGRATION", "Invalid GUI download launch: ${e.message}")
+            null
+        }
         // Opened a magnet link or a .torrent file with XDM while it was running: Add torrent, else just show.
-        val torrent = TorrentLaunch.sourceIn(args)
-        if (torrent != null) AppContext.app.openTorrent(torrent) else AppContext.app.showAppWindow()
+        val torrent = if (guiDownload == null) TorrentLaunch.sourceIn(args) else null
+        when {
+            guiDownload != null -> AppContext.app.showGuiDownload(guiDownload)
+            torrent != null -> AppContext.app.openTorrent(torrent)
+            else -> AppContext.app.showAppWindow()
+        }
     }
 
     private fun onClearTabMessage(context: RequestContext) {
