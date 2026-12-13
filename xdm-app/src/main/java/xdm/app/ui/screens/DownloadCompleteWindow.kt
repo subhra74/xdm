@@ -3,6 +3,7 @@ package xdm.app.ui.screens
 import xdm.app.AppContext
 import xdm.app.I8N.text
 import xdm.app.ui.components.ChecksumWindow
+import xdm.app.ui.components.FileTransferable
 import xdm.app.utils.RemixIcon
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.createIcon
@@ -27,10 +28,8 @@ import java.awt.GridBagConstraints
 import java.awt.GridBagLayout
 import java.awt.Insets
 import java.awt.Toolkit
-import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
 import java.awt.datatransfer.Transferable
-import java.awt.datatransfer.UnsupportedFlavorException
 import java.io.File
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
@@ -145,7 +144,7 @@ class DownloadCompleteWindow : JFrame() {
         override fun getSourceActions(c: JComponent) = MOVE
 
         override fun createTransferable(c: JComponent): Transferable? =
-            if (downloadedFile.exists()) FileTransferable(downloadedFile) else null
+            if (downloadedFile.exists()) FileTransferable(listOf(downloadedFile)) else null
 
         /**
          * The file is gone only if the target really moved it: a copy to another disk leaves it, and nothing
@@ -172,18 +171,6 @@ class DownloadCompleteWindow : JFrame() {
         btnDrag.isEnabled = false
         btnOpenFile.isEnabled = false
         rootPane.defaultButton = btnOpenFolder
-    }
-
-    /** A single file as `javaFileListFlavor`; AWT offers it to native targets as a file drop (`text/uri-list` on Linux). */
-    private class FileTransferable(private val file: File) : Transferable {
-        override fun getTransferDataFlavors() = arrayOf(DataFlavor.javaFileListFlavor)
-
-        override fun isDataFlavorSupported(flavor: DataFlavor) = flavor == DataFlavor.javaFileListFlavor
-
-        override fun getTransferData(flavor: DataFlavor): Any {
-            if (!isDataFlavorSupported(flavor)) throw UnsupportedFlavorException(flavor)
-            return listOf(file)
-        }
     }
 
     fun setDetails(file: String, folder: String, fileSize: Long, checksumSource: ChecksumSource?, note: String? = null) {

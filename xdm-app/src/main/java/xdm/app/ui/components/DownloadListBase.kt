@@ -10,12 +10,16 @@ import xdm.app.utils.createIcon
 import xdm.app.utils.px
 import xdm.manager.DbRecord
 import xdm.manager.DownloadCategory
+import java.awt.AWTEvent
 import java.awt.BorderLayout
 import java.awt.CardLayout
 import java.awt.Color
 import java.awt.Component
 import java.awt.Font
+import java.awt.Toolkit
 import java.awt.Window
+import java.awt.event.AWTEventListener
+import java.awt.event.HierarchyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.*
@@ -65,6 +69,25 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
                 }
             })
 
+        // Leaving the list from a row button (or quickly past the row edge) reports the exit to the button
+        // alone, so neither the row nor the table heard it and the hover row stayed lit. Watch every exit
+        // from anything in the table and drop the hover editor once the mouse is no longer over the table.
+        // Registered only while the table is displayable: a list swapped out (Classic/Modern) must not stay
+        // reachable from the toolkit.
+        val exitWatcher = AWTEventListener { e ->
+            if (e.id == MouseEvent.MOUSE_EXITED && e is MouseEvent &&
+                SwingUtilities.isDescendingFrom(e.component, table)
+            ) {
+                SwingUtilities.invokeLater { dropHoverIfMouseLeft() }
+            }
+        }
+        table.addHierarchyListener { e ->
+            if (e.changeFlags and HierarchyEvent.DISPLAYABILITY_CHANGED.toLong() == 0L) return@addHierarchyListener
+            val toolkit = Toolkit.getDefaultToolkit()
+            toolkit.removeAWTEventListener(exitWatcher)
+            if (table.isDisplayable) toolkit.addAWTEventListener(exitWatcher, AWTEvent.MOUSE_EVENT_MASK)
+        }
+
         table.tableHeader = null
         table.fillsViewportHeight = true
         table.background = AppTheme.listBackground
@@ -83,6 +106,16 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
             viewportBorder = ScaledEmptyBorder(5, 0, 0, 0)
             border = ScaledEmptyBorder(0, 0, 0, 0)
             autoscrolls = true
+        }
+        // Scrolling with the wheel moves rows under a still mouse without any mouseMoved: move the hover
+        // to the row now under the mouse (none when it is gone).
+        jsp.viewport.addChangeListener {
+            if (!table.isEditing || FileDrag.active) return@addChangeListener
+            val p = table.getMousePosition(true)
+            if (p == null || table.rowAtPoint(p) != editingRow) {
+                resetEditor()
+                editRowUnderMouse()
+            }
         }
 
         installListKeys(
@@ -134,6 +167,12 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
             table.removeEditor()
         }
         editingRow = -1
+    }
+
+    private fun dropHoverIfMouseLeft() {
+        // A drag carries the row's files; its editor stays until the drop ends.
+        if (FileDrag.active || !table.isEditing) return
+        if (table.getMousePosition(true) == null) resetEditor()
     }
 
     private fun editRowUnderMouse() {
