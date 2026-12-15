@@ -387,6 +387,64 @@ $unusedKb = [math]::Round(($unused | Measure-Object Length -Sum).Sum / 1KB)
 $unused | Remove-Item
 Write-Host ">> removed $($unused.Count) unused runtime files (UCRT forwarders, keytool, javaw): $unusedKb KB"
 
+# The runtime's DLLs and EXEs with the JDK vendor's signature. jlink copies them from jmods\*.jmod, where
+# Liberica's are unsigned, while the same files in the JDK's bin\ carry BellSoft's Authenticode signature.
+# Smart App Control blocks an unsigned DLL it has no cloud verdict for (PACKAGING.md sect. 3.3), so each
+# unsigned jlinked file is replaced by the JDK's signed copy, once the two are shown to differ only in the
+# signature. The pinned JDK must sign every one; -AnyJdk keeps what can't be replaced, with a warning.
+# Code bytes stay the same: the AppCDS archive below and everything that runs java.exe are unaffected.
+# A PE file's hash without its signature: the certificate table (at the end of the file), its data
+# directory entry and the PE checksum are left out, and so are trailing zero bytes (signing pads to 8).
+function Get-PeCodeHash([string]$Path) {
+  $b = [IO.File]::ReadAllBytes($Path)
+  $pe = [BitConverter]::ToInt32($b, 0x3c)
+  if ($pe -lt 0 -or $b.Length -lt $pe + 0x100 -or [BitConverter]::ToUInt32($b, $pe) -ne 0x4550) {
+    throw "$Path is not a PE file"
+  }
+  $opt = $pe + 24
+  $dirs = $opt + $(if ([BitConverter]::ToUInt16($b, $opt) -eq 0x20b) { 112 } else { 96 })
+  $certAt = [BitConverter]::ToInt32($b, $dirs + 32)
+  $certSize = [BitConverter]::ToInt32($b, $dirs + 36)
+  $len = if ($certSize -gt 0) { $certAt } else { $b.Length }
+  for ($i = 0; $i -lt 8; $i++) { $b[$dirs + 32 + $i] = 0 }
+  for ($i = 0; $i -lt 4; $i++) { $b[$opt + 64 + $i] = 0 }
+  while ($len -gt 0 -and $b[$len - 1] -eq 0) { $len-- }
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try { [BitConverter]::ToString($sha.ComputeHash($b, 0, $len)) } finally { $sha.Dispose() }
+}
+$runtimeRoot = (Resolve-Path $RuntimeDir).Path.TrimEnd('\')
+$peFiles = @(Get-ChildItem $runtimeRoot -Recurse -File | Where-Object { $_.Extension -in '.dll', '.exe' })
+$replaced = 0
+foreach ($f in $peFiles) {
+  if ((Get-AuthenticodeSignature $f.FullName).Status -eq 'Valid') { continue }
+  $rel = $f.FullName.Substring($runtimeRoot.Length).TrimStart('\')
+  $jdkFile = Join-Path $JavaHome $rel
+  $problem = $null
+  if (-not (Test-Path $jdkFile)) {
+    $problem = "the JDK has no $rel"
+  } else {
+    $sig = Get-AuthenticodeSignature $jdkFile
+    if ($sig.Status -ne 'Valid') {
+      $problem = "the JDK's $rel has no valid signature ($($sig.Status))"
+    } elseif (-not $AnyJdk -and $sig.SignerCertificate.Subject -notmatch 'CN="?BELLSOFT\b') {
+      $problem = "the JDK's $rel is signed by $($sig.SignerCertificate.Subject), not BellSoft"
+    } elseif ((Get-PeCodeHash $jdkFile) -ne (Get-PeCodeHash $f.FullName)) {
+      $problem = "the JDK's $rel differs from the jlinked one in more than its signature"
+    }
+  }
+  if ($problem) {
+    if ($AnyJdk) { Write-Warning "-AnyJdk: runtime\$rel stays unsigned: $problem"; continue }
+    throw "runtime\$rel would ship unsigned: $problem"
+  }
+  Copy-Item $jdkFile $f.FullName -Force
+  $replaced++
+}
+$unsignedPe = @($peFiles | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' })
+if ($unsignedPe.Count -gt 0 -and -not $AnyJdk) {
+  throw "runtime files without a valid signature: $(($unsignedPe | ForEach-Object Name) -join ', ')"
+}
+Write-Host ">> runtime: $replaced files replaced with the JDK's signed copies; $($peFiles.Count - $unsignedPe.Count) of $($peFiles.Count) DLLs/EXEs signed"
+
 # FlatLaf's DLL as a file in app\, loaded from there through -Dflatlaf.nativeLibraryPath (added with
 # the JIT directive below). Otherwise FlatLaf copies it out of the jar into %TEMP%\flatlaf.temp on
 # every start and loads it from there - a fresh DLL in %TEMP% is the kind of thing antivirus flags.
