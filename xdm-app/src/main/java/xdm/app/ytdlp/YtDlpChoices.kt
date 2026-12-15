@@ -13,6 +13,7 @@ import xdm.core.network.http.Range
 import xdm.core.network.http.impl.HttpClientImpl
 import xdm.core.util.CoreUtils
 import xdm.core.util.FileUtils
+import xdm.core.util.FormatHelper
 import xdm.core.util.Logger
 import java.util.Locale
 
@@ -186,6 +187,97 @@ object YtDlpChoices {
         ordered.firstOrNull { within(it) }?.let { return PlaylistPick(it, PlaylistPick.Note.OTHER_CONTAINER) }
         val lowest = ordered.lastOrNull { inContainer(it) } ?: ordered.last()
         return PlaylistPick(lowest, if (inContainer(lowest)) PlaylistPick.Note.HIGHER else PlaylistPick.Note.OTHER_CONTAINER)
+    }
+
+    // ---- a playlist entry's own format (the details screen) ---------------------------------
+
+    /**
+     * The video streams a playlist entry's own format can use, highest first: video-only formats
+     * grouped as [of] groups them (one per resolution, frame rate and codec, a plain file before an
+     * HLS copy), each only when an audio format of its kind exists to merge with; then the files
+     * that hold both, which need no audio.
+     */
+    fun videos(info: YtInfo): List<YtFormat> {
+        if (info.isLive) return emptyList()
+        val formats = info.formats.filter { it.supported }
+        val audioKinds = formats.filter { !it.hasVideo && it.hasAudio }.map { it.kind }.toSet()
+        val videoOnly = formats.filter { it.hasVideo && !it.hasAudio && it.kind in audioKinds }
+            .groupBy { Triple(it.height ?: 0, highFps(it), codecName(it.vcodec)) }
+            .values.mapNotNull { g -> g.maxWithOrNull(compareBy<YtFormat> { it.kind == YtFormat.Kind.FILE }.thenBy { it.tbr ?: 0.0 }) }
+        val muxed = formats.filter { it.hasVideo && it.hasAudio }
+        return (videoOnly + muxed).sortedWith(compareByDescending<YtFormat> { it.height ?: 0 }
+            .thenByDescending { highFps(it) }
+            .thenBy { it.hasAudio }
+            .thenBy { codecRank(it.vcodec) }
+            .thenByDescending { it.tbr ?: 0.0 })
+    }
+
+    /**
+     * The audio streams that go with [video], highest bitrate first: every audio-only format of its
+     * kind (a merge takes two of one kind), or every one when [video] is null (audio only). Empty
+     * for a [video] that holds its own audio.
+     */
+    fun audios(info: YtInfo, video: YtFormat?): List<YtFormat> {
+        if (video != null && video.hasAudio) return emptyList()
+        return info.formats.filter { it.supported && !it.hasVideo && it.hasAudio && (video == null || it.kind == video.kind) }
+            .sortedByDescending { bitrate(it) }
+    }
+
+    /** The audio [of] would merge with [video]: the best of its family (WebM with WebM), else the best. */
+    fun defaultAudio(video: YtFormat, audios: List<YtFormat>): YtFormat? =
+        audios.filter { family(it.ext) == family(video.ext) }.maxByOrNull { bitrate(it) } ?: audios.maxByOrNull { bitrate(it) }
+
+    /**
+     * The containers [video] and [audio] can be saved in, the usual one first: a merge is MP4 only
+     * when both tracks are MP4-family ([pairContainer]; Matroska is never turned into MP4), and
+     * always Matroska; one stream keeps the container [singleContainer] gives it.
+     */
+    fun containers(video: YtFormat?, audio: YtFormat?): List<String> = when {
+        video != null && audio != null -> if (pairContainer(video, audio) == "mp4") listOf("mp4", "mkv") else listOf("mkv")
+        video != null -> listOf(singleContainer(video))
+        audio != null -> listOf(singleContainer(audio))
+        else -> emptyList()
+    }
+
+    /** The choice made of [video] and [audio] in [container]; null when there is nothing to download. */
+    fun compose(video: YtFormat?, audio: YtFormat?, container: String): VideoChoice? = when {
+        video != null && audio != null && !video.hasAudio -> VideoChoice.Pair(video, audio, container)
+        video != null -> VideoChoice.Single(video, container)
+        audio != null -> VideoChoice.Single(audio, container)
+        else -> null
+    }
+
+    /** [choice] taken apart for the details screen: video (null for audio only), audio (null when in the video). */
+    fun parts(choice: VideoChoice): Triple<YtFormat?, YtFormat?, String> = when (choice) {
+        is VideoChoice.Pair -> Triple(choice.video, choice.audio, choice.container)
+        is VideoChoice.Single ->
+            if (choice.format.hasVideo) Triple(choice.format, null, choice.container) else Triple(null, choice.format, choice.container)
+    }
+
+    /** A video stream's row: `720p · VP9 · 18.4 MB`, `360p · H.264 + AAC · 9.1 MB` for one with its audio. */
+    fun videoLabel(f: YtFormat): String {
+        val codecs = listOfNotNull(codecName(f.vcodec), if (f.hasAudio) codecName(f.acodec) else null).joinToString(" + ")
+        return listOfNotNull(resolution(f), codecs.ifEmpty { null }, sizeText(f)).joinToString(" · ")
+    }
+
+    /** An audio stream's row: `Opus · 140 kbps · English original · 2.6 MB`. */
+    fun audioLabel(f: YtFormat): String {
+        val kbps = bitrate(f).toInt().takeIf { it > 0 }?.let { "$it kbps" }
+        return listOfNotNull(codecName(f.acodec) ?: f.ext, kbps, f.formatNote?.takeIf { it.isNotBlank() }, sizeText(f))
+            .joinToString(" · ")
+    }
+
+    private fun sizeText(f: YtFormat): String? =
+        f.size?.let { (if (f.sizeExact) "" else "~") + FormatHelper.formatSize(it.toDouble()) }
+
+    /** A playlist tile's short format text: `1080p · MP4`, or [audio] (`Audio`) `· 129 kbps · M4A`. */
+    fun shortLabel(choice: VideoChoice, audio: String): String {
+        val container = choice.container.uppercase(Locale.ROOT)
+        if (choice.audioOnly) {
+            val kbps = bitrate(choice.formats[0]).toInt().takeIf { it > 0 }?.let { "$it kbps" }
+            return listOfNotNull(audio, kbps, container).joinToString(" · ")
+        }
+        return resolution(choice.formats.first { it.hasVideo }) + " · " + container
     }
 
     /** The resolution a ladder step means: the short side, so a portrait 1080x1920 video is 1080p. */

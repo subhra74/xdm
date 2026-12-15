@@ -587,7 +587,11 @@ class DownloadManager(
      * finished download (the complete dialog or notification, the post-download actions). For an
      * engine download ([DownloadHost.onDownloadSuccess]) and a page subtitle written from its text ([saveText]).
      */
-    private fun finished(event: DownloadStatusInfo.FinalInfo) {
+    /**
+     * [quiet]: no "download complete" dialog or notification (text the app saved itself: a playlist's
+     * subtitles would open one each); the finished-download actions still run.
+     */
+    private fun finished(event: DownloadStatusInfo.FinalInfo, quiet: Boolean = false) {
         // Before the record turns FINISHED, so nothing (the dialog, "Open", the virus scan,
         // the custom command) can reach the file unmarked.
         if (config.markDownloadedFiles) markDownloaded(event)
@@ -603,7 +607,7 @@ class DownloadManager(
         }
         ui.downloadUpdated(event.id)
         ui.hideProgress(event.id)
-        when (config.downloadCompleteNotification) {
+        if (!quiet) when (config.downloadCompleteNotification) {
             DownloadCompleteNotification.DIALOG -> ui.downloadCompleteDialog(
                 event.id, event.finalOutputFolder, event.finalFileName, event.fileSize, event.note, event.noteDetail
             )
@@ -1194,14 +1198,15 @@ class DownloadManager(
     }
 
     /**
-     * Saves a subtitle the page built itself (`CapturedSubtitle.textFile`) without downloading it:
-     * the text is written to a part file in the target folder and published through
+     * Saves text the app already has as a finished entry, without downloading it: a subtitle the page
+     * built itself (`CapturedSubtitle.textFile`), or one an extractor saved. It finishes quietly (no
+     * complete dialog or notification). The text is written to a part file in the target folder and published through
      * [DownloadHost.commitOutputFile], as an HTTP download's would be (name rules, "Save as SRT"),
      * then the record finishes like any other ([finished]). Its task info is kept for the record's
      * folder and properties, marked `savedFromText`: it was never downloaded, so it has no Restart.
      * The text is read here, so a tab cleared meanwhile changes nothing; the write runs on a thread.
      */
-    private fun saveText(task: HttpDownloadTaskInfo, source: File): Long? {
+    fun saveText(task: HttpDownloadTaskInfo, source: File): Long? {
         val bytes = try {
             source.readBytes()
         } catch (e: Exception) {
@@ -1256,7 +1261,8 @@ class DownloadManager(
                     fileSize = convertedSizes.remove(id) ?: bytes.size.toLong(),
                     finalFileName = result.fileName,
                     finalOutputFolder = result.outputDir,
-                )
+                ),
+                quiet = true,
             )
 
             is CommitResult.Failed -> {

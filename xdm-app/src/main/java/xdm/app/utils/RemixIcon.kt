@@ -25,6 +25,7 @@ enum class RemixIcon(val codepoint: Int) {
     ARROW_DOWN_CIRCLE_LINE(0xea4a),
     ARROW_DOWN_S_LINE(0xea4e),
     ARROW_LEFT_LINE(0xea60),
+    ARROW_RIGHT_S_LINE(0xea6e),
     ARROW_UP_DOWN_FILL(0xea73),
     ARROW_UP_S_LINE(0xea78),
     BOOK_SHELF_LINE(0xf523),

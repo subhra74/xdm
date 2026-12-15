@@ -1,5 +1,7 @@
 package xdm.app.ui.screens
 
+import javax.swing.JTabbedPane
+import xdm.app.ytdlp.YtDlpSubtitles
 import com.formdev.flatlaf.FlatClientProperties
 import xdm.app.AppContext
 import xdm.app.I8N.text
@@ -88,7 +90,7 @@ import javax.swing.event.DocumentListener
  * 2. Page URL and the extra yt-dlp arguments, with the tool versions and the update check below.
  *    This is the only place tools are checked for updates and updated.
  * 3. Formats: a progress bar while yt-dlp runs, then the qualities and where to save.
- * 4. Playlist ([PlaylistPanel]): when the page is a playlist, its entries with one setting for all.
+ * 4. Playlist ([PlaylistPanel]): when the page is a playlist, its entries with default settings, each with its own format when chosen.
  *
  * Below every page, a notice strip ([Notice]) reports update checks and tool updates. When the
  * dialog opens and a tool lives in XDM's tools folder, updates are checked by themselves, at most
@@ -150,6 +152,11 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
     private val btnDownload = JButton(text("ND_DOWNLOAD"))
 
     private var info: YtInfo? = null
+
+    /** The single video's read kept on disk for its subtitles; deleted when another is read or the dialog closes. */
+    private var spool: File? = null
+    private var subtitlesPanel: SubtitlesPanel? = null
+    private val resultsHolder = JPanel(BorderLayout())
 
     /** Page 4, while a playlist is shown. */
     private var playlistPanel: PlaylistPanel? = null
@@ -408,6 +415,8 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         return p
     }
 
+    private lateinit var resultsGrid: JPanel
+
     private fun createFormatsPage(): JComponent {
         val p = JPanel(BorderLayout()).apply { border = ScaledEmptyBorder(4, 4, 4, 4) }
 
@@ -444,7 +453,9 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
             insets = scaledInsets(5, 0, 5, 5); gridx = 1; gridy = 2
         })
         picker.addTo(results, firstRow = 3, leftInset = 0)
-        formatPanel.add(results, FORMATS_RESULTS)
+        resultsGrid = results
+        resultsHolder.add(results, BorderLayout.CENTER)
+        formatPanel.add(resultsHolder, FORMATS_RESULTS)
 
         p.add(formatPanel, BorderLayout.CENTER)
         val btnCancel = cancelButton()
@@ -550,10 +561,12 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         btnUpdateRetry.isVisible = false
         showFormats(false)
         showPage(PAGE_FORMATS)
+        dropSubtitles()
+        val keep = YtDlpSubtitles.spoolFile().also { spool = it }
         Thread({
             val result = runCatching {
-                if (single != null) YtProbe.Video(YtDlp.resolve(url, cancelled, processRef = ytProcess))
-                else YtDlp.probe(url, cancelled, ytProcess)
+                if (single != null) YtProbe.Video(YtDlp.resolve(url, cancelled, processRef = ytProcess, spool = keep))
+                else YtDlp.probe(url, cancelled, ytProcess, spool = keep)
             }
             SwingUtilities.invokeLater {
                 if (gen != generation || !isDisplayable) return@invokeLater
@@ -575,7 +588,6 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
             this, list, url,
             onBack = { closePlaylist(); showPage(PAGE_URL) },
             onOnlyVideo = { closePlaylist(); resolve(single = it) },
-            onDone = { dispose() },
         )
         playlistPanel = panel
         cardPanel.add(panel, PAGE_PLAYLIST)
@@ -658,11 +670,52 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         choices.forEach { choiceModel.addElement(it) }
         lblFound.text = text("VD_FOUND").format(resolved.title, choices.size)
         lblFound.toolTipText = resolved.title
+        showSubtitles(resolved)
         showFormats(true)
         lstChoices.selectedIndex = 0
         picker.reset(txtFileName.text, resolved.webpageUrl, resolved.webpageUrl)
         rootPane.defaultButton = btnDownload
         choiceSelected()
+    }
+
+    /** Video and Subtitles (N) tabs when the video has subtitles; the formats alone otherwise. */
+    private fun showSubtitles(resolved: YtInfo) {
+        resultsHolder.removeAll()
+        val count = resolved.subtitles.size
+        if (count == 0) {
+            resultsHolder.add(resultsGrid, BorderLayout.CENTER)
+        } else {
+            val group = object : SubtitleGroup {
+                override val title = resolved.title
+                override val info = resolved
+                override val readError: String? = null
+                override val reading = false
+                override val readable = true
+            }
+            val panel = SubtitlesPanel(object : SubtitlesPanel.Host {
+                override val groups: List<SubtitleGroup> = listOf(group)
+                override fun read(group: SubtitleGroup) {}
+                override fun videoFileName(group: SubtitleGroup): String? =
+                    FileUtils.sanitizeFileName(txtFileName.text.trim())?.takeIf { it.isNotBlank() }
+                override fun targetFolder(group: SubtitleGroup): String = picker.targetFolder
+                override val categoryId: String? get() = picker.selectedCategory?.id
+            }, single = true)
+            subtitlesPanel = panel
+            resultsHolder.add(JTabbedPane().apply {
+                addTab(text("VD_TAB_VIDEO"), resultsGrid.apply { border = ScaledEmptyBorder(8, 0, 0, 0) })
+                addTab(text("VD_TAB_SUBTITLES_N").format(count), panel)
+            }, BorderLayout.CENTER)
+        }
+        resultsHolder.revalidate()
+        resultsHolder.repaint()
+    }
+
+    /** Forgets the shown video's subtitles: its tab and its kept read. */
+    private fun dropSubtitles() {
+        subtitlesPanel?.stop()
+        subtitlesPanel = null
+        spool?.delete()
+        spool = null
     }
 
     private fun choiceSelected() {
@@ -915,6 +968,7 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
     override fun dispose() {
         closed.set(true)
         closePlaylist()
+        dropSubtitles()
         cancel.set(true)
         ytProcess.get()?.destroy()
         picker.dispose()
