@@ -421,10 +421,7 @@ object BrowserIntegration {
             enabled = true,
             fileExts = AppContext.config.fileExtensions,
             blockedHosts = AppContext.config.blockedHosts,
-            // The extension matches these against the path's end: subtitles carry their dot, so
-            // "SRT" cannot match a path like "/insert".
-            requestFileExts = AppContext.config.videoExtensions +
-                (if (AppContext.config.detectSubtitles) MediaFilter.SUBTITLE_EXTENSIONS.map { ".$it" } else emptyList()),
+            requestFileExts = requestFileExts(AppContext.config.videoExtensions, AppContext.config.detectSubtitles),
             mediaTypes = MediaFilter.MEDIA_TYPES +
                 (if (AppContext.config.detectSubtitles) MediaFilter.SUBTITLE_TYPES else emptyList()),
             matchingHosts = emptyList(),
@@ -568,6 +565,15 @@ data class BatchMessageItem(
 
 /** The most links one batch takes, as the extension also enforces. */
 const val MAX_BATCH_ITEMS = 5000
+
+/**
+ * The path extensions `/sync` sends as `requestFileExts`: the user's video extensions, plus the
+ * subtitle ones while [detectSubtitles] is on. All go out without a dot: every extension version
+ * matches them as `"." + ext` against the path's end (request-watcher.js), so "SRT" still cannot
+ * match a path like "/insert", and a dotted ".SRT" would never match at all.
+ */
+fun requestFileExts(videoExtensions: List<String>, detectSubtitles: Boolean): List<String> =
+    videoExtensions + (if (detectSubtitles) MediaFilter.SUBTITLE_EXTENSIONS else emptyList())
 
 /**
  * The dialog's view of a [BatchMessage], checked again rather than trusting the sender: http(s) links
