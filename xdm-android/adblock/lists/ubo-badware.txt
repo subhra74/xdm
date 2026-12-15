@@ -1,5 +1,5 @@
 ! Title: uBlock₀ filters – Badware risks
-! Last modified: Sat, 07 Nov 2026 06:31:17 +0000
+! Last modified: Sun, 13 Dec 2026 21:32:14 +0000
 ! Expires: 5 days
 ! Description: For sites documented to put users at risk of installing adware/crapware/malware, having login credentials stolen, etc.
 ! The purpose is to at least ensure a user is warned of the risks ahead.
@@ -14,14 +14,6 @@
 ! Using request of type `document` will cause the whole site to be blocked through
 ! strict blocking, yet the site will render properly if a user still decides to
 ! go ahead.
-
-! 2014-10-22: https://assiste.com/01Net.html
-! 2013-03-25: https://www.malekal.com/pctutotuto4pc-association-avec-01net/
-! 2012-10-31: https://www.journaldunet.com/solutions/dsi/des-malwares-sur-telecharger-com-01net-1012.shtml
-! 2012-10-30: https://www.lesnumeriques.com/appli-logiciel/telecharger-depuis-01net-nuit-gravement-a-sante-pc-n26763.html
-! 2012-06-17: https://www.malekal.com/01net-pc-optimizer-pour-ne-pas-optimiser-son-pc/
-! 2012-02-17: http://neosting.net/logiciels/01net-et-softonic-ajoutent-aussi-un-installeur-publicitaire.html (Dead page)
-||01net.com/telecharger/$doc
 
 ! 2015-03-11: https://blog.emsisoft.com/en/12678/mind-the-pup-top-download-portals-to-avoid/
 ! 2015-01-21: https://www.howtogeek.com/207692/yes-every-freeware-download-site-is-serving-crapware-heres-the-proof/
@@ -160,18 +152,18 @@ thewindowsclub.com##.entry-content > div > strong:has-text(find & fix Windows er
 majorgeeks.com##b:has(a[target^="reimage"])
 ||majorgeeks.com/images/icons/red_icon_18x17px.png$image
 ! https://www.2-spyware.com/remove-redirector-gvt1-com.html
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##.attention-button-wrap:has-text(Reimage)
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##.ui-content > .win
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##.sidebar_download_inner > :not(.voting-box):not(.colorbg-grey)
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##th:has-text(/^Detection$/)
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##th:has-text(/^Detection$/) + td
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##.js-download_button_offer
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##.primary_download
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##.automatic_removal_list
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##.quick-download-button-placeholder
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##.nfc-bottom-right:has-text(Reimage)
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##a:has-text(Reimage)
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##.quick-download-button-text
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##.attention-button-wrap:has-text(Reimage)
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##.ui-content > .win
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##.sidebar_download_inner > :not(.voting-box):not(.colorbg-grey)
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##th:has-text(/^Detection$/)
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##th:has-text(/^Detection$/) + td
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##.js-download_button_offer
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##.primary_download
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##.automatic_removal_list
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##.quick-download-button-placeholder
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##.nfc-bottom-right:has-text(Reimage)
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##a:has-text(Reimage)
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##.quick-download-button-text
 ! https://windowsloop.com/network-adapters-shortcut/
 ||reimageplus.com^$doc
 
@@ -241,8 +233,8 @@ howtoremove.guide###solution_v2_de
 howtoremove.guide###alt_content_main_div > p:has-text(SpyHunter)
 howtoremove.guide###gray_de
 ! https://www.2-spyware.com/remove-redirector-gvt1-com.html
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##.automatic_removal_list_w > .ar_block_description
-2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,tanpavirus.web.id,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,viirused.ee,udenvirus.dk##a:has-text(SpyHunter)
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##.automatic_removal_list_w > .ar_block_description
+2-spyware.com,novirus.uk,faravirus.ro,uirusu.jp,virusi.hr,wubingdu.cn,avirus.hu,odstranitvirus.cz,utanvirus.se,virukset.fi,losvirus.es,virusler.info.tr,semvirus.pt,lesvirus.fr,senzavirus.it,dieviren.de,viruset.no,usunwirusa.pl,zondervirus.nl,bedynet.ru,virusai.lt,virusi.bg,udenvirus.dk##a:has-text(SpyHunter)
 
 ! https://github.com/uBlockOrigin/uAssets/pull/6757
 ||tncrun.net^$all
@@ -278,10 +270,8 @@ howtoremove.guide###gray_de
 ||trackbyfast.com^$all
 ||trfrc.com^$all
 ||1ts11.top^$all
-||dating.hdxvideos.ru^$all
 ||elevisions.biz^$all
 ||harzfriends.de^$all
-||moviesboys.com/*.shtml$doc
 ||sex-is-here.com/*.shtml$doc
 ||sexall.net/*.shtml$doc
 ||urtyert.com^$all
@@ -307,6 +297,7 @@ howtoremove.guide###gray_de
 ||fortuneadvert.com^$all
 ||lalielynaualish.com^$all
 .com/go/*?clickid=$doc
+/c1/*?externalId=*&cv1=$doc
 
 ! hacked and abused for redirect
 ||clicks.affstrack.com^
@@ -330,11 +321,9 @@ howtoremove.guide###gray_de
 /click?pid=*&sub1=$doc
 ||internetspeedtracker.com^$all
 ||system-update-new-2021.com^$all
-||download-app.net^$all
 ||privatesinglesmeet.com^$all
 ||readytosinglesmeet.com^$all
 ||theshoparound.com^$all
-||trafempire.com^$all
 ||iamnaughty.com^$all
 ||iwantu.com^$all
 ||buddygays.com^$all
@@ -452,7 +441,6 @@ howtoremove.guide###gray_de
 ||familyfornicate.com^$doc
 /dating_lp?keyword=$doc
 /bonus/*.php?c=$doc,to=space|top
-||club-gagnant.online^$all
 /common-player-arrow/index.html?var=*&zoneid=$doc
 /common-player/index.html?var=*&zoneid=$doc
 /not-a-robot/index.html?$doc
@@ -524,7 +512,6 @@ howtoremove.guide###gray_de
 ||latenightlovers.com^$all
 ||clickrotate.net^$all
 ||date2night.b-cdn.net^
-||ntfck.com^$all
 ||malenirt.site^$all
 /post/FileRotator_ID*/download.php?subid=$xhr
 /bonus/com-*.php?c=$doc
@@ -636,6 +623,12 @@ howtoremove.guide###gray_de
 ||freefiles-upload.com^$doc
 ||projecthygieia.com^$all
 ||iridia.me^$doc
+||nexuismods.com^$all
+||nexosmods.com^$doc
+
+! https://github.com/uBlockOrigin/uAssets/issues/35239
+||nexusmops.com^$doc
+||nexusmcds.com^$doc
 
 ! fake software updaters /redirections
 ||atnpx.com^
@@ -672,7 +665,6 @@ howtoremove.guide###gray_de
 ||messagesafe.net^$all
 ||msgsafe.net^$all
 ||best4fuck.com^$all
-! https://github.com/uBlockOrigin/uAssets/issues/26047
 
 ! https://www.huorong.cn/info/1531309921141.html
 ||kuaizip.com^$all
@@ -777,17 +769,15 @@ howtoremove.guide###gray_de
 ! https://github.com/uBlockOrigin/uAssets/issues/11310
 ! https://github.com/uBlockOrigin/uAssets/issues/14009
 ! https://github.com/uBlockOrigin/uAssets/issues/24842
-ziperto.com,installcracks.com,maliksofts.com,crackpropc.com,ayeshapc.com,trycracksoftware.com,organiccrack.com,procrackkey.co,up4pc.com,crackdownload.org,corecrack.com,shanpc.com,torrentfilefree.com,patchcracks.com,newproductkey.com,osproductkey.com,serialkeysfree.org,autocracking.com,greencracks.com,profullversion.com,crackswall.com,rootcracks.org,idmcrackeys.com,crackedhere.com,licensekeysfree.org,assadpc.com,thecrackbox.com,crackproductkey.com,keystool.com,crackedpcs.com,cracksmad.com,licensekeyup.com,chcracked.com,finalcracked.com,activatorpros.com,crackedmod.com,cracksoon.com,boxcracked.com,crackedsoftpc.com,proapkcrack.com,softscracked.com,freeappstorepc.com,usecracked.com,crackedversion.com,aryancrack.com,fultech.org,cracksray.com,pcwarezbox.com,cracksmat.com,startcrack.co,crackbros.com,pcfullversion.com,bypassapp.com,fileserial.com,pc4download.com,freeprocrack.org,upcrack.org,topkeygen.com,crackproduct.com,downloadpirate.com,combpc.pro##center > [class*="buttonPress-"]
+ziperto.com,installcracks.com,maliksofts.com,crackpropc.com,ayeshapc.com,trycracksoftware.com,organiccrack.com,procrackkey.co,up4pc.com,corecrack.com,shanpc.com,torrentfilefree.com,patchcracks.com,newproductkey.com,serialkeysfree.org,autocracking.com,greencracks.com,profullversion.com,crackswall.com,rootcracks.org,idmcrackeys.com,crackedhere.com,licensekeysfree.org,assadpc.com,thecrackbox.com,crackproductkey.com,keystool.com,crackedpcs.com,cracksmad.com,licensekeyup.com,chcracked.com,finalcracked.com,activatorpros.com,crackedmod.com,cracksoon.com,boxcracked.com,crackedsoftpc.com,proapkcrack.com,softscracked.com,freeappstorepc.com,usecracked.com,crackedversion.com,aryancrack.com,fultech.org,pcwarezbox.com,cracksmat.com,startcrack.co,crackbros.com,pcfullversion.com,bypassapp.com,fileserial.com,pc4download.com,topkeygen.com,crackproduct.com,downloadpirate.com,combpc.pro##center > [class*="buttonPress-"]
 lewdgames.to,warezcrack.net,freeprosoftz.com,scracked.com,cyberspc.com,crackintopc.com,crackshere.com,crackdj.com,cracktopc.com,serialsofts.com,zscracked.com,topkeygen.com,procrackerz.com,pcfullcrack.org,downloadcracker.com,piratesfile.com,activatorwin.com,crackproduct.com,crackcan.com,crackit.org,seeratpc.com,activators4windows.com,letcracks.com,latestcracked.com,fullversionforever.com,vlsoft.net,topcracked.com,goharpc.com,freecrackdownload.com,assadpc.com,crackpcsoft.net,excrack.com,mahcrack.com,get4pcs.com,mycrackfree.com,cracksdat.com,licensekeysfree.com,freecrack4u.com,getintomac.net,crackreview.com,activatorskey.com,kuyhaa.cc,cracksmat.com,crackbros.com,pcfullversion.com,game-repack.site,dodi-repacks.download,getpcsofts.net,keystool.com,rootcracks.org,newproductkey.com,greencracks.com,macfiles.org,softzspot.com,hdlicense.org,spaxmedia.net,licensedkey.co,crackedmac.com,getprocrack.net,patchcracks.com,installcracks.com,softwarance.com,hitproversion.com,cracktube.net,abbaspc.net,keygenstore.com,pcfull.net,sjcrack.com,nkcrack.com,filepuma.org,pcsoftsfull.org,licenselink.info##div[class^="code-block code-block-"]
-crackkits.com,procrackerz.com,haxmac.cc,cracka2zsoft.com,crackpropc.com,onhax.in,haxpc.net,pcfullcrack.org,karancrack.com##.getox
+crackkits.com,procrackerz.com,haxmac.cc,cracka2zsoft.com,crackpropc.com,onhax.in,haxpc.net,pcfullcrack.org##.getox
 productkeyfree.org,productkeyforfree.com,wazusoft.com,piratesfile.com,kalicrack.com,sadeempc.com,letcracks.com,topkeygen.com,thepiratecity.co,torrentmac.net,ryuugames.com,pesktop.com,profullversion.com,crackswall.com,proappcrack.com,thecrackbox.com,autocracking.com,zgamespc.com,serialkeysfree.org,torrentfilefree.com,crack11.com,gvnvh.net,pccrackbox.com,pcwarezbox.net,4howcrack.com,softserialkey.com,productkeys.org,crackedsoft.org,licensekeyup.com,activationkey.org,serialkeypatch.org,freeappstorepc.com,crackpro.org##center > a[target="_blank"][rel="nofollow noreferrer noopener"]
-cracksoftwaress.net##div[style="float: none; margin:10px 0 10px 0; text-align:center;"]
 haxnode.net##[id^="haxno-"]
 romsdl.net##a[rel="nofollow noreferrer noopener"][target="_blank"]
-zuketcreation.net##.cente-1
-onhax.in,igetintopc.info##[class*="buttonPress-"]
+onhax.in##[class*="buttonPress-"]
 kalicrack.com##center > .button-container:has(> #directDownload)
-cracka2zsoft.com,ayeshapc.com,trycracksoftware.com,trycracksetup.com,9to5crack.com,crackmak.com,yasir-252.net##center > a
+cracka2zsoft.com,ayeshapc.com,trycracksoftware.com,trycracksetup.com,crackmak.com,yasir-252.net##center > a
 cracksmid.com##div[style=""] > center > center
 ||xforce-cracks.com^$doc
 ||fileisready.com^$doc
@@ -909,7 +899,6 @@ cracksmid.com##div[style=""] > center > center
 ||neptunclicks.com^
 ||imgfil.com^$all
 ||urlcod.com^$all
-||tiurll.com^$all
 ||urlca.com^$all
 ||psfmi.com^$all
 ||mciun.com^$all
@@ -929,9 +918,6 @@ cracksmid.com##div[style=""] > center > center
 
 ! https://github.com/uBlockOrigin/uAssets/issues/16153
 ||watchadsfree.com^$all
-
-! https://github.com/uBlockOrigin/uAssets/issues/16209
-||barlear.ru^$all
 
 ! Phishing gathered from Twitter
 ! https://twitter.com/AP_Zenmashi/status/1614845455271333890
@@ -967,8 +953,6 @@ cracksmid.com##div[style=""] > center > center
 ||qhigh.com^$all
 ! https://twitter.com/AP_Zenmashi/status/1674082742013755393
 ||almostmy.com^$all
-! https://twitter.com/masaomi346/status/1716272554464473099
-||erdfkhxrnanm.top^$all
 ! https://x.com/JCyberSec_/status/1809231223220236596
 ! https://www.reddit.com/r/Scams/comments/1grcp9l/text_message_evri_scam/
 ||ev.ri-*gb.com^$doc,to=~evri.com
@@ -989,18 +973,12 @@ cracksmid.com##div[style=""] > center > center
 ://account.booking.xn--$doc
 ! https://x.com/masaomi346/status/1959944395609760240
 ||pichk.myqcloud.com^$doc
-! https://x.com/KesaGataMe0/status/1971389627438440575
-||jsdajp.click^$all
 ! https://x.com/masaomi346/status/1981339807889658367
 ||riseecore.site^$all
-! https://x.com/harugasumi/status/1988610400875897157
-||hcstore.vip^$all
 ! https://x.com/masaomi346/status/1990184039429599501
 ||arzaeterna.com^$all
 ! https://x.com/Kdroidwin1/status/2016836856693084413
 ||ads.twitter.center^$all
-! https://x.com/kantei/status/2018989364068704490
-||divibase.xyz^$all
 ! https://x.com/_jade_kk/status/2042066546588315966
 ||lincolnforestlakeproject.com^$all
 ! https://x.com/masaomi346/status/2052570092463177795
@@ -1065,14 +1043,12 @@ cracksmid.com##div[style=""] > center > center
 ||anj-whatsapp.com^$doc
 ||apibox-whatsapp.com^$doc
 ||apicloud-whatsapp.com^$doc
-||apidev-whatsapp.com^$doc
 ||apiedge-whatsapp.com^$doc
 ||apihost-whatsapp.com^$doc
 ||apihub-whatsapp.com^$doc
 ||apilab-whatsapp.com^$doc
 ||apinet-whatsapp.com^$doc
 ||apinode-whatsapp.com^$doc
-||apiops-whatsapp.com^$doc
 ||apisys-whatsapp.com^$doc
 ||appapi-whatsapp.com^$doc
 ||appcloud-whatsapp.com^$doc
@@ -1174,7 +1150,6 @@ cracksmid.com##div[style=""] > center > center
 ||bor-whatsapp.com^$doc
 ||boxapp-whatsapp.com^$doc
 ||boxkit-whatsapp.com^$doc
-||boxlab-whatsapp.com^$doc
 ||boxrun-whatsapp.com^$doc
 ||boxset-whatsapp.com^$doc
 ||boxuse-whatsapp.com^$doc
@@ -1245,7 +1220,6 @@ cracksmid.com##div[style=""] > center > center
 ||cycle-whatsapp.com^$doc
 ||dbcache-whatsapp.com^$doc
 ||decode-whatsapp.com^$doc
-||devapi-whatsapp.com^$doc
 ||devcloud-whatsapp.com^$doc
 ||devedge-whatsapp.com^$doc
 ||devhost-whatsapp.com^$doc
@@ -1282,7 +1256,6 @@ cracksmid.com##div[style=""] > center > center
 ||hubbox-whatsapp.com^$doc
 ||hubkit-whatsapp.com^$doc
 ||hublab-whatsapp.com^$doc
-||hubpro-whatsapp.com^$doc
 ||hubrun-whatsapp.com^$doc
 ||hubset-whatsapp.com^$doc
 ||ids-whatsapp.com^$doc
@@ -1295,12 +1268,9 @@ cracksmid.com##div[style=""] > center > center
 ||kitapi-whatsapp.com^$doc
 ||kitapp-whatsapp.com^$doc
 ||kitdev-whatsapp.com^$doc
-||kitrun-whatsapp.com^$doc
-||kitset-whatsapp.com^$doc
 ||kitweb-whatsapp.com^$doc
 ||knife-whatsapp.com^$doc
 ||labapi-whatsapp.com^$doc
-||labbox-whatsapp.com^$doc
 ||labkit-whatsapp.com^$doc
 ||labrun-whatsapp.com^$doc
 ||labuse-whatsapp.com^$doc
@@ -1327,9 +1297,7 @@ cracksmid.com##div[style=""] > center > center
 ||nat-whatsapp.com^$doc
 ||netbox-whatsapp.com^$doc
 ||netlab-whatsapp.com^$doc
-||netpro-whatsapp.com^$doc
 ||netset-whatsapp.com^$doc
-||netsys-whatsapp.com^$doc
 ||netuse-whatsapp.com^$doc
 ||next-whatsapp.com^$doc
 ||nfdweb-whatsapp.com^$doc
@@ -1344,10 +1312,8 @@ cracksmid.com##div[style=""] > center > center
 ||opsbox-whatsapp.com^$doc
 ||opshub-whatsapp.com^$doc
 ||opskit-whatsapp.com^$doc
-||opsnet-whatsapp.com^$doc
 ||opsnode-whatsapp.com^$doc
 ||opspro-whatsapp.com^$doc
-||opssec-whatsapp.com^$doc
 ||opsset-whatsapp.com^$doc
 ||orchestrator-whatsapp.com^$doc
 ||output-whatsapp.com^$doc
@@ -1360,9 +1326,7 @@ cracksmid.com##div[style=""] > center > center
 ||pool-whatsapp.com^$doc
 ||prev-whatsapp.com^$doc
 ||pride-whatsapp.com^$doc
-||prohub-whatsapp.com^$doc
 ||prokit-whatsapp.com^$doc
-||prolab-whatsapp.com^$doc
 ||promise-whatsapp.com^$doc
 ||prompt-whatsapp.com^$doc
 ||proset-whatsapp.com^$doc
@@ -1385,11 +1349,9 @@ cracksmid.com##div[style=""] > center > center
 ||rjxweb-whatsapp.com^$doc
 ||rule-whatsapp.com^$doc
 ||runapi-whatsapp.com^$doc
-||runapp-whatsapp.com^$doc
 ||rundev-whatsapp.com^$doc
 ||runops-whatsapp.com^$doc
 ||runsec-whatsapp.com^$doc
-||runuse-whatsapp.com^$doc
 ||sample-whatsapp.com^$doc
 ||schema-whatsapp.com^$doc
 ||scope-whatsapp.com^$doc
@@ -1397,7 +1359,6 @@ cracksmid.com##div[style=""] > center > center
 ||seclab-whatsapp.com^$doc
 ||secnet-whatsapp.com^$doc
 ||secnode-whatsapp.com^$doc
-||secops-whatsapp.com^$doc
 ||secpro-whatsapp.com^$doc
 ||secsys-whatsapp.com^$doc
 ||serverapi-whatsapp.com^$doc
@@ -1407,7 +1368,6 @@ cracksmid.com##div[style=""] > center > center
 ||sessionnode-whatsapp.com^$doc
 ||setapp-whatsapp.com^$doc
 ||setdev-whatsapp.com^$doc
-||setkit-whatsapp.com^$doc
 ||setrun-whatsapp.com^$doc
 ||setuse-whatsapp.com^$doc
 ||setweb-whatsapp.com^$doc
@@ -1430,7 +1390,6 @@ cracksmid.com##div[style=""] > center > center
 ||syshub-whatsapp.com^$doc
 ||syskit-whatsapp.com^$doc
 ||syslab-whatsapp.com^$doc
-||sysnet-whatsapp.com^$doc
 ||syspro-whatsapp.com^$doc
 ||table-whatsapp.com^$doc
 ||tcp-whatsapp.com^$doc
@@ -1603,10 +1562,10 @@ cracksmid.com##div[style=""] > center > center
 ||japan-pairs.com^$all
 ! https://x.com/masaomi346/status/2116851586421194906
 ||vn-ku88.net^$all
-! https://x.com/masaomi346/status/2117100506564952146
-||galanzmotzjp.com^$all
-! https://x.com/masaomi346/status/2117779362707886178
-||downioads-japan.com^$all
+! https://x.com/masaomi346/status/2118996613377212533
+||cb-customa.com^$all
+! https://x.com/masaomi346/status/2122161201132277825
+||googlea.eu.cc^$all
 
 ! scam sites
 ||webuzz.me^$doc
@@ -1642,12 +1601,10 @@ cracksmid.com##div[style=""] > center > center
 ||goldenluck.jp^$doc
 ||happy468.net^$doc
 ||hi-a-so-bi.net^$doc
-||himatalk77.net^$doc
 ||hope-for-shiningday.com^$doc
 ||hori-hori.xyz^$doc
 ||hp-dy.net^$doc
 ||hphp-dy.net^$doc
-||i.redi-ana.jp^$doc
 ||i2019.jp^$doc
 ||ivy2241u.jp^$doc
 ||jamjamjam.biz^$doc
@@ -1660,7 +1617,6 @@ cracksmid.com##div[style=""] > center > center
 ||lightn5.com^$doc
 ||lin-link.net^$doc
 ||link-service.net^$doc
-||love-fit.jp^$doc
 ||love-letter-dm.com^$doc
 ||love-letter.info^$doc
 ||loveaholics.com^$doc
@@ -1681,8 +1637,6 @@ cracksmid.com##div[style=""] > center > center
 ||on-glamour.xyz^$doc
 ||one-chan-love.love^$doc
 ||onega.jp^$doc
-||onegaga.jp^$doc
-||otonanona.jp^$doc
 ||oyasu-mi.tokyo^$doc
 ||piasukai.xyz^$doc
 ||plati-num.com^$doc
@@ -1728,7 +1682,6 @@ cracksmid.com##div[style=""] > center > center
 ||gtir5die6sutngr.jpn.com^$doc
 ||iikanjiyanakanjide.wixsite.com^$doc
 ||makoto-in-room.wixsite.com^$doc
-||moira-101.com^$doc
 ||nitr5eur6fjhtsw.jpn.com^$doc
 ||okai.work^$doc
 ||pdss3a1r.jp^$doc
@@ -1743,7 +1696,6 @@ cracksmid.com##div[style=""] > center > center
 ||57zyazmk.jp^$doc
 ||a.tlineat.jp^$doc
 ||be-loaded.com^$doc
-||doorway-of-guidance.com^$doc
 ||ed-blissful.com^$doc
 ||eika-akie220202.com^$doc
 ||ev-upstart.com^$doc
@@ -1823,7 +1775,6 @@ cracksmid.com##div[style=""] > center > center
 ||mmlnc.net^$doc
 ||moelove.jp^$doc
 ||myocean.jp^$doc
-||nakayama.chikarakosopower.com^$doc
 ||netsgram.com^$doc
 ||nextaex.com^$doc
 ||otakuplay.jp^$doc
@@ -1986,7 +1937,6 @@ cracksmid.com##div[style=""] > center > center
 ||apppleheaddd.jp^$doc
 ||browser9182.web.fc2.com^$doc
 ||catchmetalk.com^$doc
-||charecttorr.jp^$doc
 ||charm-n.com^$doc
 ||chesscheckersvariation.com^$doc
 ||club-house.link^$doc
@@ -2010,7 +1960,6 @@ cracksmid.com##div[style=""] > center > center
 ||part-ner01.jp^$doc
 ||peachcafe.net^$doc
 ||poison-idea.com^$doc
-||polaris-775.com^$doc
 ||rosaca-nina.net^$doc
 ||s-space.jp^$doc
 ||spiritual-leading.com^$doc
@@ -2096,7 +2045,6 @@ cracksmid.com##div[style=""] > center > center
 ||sachikru7.com^$doc
 ||sachikru8.com^$doc
 ||kokocha.site^$doc
-||dedestin0.jp^$doc
 ||legamee.jp^$doc
 ||miraiah.jp^$doc
 ||sen8senjya.jp^$doc
@@ -2123,14 +2071,12 @@ cracksmid.com##div[style=""] > center > center
 ||altdorfer-niklaus.com^$doc
 ||lucky-star8.com^$doc
 ||koinik.net^$doc
-||yurizono.com^$doc
 ||the-match.jp^$doc
 ||gtex3.com^$doc
 ||nice.par-even.com^$doc
 ||pr-0m.link^$doc
 ||wa-nago-wagona.com^$doc
 ||chi-yo-1807chiyo.com^$doc
-||globalreward77.com^$doc
 ||jukukoi.jp^$doc
 ||jukukoi.me^$doc
 ||shareno1wish.net^$doc
@@ -2157,7 +2103,6 @@ cracksmid.com##div[style=""] > center > center
 ||maiwa12.jp^$doc
 ||mat-chy.site^$doc
 ||me08mo.com^$doc
-||meltiest.jp^$doc
 ||mem44.com^$doc
 ||merukore.jp^$doc
 ||moremoremail.net^$doc
@@ -2179,12 +2124,10 @@ cracksmid.com##div[style=""] > center > center
 ||tokumeichatmail.net^$doc
 ||tsumatsuma.xyz^$doc
 ||olive-ft.jp^$doc
-||az-l.com^$doc
 ||sm-bt.net^$doc
 ||sm-heaven.com^$doc
 ||smdotcom.com^$doc
 ||seselagi.com^$doc
-||recipe000.tokyo^$doc
 ||ado.wish-best.com^$doc
 ||keiunkan.com^$doc
 ||pc.mt3sys.com^$doc
@@ -2195,10 +2138,8 @@ cracksmid.com##div[style=""] > center > center
 ||papamagic.net^$doc
 ||hoshi-no-michibiki.com^$doc
 ||hoshi-no-michibiki.jp^$doc
-||miracle.magic-connect.net^$doc
 ||million-vita128.com^$doc
 ||eb-nav.com^$doc
-||global-riward77.com^$doc
 ||essence-one.net^$doc
 ||himegoto-time.com^$doc
 ||himegoto-time.jp^$doc
@@ -2279,7 +2220,6 @@ cracksmid.com##div[style=""] > center > center
 ||lien-lienam.com^$doc
 ||rune-luna-moon.com^$doc
 ||ombrewa.space^$doc
-||chosentalladvanced.com^$doc
 ||methodsbillboardssurface.com^$doc
 ||li-ke-lo-ve.com^$doc
 ||like-love.net^$doc
@@ -2380,9 +2320,6 @@ cracksmid.com##div[style=""] > center > center
 ||sws.smart-brain555.com^$doc
 ||baby-match.com^$doc
 ||play.google.com/store/apps/details?id=com.juku_para^$doc
-||opportunityforeigntoward.com^$doc
-||dressedunlessround.com^$doc
-||roundopportunityunless.com^$doc
 ||coc-gov.com^$doc
 ||michiakari.com^$doc
 ||michiakagi.com^$doc
@@ -2502,11 +2439,6 @@ cracksmid.com##div[style=""] > center > center
 ||cf67ahu-mkooh.com^$doc
 ||kikon-match.co.jp^$doc
 ||pure-ppre-r.com^$doc
-||dasikmonnb9.sbs^$doc
-||jjiu3sqw.sbs^$doc
-||kvgp201er.sbs^$doc
-||osjdd4d.sbs^$doc
-||w0sqoketsl.sbs^$doc
 ||glitter-2025.com^$doc
 ||alor1-j6g2t.com^$doc
 ||ik-v60jh3j.com^$doc
@@ -2536,7 +2468,6 @@ cracksmid.com##div[style=""] > center > center
 ||tadaqyun.net^$doc
 ||5187.jp^$doc
 ||587.jp^$doc
-||u65erdf-gre.com^$doc
 ||gentete.com^$doc
 ||fine-days.net^$doc
 ||abjp6579.tokyo^$doc
@@ -2603,17 +2534,13 @@ cracksmid.com##div[style=""] > center > center
 ||zeroclu6.com^$doc
 ||njkgrwk-37hgw.com^$doc
 ||esrzqibdfpah-xeb.com^$doc
-||xcvk.connectiamay-naat.com^$doc
 ||fanforus.com^$doc
 ||nhqueen.com^$doc
 ||asiavibe.com^$doc
 ||callyourdate.com^$doc
 ||japansdates.com^$doc
 ||kikon-link.com^$doc
-||air-look-send.com^$doc
-||air-we4.com^$doc
 ||care-rtu.com^$doc
-||yus-air.com^$doc
 ||anatomicallylaborer.com^$doc
 ||anthemlazy.com^$doc
 ||approximatelylimitation.com^$doc
@@ -2664,7 +2591,6 @@ cracksmid.com##div[style=""] > center > center
 ||misstooth456central.com^$doc
 ||whitenoise554popular.com^$doc
 ||worldwide012mental.com^$doc
-||plan-smlp.com^$doc
 ||fortune-dojo.com^$doc
 ||fortunedojo.net^$doc
 ||kaiun-dojo.com^$doc
@@ -2674,7 +2600,6 @@ cracksmid.com##div[style=""] > center > center
 ||fable-smile.com^$doc
 ||glad-uplifting.com^$doc
 ||grace-achieve.jp^$doc
-||nimble-synth.com^$doc
 ||ethics-whisk.com^$doc
 ||please-zebra.com^$doc
 ||rating-shave.com^$doc
@@ -2972,6 +2897,9 @@ azurefd.net,azurestaticapps.net,ondigitalocean.app,web.core.windows.net###frame[
 sgp1.cdn.digitaloceanspaces.com###frame[title="encrypted shop"][allowfullscreen][allow="fullscreen"][src^="blob"][style="display: block;"]
 ||azurefd.net/?smash=$doc
 !
+! https://github.com/uBlockOrigin/uAssets/issues/35661
+||cha2-d5cbaxdubjedcvef.a02.azurefd.net^
+!
 ! https://github.com/uBlockOrigin/uBlock-discussions/discussions/302#discussioncomment-10338866
 ||pages.dev/*/Fm7-alert.wav
 ||pages.dev/*/ai2.mp3
@@ -3174,7 +3102,6 @@ longhall.consulting##+js(rmnt, script, /document\.currentScript\.remove|0x0/)
 ||re-captcha.xyz^$all
 ||gtm-tools.xyz^$all
 ||cloudproxy.digital^$3p,xhr
-||browseid.codes^
 ##html.canvas > body.wp-singular + div[popover="manual"]
 
 ! https://www.bleepingcomputer.com/news/security/clickfix-attack-uses-fake-windows-bsod-screens-to-push-malware/
@@ -3227,8 +3154,8 @@ casabasics.es##+js(rmnt, script, String.fromCharCode)
 -Verify-Cloudflare-$doc
 
 ! https://www.gendigital.com/blog/insights/research/wordlistloader-delivering-amatera-via-clearfake-campaigns
-abogadosrosarinos.com,aptisweb.com,avene-hebergement.com,caesarjaco.co.id,https-xhamster.com,skybap.shop##+js(acs, fetch, _0x, /^data:/)
-abogadosrosarinos.com,aptisweb.com,avene-hebergement.com,caesarjaco.co.id,https-xhamster.com,skybap.shop##+js(aopw, ai_front)
+abogadosrosarinos.com,aptisweb.com,avene-hebergement.com,caesarjaco.co.id,https-xhamster.com##+js(acs, fetch, _0x, /^data:/)
+abogadosrosarinos.com,aptisweb.com,avene-hebergement.com,caesarjaco.co.id,https-xhamster.com##+js(aopw, ai_front)
 ##.cjs-container > #checkbox-window
 ##.cjs-container > #verify-window
 
@@ -3296,8 +3223,6 @@ pentest.blog##+js(acs, atob, new )
 ! https://x.com/SinorWorks/status/2100970981682524359
 ! https://www.virustotal.com/gui/file/4315a23ca3c0fe5bfaccc42a7303b6886f1c33ec28a965ba9be880fbd70fcfda
 ||guildpass.one^$doc,reason=malicious
-||guildbase.org^$doc,reason=malicious
-||guildkit.org^$doc,reason=malicious
 
 ! https://x.com/masaomi346/status/2101331170030215192
 darumasushiantofagasta.cl##+js(aost, Function, /bxslider|wow/)
@@ -3305,10 +3230,7 @@ darumasushiantofagasta.cl##+js(aost, Function, /bxslider|wow/)
 
 ! https://x.com/tweetozof/status/2103601121793372164
 ||lichsuvanhoa.net^$all
-||diabetescareth.com^$all
-||clickzona.net^$all
 ||trackerredirect.online^$all
-||campaigntracker.icu^$all
 ||entry-verifed-cdn.
 /^https:\/\/[a-z]{15,}\.[a-z]{3,}\/embed\.js\?v=\d+$/$script,3p,match-case,to=~com|~net|~org
 /^https:\/\/[a-z]{8,}\.[a-z]+\/[a-zA-Z][a-z]+_[Pp]roliv\/api\?ver=\d\.\d\.\d$/$script,3p,match-case
@@ -3319,8 +3241,6 @@ darumasushiantofagasta.cl##+js(aost, Function, /bxslider|wow/)
 
 ! https://github.com/uBlockOrigin/uAssets/issues/34646
 /checking?domain=*&captchashowed=$xhr,3p
-||ikeymate.co.nz^$all
-||59na.com^$all
 ##body > .cf-page-wrap
 
 ! https://www.malwarebytes.com/blog/news/2026/09/criminals-turn-placeholder-domain-into-clickfix-trap
@@ -3348,15 +3268,10 @@ r2.dev##body > .main-wrapper > .main-content:has(> #checkbox-window.checkbox-win
 ###plcontent > #bw-cf-root
 ||top^$doc,ipaddress=13.143.164.28
 ||digital^$doc,ipaddress=13.143.164.28
-||birelopater.top^$all
 ||desorantpola.top^$all
 ||koostergop.top^$all
 ||montopera.top^$all
 ||nezercert.top^$all
-||olvantrise.top^$all
-||prostevision.top^$all
-||repolander.top^$all
-||uirolader.top^$all
 ||yolopander.top^$all
 ||pentomorinexolentokarodarimexotavo.digital^$all
 
@@ -3365,6 +3280,16 @@ r2.dev##body > .main-wrapper > .main-content:has(> #checkbox-window.checkbox-win
 
 ! https://github.com/PaloAltoNetworks/Unit42-timely-threat-intel/blob/main/2026-10-31-Romulus-Loader-spread-via-ClickFix-technique.txt
 /^https:\/\/sites\.google\.com\/view\/antibot[0-9]+\b/$doc,match-case
+
+! https://github.com/uBlockOrigin/uAssets/issues/35302
+||encodelp.com^$all
+
+! https://socradar.io/blog/xaocmail-clickfix-phantom53-havox-america-asia-europe/
+||securedoc.*.workers.dev^$doc
+##body > #rcOverlay > #rcCard
+
+! https://scanmalware.com/hunts/289
+||microsoft-winupdate.com^$all
 
 ! !SECTION: ClickFix
 
@@ -3567,9 +3492,6 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 
 ! Cryptocurrency Scams
 ||muskusa.com^$all
-||sunperp.icu^$doc
-||aster-dex.run^$doc
-||optimism-lab.network^$doc
 ! https://github.com/uBlockOrigin/uAssets/issues/26056
 ||stage3-last.$doc,to=~edu|~gov
 ||stage2024.$doc,to=~edu|~gov
@@ -3625,20 +3547,16 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ||check-tl-$all
 .com/?news&s|$popup
 ||cache.cloudswiftcdn.com^$all
-||cdn.metricastats.com^$all
 ||cloud.edgerapidcdn.com^$all
 ||content.gorapidcdn.com^$all
 ||content.streamfastcdn.com^$all
 ||fast.quickcontentnetwork.com^$all
-||ga.cdzanalytics.com^$all
-||gll.metricaga.com^$all
 ||host.gsslcloud.com^$all
 ||metrics.gocloudmaps.com^$all
 ||secure.gdcstatic.com^$all
 ||secure.globalultracdn.com^$all
 ||static.rapidglobalorbit.com^$all
 ||synd.edgecdnc.com^$all
-||syndication.gcdnanalytics.com^$all
 ! https://www.reddit.com/r/uBlockOrigin/comments/1cane2z/clients_website_is_getting_blocked/l0tvbkp/
 ||mygeomanager.org^$all
 /^https:\/\/[a-z]{10,}\.[a-z]{3,4}\/(?:engine|track)-[a-f0-9]{8}\.js$/$script,3p,to=~edu|~gov,header=vary:/^referer\,accept-encoding/i
@@ -3862,9 +3780,6 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ! https://www.virustotal.com/gui/url/bd11af06bb1ed081ae7b373bd79e5601c17e0664be6856d922a92f771b24aee0
 ! https://github.com/uBlockOrigin/uAssets/issues/24829
 /\/wap\/api\/(?:activity\/)?[a-zA-Z]+![-_a-zA-Z]+\.action\?/$xhr,1p,strict1p,match-case
-! https://www.reddit.com/r/Scams/comments/1gg7xif/tiktok_fake_link_i_am_so_anxious_please_help_me/
-! https://www.virustotal.com/gui/url/61c96fcfa32698a98f42c8ab0807a22e37d6722087fd478dfb2de71d3ebdbfa9
-||wetching.ru^$doc,frame
 
 ! made-in-china.com
 ! https://infosec.exchange/@urldna/112553754973872125
@@ -4010,7 +3925,6 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 
 ! amazon
 ||amazon-*.shop^$doc
-||amazon8898.com^$all
 ||ecommrce-web-amazon.netlify.app^$all
 ||etisalat-amazonprime.com^$all
 ! https://infosec.exchange/@urldna/112483094476417201
@@ -4032,8 +3946,6 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ||reviewstudio.com/-/en/gp/mas/your-account/$doc
 
 ! ebay
-! https://www.virustotal.com/gui/url/8b2c822dc9c9130367597b14aa848cfacdd6022ad474c0af8c244856e30ee6ae
-||ebaydw.$all,to=ebaydw.cc|ebaydw.com
 ! https://www.virustotal.com/gui/url/9f1eac2069c48d297e1f284ede655f9d7b8f4d4b5aec91d934147db7d9ec4e16
 ||pages.dev/errors/validateCaptcha^$doc
 
@@ -4376,12 +4288,7 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ||dhl-rpa-portal.infanion.com^$all
 ||sites.google.com/view/expressdhl^$all
 ||xn--d1aqfkf.xn--p1ai/bitrix/.../GlobalSources/$all
-||app.farmaciadelmonestironline.com/SER/dnkdl/$all
 ||itmustbetime.com/content/uploads/products/china/china/index.php^$all
-! https://urldna.io/scan/66983ef62ca5c5af9410c6d6
-! https://www.virustotal.com/gui/url/e894b4e45cf6086f3c110bb89db761073b96134cfb330d375e0170ea248a8cb4
-! uat.dhl-express-ppd.infanion.com
-||dhl-express-ppd.infanion.com^$all
 ! https://www.virustotal.com/gui/url/c40564d42e6b3d2cb9f3d9b2485c32e3446fb516d05ffd441d3c14be61027e97
 ||elementor.cloud/*/ENGHUY645/$doc
 ! https://www.virustotal.com/gui/url/e6fde9752f33f20c2f5ff157816c2edc1c4f6de7c89103edd3ed05cca44d0d46
@@ -4403,9 +4310,6 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ||myjobdhl.earcu.com^$all
 
 ! whatsapp
-! https://urldna.io/scan/66a0280430f40d4a2e1cdbfd
-! https://www.virustotal.com/gui/url/dd581161abc02c436e7f1d3096ebc651b98bf4ff3eeea81cff8ba76b6b9ca277
-||play.funfourmob.com^$all
 ! https://www.virustotal.com/gui/url/a4c7013f5435188514d6f397a43489fa24f2fb6d1c2ed224b7974b847f8a8a00
 ||wa-groupbebe.pages.dev^$all
 ||tg.sv/panggahokeee^$all
@@ -4565,7 +4469,7 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ||mayxanhsupport.com^$all
 
 ! steam
-||steamproxy.$all,to=steamproxy.cc|steamproxy.net|steamproxy.vip
+||steamproxy.$all,to=steamproxy.cc|steamproxy.net
 ||steam.zssjsq.com^$all
 ||steamcommunitylog.chez.com^$all
 ! https://github.com/uBlockOrigin/uBOL-home/issues/156
@@ -4582,7 +4486,7 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ! https://www.virustotal.com/gui/url/3cfd2e05f7e6129a6278d7f0ab0bce05d021cdf47407f51b5dbe6d975eb5ff56
 ! https://github.com/uBlockOrigin/uAssets/issues/33993
 ! https://github.com/uBlockOrigin/uAssets/issues/34059
-||steamcommunity.$doc,to=~steamcommunity.com|~steamcommunity.ai|~steamcommunity.gg|~steamcommunity.rocks|~steamcommunity.tips
+||steamcommunity.$doc,to=~steamcommunity.com|~steamcommunity.ai|~steamcommunity.cl|~steamcommunity.gg|~steamcommunity.rocks|~steamcommunity.tips
 
 ! pubg
 ||register-turnamen.free.nf^$all
@@ -4606,7 +4510,6 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ||e-outlook-online.com^$all
 ||serverdata.ch^$all
 ||nilousplaypen.com^$all
-||alarisequity.cyou^$all
 ||cashum.unam.mx/wp-content/backups-dup-pro/imports/index.htm$all
 ||cognitoforms.com/FiRe21/EmployeeTeammateQuarterNominationPeriodForMidyear^$all
 ||santangelo.eng.br/owasetup/$all
@@ -4666,8 +4569,6 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ! https://urldna.io/scan/66a893d548fc8e7672fbf688
 ! https://www.virustotal.com/gui/url/caa8a01a2f1c8511f8a5e2ac367ec62beaf35db464b564e1ce9450a4a4923fb4
 ||enexdirecto.com^$all
-! https://www.virustotal.com/gui/url/759542b8116836f96e6a4ec604fb9f58b62b348346c3e65e417d649ae50b21b0
-||ccefactoring.com.br/ziujhyhtrer/$doc
 ! https://www.virustotal.com/gui/url/9105be477423bad95f6841a21151289e3dde515febdad09429b0fd030ed95b49
 /Message%20Centre/mc.php^$doc
 ! https://www.virustotal.com/gui/url/823f191614433b0f353b678994fe7399aebddf541c26f7434e630a352da61054
@@ -4761,6 +4662,8 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 /^https?:\/\/[a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9]\.[a-z][a-z][a-z][a-z][a-z][a-z][a-z]\.sbs:/$doc,to=sbs
 /^https?:\/\/[a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9][a-f0-9]\.[a-z][a-z][a-z][a-z][a-z][a-z][a-z]\.sbs\//$doc,to=sbs
 !#endif
+! https://github.com/AdguardTeam/AdguardFilters/issues/248406
+||telcamgrnam.ec.cc^$all
 
 ! usps
 ||smartparcellockers.tech^$all
@@ -4933,7 +4836,6 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ||wcomhost.com/ch/upc/$all
 
 ||base-dawgz.web.app^$doc
-||gz-gmy.com^$all
 ||tpro-airdrop.pages.dev^$doc
 ||tomarket-rewards.vercel.app^$doc
 ||tronlink-walletextension.webflow.io^$all
@@ -5055,11 +4957,6 @@ www.cambe.pr.gov.br##+js(noeval-if, tigervip2)
 ||mybluehost.me/wp-admin/maajoun/$doc
 ! https://www.virustotal.com/gui/url/7ded02cc0d6e76dddd81c80c1ee8acd63d01bfc59f82900632ff8e2fde616881
 ||mail.*-coinbase.com^$doc
-! https://www.virustotal.com/gui/url/593ca31ca3cf2daa19831af584b382d1ff2dd49fcf05abb97a025dca055edf64
-||gawavalen.fun^$all
-! https://www.virustotal.com/gui/url/753d23ebcaae93727778a384ee4d219327436cd5b34262d96c5ab5de652328b2
-||lameo.buzz^$all
-||bitenve.cc^$all
 
 ! imtoken
 app##center#yangchen > iframe#external-frame[src="https://im136.mom/"]:not([class])
@@ -5072,10 +4969,6 @@ app##center#yangchen > iframe#external-frame[src="https://im136.mom/"]:not([clas
 ! https://urldna.io/scan/66a4bc168460353814f6213e
 ! https://www.virustotal.com/gui/url/7528b31829b0fcc71f1ff78c7f2f57511b5a5bda28523f6bf82b80e92c111b21
 ||pancakeclaim-*.vercel.app^$doc
-! https://urldna.io/scan/674409c3ddfe5e2d40390738
-! https://www.virustotal.com/gui/url/33c94f8d107bcdf6bb9c625b3d028193e9727ff537a64887ed092b942bc7b13b
-! microsoft.microsoftedge.pancakeswap.finance.expolorer.im
-||pancakeswap.finance.expolorer.im^$all
 ! https://urldna.io/scan/66a4bc858460353814f62149
 ! https://www.virustotal.com/gui/url/3af2108517176d42953dbd322c5ba1ad071121986debd4dbe38041700b3037fc
 ||pancake.run^$all
@@ -5386,7 +5279,6 @@ app##center#yangchen > iframe#external-frame[src="https://im136.mom/"]:not([clas
 ||kms-tool.com^$doc
 ||kmsauto.tech^$doc
 ||kmsauto.org^$doc
-||furykms.com^$doc
 ||ativadorkmspico.com^$doc
 ||getkmspico.com^$doc
 ||kmspico10.com^$doc
@@ -5532,7 +5424,6 @@ app##center#yangchen > iframe#external-frame[src="https://im136.mom/"]:not([clas
 ! https://sansec.io/research/cosmicsting
 ! https://sansec.io/research/cosmicsting-cnext-persistent-backdoor
 ! https://blog.sucuri.net/2024/11/2024-credit-card-theft-season-arrives.html
-||forimg.net^$all
 crimsonav.com,ngsingleissues.nationalgeographic.com##+js(acs, atob, new Function(atob()
 ! Group Bobry
 /^https:\/\/[a-z]{7,}\.[a-z]{3,}\/get\/\?s=[a-zA-Z0-9]+=*$/$script,3p,match-case,to=~edu|~gov
@@ -5565,7 +5456,6 @@ adrissa.com.co,americansoda.co.uk,casteloforte.com.br,centerfabril.com.br,forque
 ||com/go/$doc,to=com,ipaddress=2406:da18:3af:9302:6ead:4c78:949:685a
 ||com/go/$doc,to=com,ipaddress=2406:da18:3af:9302:218a:d776:533b:6b69
 ||rungamepc.ru^$all
-||game02-com.ru^$all
 ||gameportpc.ru^$all
 ||runkit.com/wukong/black-myth-wukong-crack-pc^$all
 ||runkit.com/skylinespc/cities-skylines-ii-crack-pc-full-setup^$all
@@ -5645,9 +5535,6 @@ adrissa.com.co,americansoda.co.uk,casteloforte.com.br,centerfabril.com.br,forque
 
 ! https://www.netskope.com/blog/attackers-target-crypto-wallets-using-codeless-webflow-phishing-pages
 webflow.io##html.w-mod-js:not(.wf-active) > body:not([class]):not([id]) > a[class="w-inline-block"][href^="http"]
-
-! https://github.com/uBlockOrigin/uAssets/issues/25869
-||coinomiwallet.cc^$all
 
 ! https://github.com/uBlockOrigin/uAssets/issues/25913
 /^https:\/\/gov\.[^.]*gr\.[a-z]{2,6}/$doc,to=~gov|~edu|~gov.gr
@@ -5744,7 +5631,6 @@ webflow.io##html.w-mod-js:not(.wf-active) > body:not([class]):not([id]) > a[clas
 ||bteux.com^$doc
 ||childrenoftheclouds.com^$doc
 ||dating-express.com^$doc
-||emailservicesnetau.com^$doc
 ||glaters.com^$doc
 ||mybach.xyz^$doc
 ||threeneptuneboot.com^$doc
@@ -5769,7 +5655,7 @@ webflow.io##html.w-mod-js:not(.wf-active) > body:not([class]):not([id]) > a[clas
 ||klingxai.com^$all
 
 ! https://github.com/uBlockOrigin/uAssets/issues/26264
-||editproai.$all,to=editproai.org|editproai.pro
+||editproai.$all,to=editproai.pro
 
 ! https://github.com/uBlockOrigin/uAssets/issues/26280
 ||igetintopc.com^$all
@@ -5832,11 +5718,10 @@ rapidkil.com.au##+js(aost, XMLHttpRequest, /wp-content)
 ! https://www.reddit.com/r/antivirus/comments/1re2ox3/im_kinda_dumb_with_technology_in_general_should_i/
 ||kexornero.co.in^$all
 ! https://github.com/uBlockOrigin/uAssets/issues/33755
+! https://github.com/uBlockOrigin/uAssets/issues/35295
 !#if !ext_ubol
-/^https?:\/\/[a-z0-9]{10,}\.[a-z]{9,}\.co\.in\//$all,to=co.in|~unitybank.co.in
+! /^https?:\/\/[a-z0-9]{10,}\.[a-z]{9,}\.co\.in\//$all,to=co.in|~unitybank.co.in
 !#endif
-! https://www.reddit.com/r/antivirus/comments/1rg9tbc/wife_computer_suddenly/
-||vironexta.com^$all
 ! https://www.youtube.com/watch?v=lyIlrDQs1YQ
 ||fusionchainedge.com^$all
 ! https://www.reddit.com/r/antivirus/comments/1siu5bd/jesus_fuck_what_do_i_do/
@@ -5901,8 +5786,9 @@ rapidkil.com.au##+js(aost, XMLHttpRequest, /wp-content)
 ! https://github.com/uBlockOrigin/uAssets/issues/27109
 ! https://github.com/uBlockOrigin/uAssets/issues/27172
 ! https://github.com/uBlockOrigin/uAssets/issues/27583
-||sharedrop.io^$all
-||snapdrop.net^$all
+! https://github.com/uBlockOrigin/uAssets/issues/35333
+! ||sharedrop.io^$all
+! ||snapdrop.net^$all
 
 ! https://cyble.com/blog/deepseeks-growing-influence-surge-frauds-phishing-attacks/
 ||usadeepseek.com^$all
@@ -6058,7 +5944,6 @@ rapidkil.com.au##+js(aost, XMLHttpRequest, /wp-content)
 ||win32diskimager.org^$doc
 
 ! https://github.com/easylist/easylist/commit/306f423a860eb5c2dafc89b5801a3b8c7e8d7290
-weightlossdiet.top##+js(acs, open, executeCode)
 .com/redirect-zone/$doc,popup
 
 ! https://github.com/uBlockOrigin/uAssets/issues/29163
@@ -6119,7 +6004,6 @@ weightlossdiet.top##+js(acs, open, executeCode)
 ||get-kmspico.com^$doc
 ||getkmspico.com^$doc
 ||getkmspico.medium.com^$doc
-||km-spico.ru^$doc
 ||kms-pc.com^$doc
 ||kmspico-mafia.com^$doc
 ||kmspico-official.medium.com^$doc
@@ -6137,7 +6021,6 @@ weightlossdiet.top##+js(acs, open, executeCode)
 ||massgrav.zapto.org^$doc
 ||massgrave.hopto.org^$doc
 ||official-kmspico.com^$doc
-||official-kmspico.org^$doc
 ||officialkmspico.com^$doc
 
 ! https://x.com/masaomi346/status/1957964751956504855
@@ -6177,7 +6060,6 @@ $doc,ipaddress=185.216.143.121
 ! https://www.youtube.com/watch?v=0fpihOP0qJ8
 ||bitchats.app^$all
 ||bitchat.pro^$all
-||bitchat.live^$all
 ||myhuaweicloud.com/app/Bitchat_*.apk$all
 
 ! https://www.reddit.com/r/CryptoScams/comments/1nmmlla/scam_alert_fake_upbit_sites_targeting_crypto/
@@ -6195,17 +6077,9 @@ $doc,ipaddress=185.216.143.121
 /^https:\/\/[a-z]{5,10}\.[a-z]{5,10}\.[a-z]{3}\/y1\.html$/$doc,match-case,to=com|top|~weebly.com
 ://www.*.pro/y1.html|$doc
 
-! https://github.com/uBlockOrigin/uAssets/issues/30176
-! https://www.virustotal.com/gui/url/4bec3c4503a93685de3997ad2107ecf9108570d08c6b121b29d401a8a18afa35 - tagesschau.de
-||seloriva.com^$doc
-||seloriva.net^$doc
-
 ! https://github.com/uBlockOrigin/uAssets/issues/30196
 ! https://www.virustotal.com/gui/url/4ccf93ccfee5d80e50c41befffe6a3cebd0993a9408b8956139de9df59bf2ad0
 ||client.*-blockfi.com^$all
-
-! https://github.com/uBlockOrigin/uAssets/issues/30216
-||v2-app-lido-finance.cc^$all
 
 ! https://github.com/uBlockOrigin/uAssets/issues/30222
 ||network-jpn.com^$all
@@ -6217,8 +6091,6 @@ $doc,ipaddress=185.216.143.121
 /^https?:\/\/[a-z]{7}\.[a-z]{8,11}\.com\/products\/(?:[0-9a-z]+-)*(?:%[%0-9A-F]{8,}-)+(?:[0-9a-z]+-)*(?:[%0-9A-F]{8,}-)*[-%0-9A-Fa-z]+\/?$/$doc,match-case,ipaddress=/^23\.2\d{2}\.\d{2}\.\d{2}$/
 
 ! https://github.com/uBlockOrigin/uAssets/issues/30278
-||exoduswallet.at^$all
-||simpleswap.ac^$all
 ||simpleswap.to^$all
 
 ! https://www.reddit.com/r/antivirus/comments/1o29d2k/computer_virus/
@@ -6255,7 +6127,6 @@ pages.dev##html:not([class]) > body.gradient-bg.min-h-screen.flex.items-center.j
 ! https://blog.lastpass.com/posts/possible-cryptochameleon-social-engineering-campaign-targeting-lastpass-customers-and-more
 *$doc,ipaddress=82.27.2.198
 *$doc,ipaddress=31.59.58.163
-||lastpassrecovery.com^$all
 
 ! https://github.com/uBlockOrigin/uAssets/issues/30584
 ||kgms.top^$all
@@ -6265,7 +6136,6 @@ pages.dev##html:not([class]) > body.gradient-bg.min-h-screen.flex.items-center.j
 
 ! https://github.com/uBlockOrigin/uAssets/issues/30623
 sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
-||gomabalerainc.top^$all
 
 ! https://github.com/uBlockOrigin/uAssets/issues/30626
 ! https://www.virustotal.com/gui/file/32c72703cfef00987245c91f156aa9548f6597035e9c799ff871c0f583223f1d
@@ -6281,11 +6151,6 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 ! https://www.virustotal.com/gui/url/3537483454104b6ca3c17317a42640606ddd0ee69965fbdc04c9bbcd0e2ee39f
 ||spotifyprimeszones-$doc
 ||spotify*.ct.ws^$doc
-
-! https://github.com/uBlockOrigin/uAssets/issues/30713
-! https://www.reddit.com/r/SteamScams/comments/1k911so/esl_pro_league_vote_scam/
-! https://www.virustotal.com/gui/url/d2e3c3ee350850ef08269cc9286467c9f6c38c481b5b42757246d956b55994e7
-||ligabenelux.com^$all
 
 ! https://www.reddit.com/r/Scams/comments/1oqfrvy/what_is_the_procedure_to_complain_a_scam_company/
 ||uniqlo-nz.com^$all
@@ -6304,20 +6169,13 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 /^https:\/\/d[0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z]\.[a-z][a-z][a-z][a-z]?-[a-z][a-z][a-z][a-z][a-z][a-z][a-z][a-z]?\.[cps][bor][os]?\.?i?n?\/xm\/xm[0-9]\/\?/$doc
 /^https:\/\/d[0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z][0-9a-z]\.[a-z][a-z][a-z][a-z]?-adguard\.[cps][bor][os]?\.?i?n?\/[a-z][a-z][a-z][a-z]\/[a-z][a-z][a-z][a-z]\/\?/$doc
 !#endif
-||expleboted.com^$all
 ||dsu-adguard.pro^$all
 ||ennatcaraposin.com^$all
 ||antitrojanwalls.live^$all
 ||myshielstore.xyz^$all
 
-! https://www.reddit.com/r/antivirus/comments/1ouridv/how_do_i_get_rid_of_these_notifications/
-||credzium.co.in^$all
-
 ! https://github.com/uBlockOrigin/uAssets/issues/30817
 ||outertune.org^$doc,reason="Not the official site"
-
-! https://github.com/uBlockOrigin/uAssets/issues/30863
-||popcornpump.xyz^$all
 
 ! https://www.reddit.com/r/firefox/comments/1p045q8/should_i_be_worried/
 ||smartdefend.net^$all
@@ -6337,14 +6195,11 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 ||xgram.asia^$doc
 ||simpleswap.casa^$doc
 ||easybit.site^$doc
-||easybits.cc^$doc
-||changely.at^$doc
 ||ff-exchange.space^$doc
 ||simplesvvvap.cyou^$doc
 ||nowchange.cyou^$doc
 
 ! https://github.com/uBlockOrigin/uAssets/issues/31028
-||fixedfloat.ac^$doc
 ||fixedfloat.ca^$doc
 ||v2-dexscreener.cc^$doc
 ||changenow-io.us^$doc
@@ -6394,9 +6249,6 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 ||yupooclothing.com^$doc
 ||trezordevices.io^$doc
 
-! https://github.com/uBlockOrigin/uAssets/issues/31058
-||grabtrust.icu^
-
 ! https://github.com/uBlockOrigin/uAssets/issues/31086
 ||nodegoai.com^$all
 
@@ -6420,7 +6272,6 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 ||app-slash.co.com^$all
 ||slash-ap.co.com^$all
 ||www-slash.co.com^$all
-||www-mechanicsbank.co.com^$all
 ||spendesk.co.com^$all
 ||www-mechonics.top^$all
 ! https://github.com/uBlockOrigin/uAssets/issues/31163
@@ -6433,7 +6284,6 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 ||trezosuiteapp.vercel.app^$all
 ||tfjg-rjgu-egji-zjgi-orjg-rngj.netlify.app^$all
 ||ldgerlive.us^$all
-||trezorsuite.at^$all
 ||get-treezr-suit-en.framer.media^$all
 ||app-ledger-desktop.wasmer.app^$all
 ||ledgerapp.created.app^$all
@@ -6441,7 +6291,6 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 ||ledger-wallet.gitlab.io^$all
 ||sute-trezr.created.app^$all
 ||tronssan.github.io^$all
-||aomicwallet.github.io^$all
 ||tfjg-rjgu-eeti-zjti-ordg-rfgj.netlify.app^$all
 ||c066b573.smrta.pages.dev^$all
 ||webapp.ghost.io^$all
@@ -6462,12 +6311,6 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 ||ateradata.com^$all
 ||logtoatera.com^$all
 ||signalatera.com^$all
-||aterasigin.com^$all
-||aterapanel.com^$all
-||ateratera.com^$all
-||lognatera.com^$all
-||ateraslog.com^$all
-||welatera.com^$all
 
 ! https://github.com/uBlockOrigin/uAssets/issues/31243
 ||paytrace-app.co.com^$all
@@ -6484,9 +6327,6 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 ||jup-dex.org^$all
 ||shop-bitboxswiss.de^$all
 ||bifboxswiss.de^$all
-
-! https://github.com/uBlockOrigin/uAssets/issues/31280
-||gitcompiler.com^$all
 
 ! https://github.com/uBlockOrigin/uAssets/issues/31326
 ||asliceza.org^$all
@@ -6524,18 +6364,11 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 ! https://github.com/AdguardTeam/AdguardFilters/issues/225045
 ||7-zip.com^$all
 
-! https://github.com/uBlockOrigin/uAssets/issues/31731
-! https://www.virustotal.com/gui/url/adb9235105a5f16ed33071d4afdb684b8fe21f69a6b623bca09b4210606b3da0
-||subscriptionprocess.im^$all
-
 ! https://github.com/AdguardTeam/AdguardFilters/issues/224080
 ! https://www.virustotal.com/gui/url/bfd319106c625dd4f1438c9750927e2fc0b26037f6cf748f73796f1f16bc7004
 ||rblx-copier.vercel.app^$all
 ||youtube.com/watch?v=ZsAUT2PmbZk$all
 ||youtube.com/@rblxtoolz$all
-
-! https://github.com/uBlockOrigin/uAssets/issues/31828
-||pc-huorong.com^$all
 
 ! https://github.com/uBlockOrigin/uAssets/issues/31867
 ||vexwin.gl^$all
@@ -6545,8 +6378,6 @@ sport.elwatannews.com##+js(aost, Array.prototype.indexOf, isWin)
 
 ! https://youtube.com/watch?v=jnNwERQCQ3k
 ||tesseract-ocr.com^$all
-||opsecdefcloud.com^$all
-||checkpointviewzen.com^$all
 
 ! https://github.com/uBlockOrigin/uBlock-discussions/discussions/972
 ublockorigin.com##.title::before:style(content: 'This is not the official uBlock Origin site.' !important; font-size: 32px !important; color: red !important; font-weight: bold !important;)
@@ -6596,9 +6427,6 @@ ublockorigin.app###main::before:style(content: 'This is not the official uBlock 
 ! https://www.virustotal.com/gui/file/c7bd726cbf743c593195ea0945907e9ee15d5c9ad7b7abbf69490fa34e7016dc
 ||tranyasy.com.cn^$all
 
-! https://www.reddit.com/r/firefox/comments/1rumsyj/how_do_i_get_rid_of_these_popups/
-||zeof-defender.pro^$all
-
 ! https://www.reddit.com/r/antivirus/comments/1rr7jx4/clicked_on_an_ad_download_button_that_forwarded/
 ||laptopprivacyado.com^$all
 
@@ -6622,7 +6450,6 @@ ublockorigin.app###main::before:style(content: 'This is not the official uBlock 
 -sogou.com.cn^$doc,to=com.cn
 -sogou.com^$doc,to=com
 ||qishmusic.com.cn^$all
-||sogoushurf.com^$all
 
 ! https://github.com/AdguardTeam/AdguardFilters/issues/228390
 -todesk.com.cn^$doc,to=com.cn
@@ -6673,7 +6500,6 @@ ublockorigin.app###main::before:style(content: 'This is not the official uBlock 
 ||office-wps-hl.hl.cn^$all
 ||todeskappa.com.cn^$all
 ||qishui.team^$all
-||wps-cnzh.com^$all
 ||dlworker.top^$all
 ||360edge.cn^$all
 ||app-google-zh.hl.cn^$all
@@ -6749,7 +6575,6 @@ ublockorigin.app###main::before:style(content: 'This is not the official uBlock 
 
 ! https://github.com/uBlockOrigin/uAssets/issues/32811
 ||goldbergcoins.com^$all
-||erahitopupikloss.com^$all
 
 ! https://github.com/uBlockOrigin/uAssets/pull/32892
 top##body > center + .A + .post
@@ -6809,9 +6634,11 @@ top##body > center + .A + .post
 
 ! Typosquatting which redirects to scam
 ||e261.net^$all
+||e621.bet^$all
 ||imtolenplex.com^$all
 ||immanitys.com^$all
 ||tagesschau.tech^$doc
+||gmai.com^$all
 
 ! https://github.com/AdguardTeam/AdguardFilters/issues/235108
 ||shuru-baidu.com.cn^$all
@@ -6936,8 +6763,6 @@ top##body > center + .A + .post
 
 ! https://github.com/AdguardTeam/AdguardFilters/issues/238513
 ||luhxepremiumbags.com^$all
-! https://github.com/AdguardTeam/AdguardFilters/issues/246379
-||luhxetravelbag.co^$all
 
 ! https://github.com/uBlockOrigin/uAssets/issues/34150
 ! https://www.virustotal.com/gui/file/99989e96c1043349a4127d8a2f942bcae693fbaa0b05fc694ee53347d996114b
@@ -6996,6 +6821,7 @@ top##body > center + .A + .post
 
 ! https://github.com/uBlockOrigin/uAssets/issues/34648
 ||koboldcpp.com^$all
+||koboldcpp.cc^$all
 
 ! https://github.com/uBlockOrigin/uAssets/issues/34589
 msm-wroclaw.pl##+js(noeval-if, _0x)
@@ -7010,29 +6836,21 @@ msm-wroclaw.pl##+js(noeval-if, _0x)
 
 ! https://github.com/uBlockOrigin/uAssets/issues/34930
 ||changelly.com.$doc
-||changelly.com.lc^
 ||changelly.com.mx^
 ||us-changelly.com.co^
 ||app-changelly.net^
 ||app.phantomlocal.com^
 ||trezor-uk.at^
-||changelly-en.at^
 ||en-leger.org^
 ||ledger-nano.com^
 ||ledger.net.cn^
 
-! https://github.com/uBlockOrigin/uAssets/issues/35000
-||onpointfcu.com^$all
-||onpointcu.portalaccess.app^$all
-
 ! https://www.reddit.com/r/cybersecurity/comments/1xekbvs/anyone_actually_gotten_a_phishing_site_taken_down/
 ||despegar.vercel.app^$all
 
-! https://github.com/uBlockOrigin/uAssets/issues/35101
-||gusdocment.top^$all
-
 ! https://disconinja.hatenablog.com/entry/2026/11/03/230647
 ||rivo.vin/rivo-stealer/
+||rivo.vin/vi|
 
 ! https://github.com/uBlockOrigin/uAssets/issues/35202
 ! https://www.virustotal.com/gui/file/a216debace43f80a4d28d73c4e1c8b492669f2107c6ebb2eebcfb1ab2b3ec16d
@@ -7044,3 +6862,24 @@ msm-wroclaw.pl##+js(noeval-if, _0x)
 
 ! https://www.reddit.com/r/Scams/comments/1xo5pr0/heads_up_fake_aldi_website_phishing_scam_spotted/
 ||pondmart.shop^$all
+
+! https://github.com/hagezi/dns-blocklists/issues/12288
+||4kwallpapers.top^$all
+||pcsofts.site^$all
+||gover.top^$all
+
+! https://github.com/uBlockOrigin/uAssets/issues/35345
+||sumatrapdf.org^$all
+
+! https://github.com/uBlockOrigin/uAssets/pull/35378
+! https://bazaar.abuse.ch/browse/tag/kurdishmyth/
+/^https?:\/\/cdn\.discordapp\.com\/[^?]*\/(?:[A-Z][a-z]+SMP.zip|[A-Za-z_]+Mod.zip)(?:\?|$)/$document,match-case
+/^https?:\/\/cdn\.discordapp\.com\/[^?]*\.(?:jar|mrpack|litemod|mcpack|mcaddon)(?:\?|$)/$document
+
+! https://github.com/uBlockOrigin/uAssets/issues/35746
+! https://www.virustotal.com/gui/url/36795f3cceb1c5c3049a2339d08acd8386cc6a8925fe4d4436dfd0bbacc7e232
+||fostergrantstore.com^$doc
+
+! https://github.com/uBlockOrigin/uAssets/issues/35852
+! https://www.virustotal.com/gui/url/a15faf9269e89d2c942235485a0246efafbd519875b2a402de89578fbb629592
+||techsequire.com/getter.php$all

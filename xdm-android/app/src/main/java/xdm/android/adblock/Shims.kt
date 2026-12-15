@@ -58,7 +58,7 @@ internal object Shims {
         "fingerprint2.js", "fingerprint3.js", "freestar_pubfig.js", "google-analytics_analytics.js", "google-analytics_cx_api.js",
         "google-analytics_ga.js", "google-analytics_inpage_linkid.js", "google-ima.js", "google-ima-dai.js",
         "googlesyndication_adsbygoogle.js", "googletagmanager_gtm.js", "googletagservices_gpt.js", "hd-main.js", "nitropay_ads.js",
-        "nobab2.js", "noeval.js", "noeval-silent.js", "nofab.js", "outbrain-widget.js", "piano-analytics.js", "popads.js",
+        "nobab2.js", "noeval.js", "noeval-silent.js", "nofab.js", "optimizely.js", "outbrain-widget.js", "piano-analytics.js", "popads.js",
         "popads-dummy.js", "prebid-ads.js", "scorecardresearch_beacon.js", "sensors-analytics.js",
     )
 

@@ -1,5 +1,5 @@
 ! Title: uBlock filters – Unbreak
-! Last modified: Fri, 06 Nov 2026 02:39:15 +0000
+! Last modified: Tue, 15 Dec 2026 07:12:39 +0000
 ! Expires: 5 days
 ! Description: Filters optimized for uBlock Origin, to unbreak sites broken as a result of 3rd-party filter lists enabled by default.
 ! Homepage: https://github.com/uBlockOrigin/uAssets
@@ -351,9 +351,6 @@ cyclingnews.com##.global-banner
 ! https://forums.lanik.us/viewtopic.php?p=136057#p136057
 @@|https://api-secure.solvemedia.com^$script
 
-! https://forums.lanik.us/viewtopic.php?p=136565#p136565
-@@||openx.tv/embed/$domain=m4ufree.com
-
 ! https://github.com/uBlockOrigin/uAssets/issues/2295
 ! https://github.com/NanoMeow/QuickReports/issues/3400
 ||imasdk.googleapis.com/js/sdkloader/ima3.js$script,redirect=google-ima.js,domain=click2houston.com|clickondetroit.com|clickorlando.com|ksat.com|local10.com|news4jax.com|wsls.com,important
@@ -433,9 +430,6 @@ calgarysun.com,canoe.com,edmontonsun.com,financialpost.com,nationalpost.com,otta
 
 ! https://forums.lanik.us/viewtopic.php?f=64&t=40943
 @@/wp-content/plugins/popup-builder-$image,css,script,1p
-
-! https://github.com/uBlockOrigin/uAssets/issues/2460#issuecomment-395008661
-motherless.xxx#@#iframe[style]
 
 ! https://forums.lanik.us/viewtopic.php?f=64&t=40973
 @@||static.bbc.co.uk/radio/player/*/script/logger.js$script,domain=bbc.co.uk
@@ -752,7 +746,6 @@ hdblog.it#@#a[href^="https://www.amazon."][href*="tag="]
 @@||dev.visualwebsiteoptimizer.com^$script,domain=cars.usnews.com
 
 ! ranker.com breakage (prev / next)
-@@||cdn.zidedge.com/zp/ranker/$script,domain=ranker.com
 @@||petametrics.com^$script,domain=ranker.com
 
 ! https://github.com/uBlockOrigin/uAssets/issues/4793
@@ -825,7 +818,7 @@ nypost.com,pagesix.com#@#.recirc
 @@||cdn.taplytics.com/taplytics.min.js$script,domain=es.wallapop.com
 
 ! breakage caused by Yavli-filters in EasyList
-@@||youtube.com/yts/jsbin/*$script,domain=breathecast.com|classicalite.com|crossmap.com|hallels.com|newseveryday.com|returnofkings.com
+@@||youtube.com/yts/jsbin/*$script,domain=breathecast.com|classicalite.com|crossmap.com|hallels.com|newseveryday.com
 
 ! https://github.com/uBlockOrigin/uAssets/issues/1720
 @@||fls-na.amazon.*/1/batch/1/OP/$image
@@ -1115,9 +1108,6 @@ rte.ie###gpt-leaderboard
 
 ! https://www.reddit.com/r/uBlockOrigin/comments/crjkqq/problems_with_brave_browser_links_ublock_blocks/
 #@#a[href^="https://laptop-updates.brave.com/download/"]
-
-! https://forums.lanik.us/viewtopic.php?p=149283#p149283
-motherless.com#@#.media-linked
 
 ! https://forums.lanik.us/viewtopic.php?f=64&t=43425
 /^https?:\/\/(35|104)\.(\d){1,3}\.(\d){1,3}\.(\d){1,3}\//$popup,3p,badfilter
@@ -1545,9 +1535,6 @@ bearteach.com###externalinject-gpt-passback-iframe
 ! https://github.com/uBlockOrigin/uAssets/issues/6394#issuecomment-578846960
 @@||uiz.io/links/popad$popup
 
-! https://github.com/NanoMeow/QuickReports/issues/2859
-@@||mediadebrid34.site/ads1/css/*$css,1p
-
 ! ilmeteo .it broken video
 @@||4strokemedia.com^$xhr,script,domain=ilmeteo.it
 ||imasdk.googleapis.com/js/sdkloader/ima3.js$script,redirect=noopjs,domain=ilmeteo.it
@@ -1827,11 +1814,6 @@ washingtonpost.com#@#.pb-md.pt-md
 ! https://www.reddit.com/r/uBlockOrigin/comments/gen8cr/ublock_causing_some_webpages_to_load_blank_on/
 order-order.com#@#.tag-sponsored
 
-! unbreak clipwatching player on firefox
-!#if env_firefox
-@@*$csp=worker-src 'none',domain=clipwatching.com
-!#endif
-
 ! CNAME broken video pornerbros .com
 @@||amazonaws.com^$xhr,domain=pornerbros.com
 
@@ -2018,9 +2000,6 @@ saltspringexchange.com#@#.single-ad
 
 ! https://github.com/uBlockOrigin/uAssets/issues/7676
 @@||cand.li/api/assets/$xhr,1p
-
-! https://forums.lanik.us/viewtopic.php?p=155737#p155737
-@@||cravitus.*/api/adverts/*$xhr,domain=cravitus.com|cravitus.lt
 
 ! https://github.com/uBlockOrigin/uAssets/issues/7686
 @@||s0.2mdn.net/ads/studio/Enabler.js$script,domain=kabum.com.br
@@ -2620,7 +2599,7 @@ formulapassion.it#@#.qc-cmp2-main
 @@||stuttgarter-zeitung.de/*/tracking/$script,1p
 
 ! https://github.com/uBlockOrigin/uAssets/issues/9047
-@@||cdn.jsdelivr.net^*/js/analytics.min.js$script,domain=starfiles.co|starfiles.ml
+@@||cdn.jsdelivr.net^*/js/analytics.min.js$script,domain=starfiles.co
 
 ! https://github.com/uBlockOrigin/uAssets/issues/9085
 @@_advertisement_$domain=splatoonwiki.org,script,image,css
@@ -2894,7 +2873,7 @@ xunta.gal#@##anuncio
 
 ! https://www.reddit.com/r/uBlockOrigin/comments/qcw76h/ublocks_blocks_then_page_stops_loading/
 myair2.resmed.com##+js(no-xhr-if, cloudflare.com/cdn-cgi/trace)
-||cloudflare.com/cdn-cgi/trace$xhr,3p,redirect-rule=noop.txt,domain=~funimation.com|~1bit.space|~1bitspace.com
+||cloudflare.com/cdn-cgi/trace$xhr,3p,redirect-rule=noop.txt,domain=~funimation.com|~1bit.space
 
 ! https://github.com/uBlockOrigin/uAssets/issues/10285
 @@||d2wy8f7a9ursnm.cloudfront.net/*/bugsnag.min.js$script,domain=crust.com.au
@@ -2914,7 +2893,7 @@ myair2.resmed.com##+js(no-xhr-if, cloudflare.com/cdn-cgi/trace)
 @@/advertisment/*$image,domain=taylorpictures.net
 @@/advertisements-$image,domain=jennifer-lawrence.com
 @@/ad_campaigns/*$image,domain=alicia-vikander.com
-@@/adverts/*$image,domain=emily-blunt.com|isla-fisher.net|islafisher.net|reese-witherspoon.org|reesewitherspoon.org
+@@/adverts/*$image,domain=emily-blunt.com
 
 ! https://github.com/uBlockOrigin/uAssets/issues/10348
 @@||cloudflare.com/cdn-cgi/trace$xhr,domain=54647.io
@@ -3129,9 +3108,6 @@ abczdrowie.pl#@#+js(aost, WP.prebid, onLoad)
 
 ! https://github.com/uBlockOrigin/uAssets/issues/11877
 @@||api.thingiverse.com/banner/*/pageAd$xhr,1p
-
-! https://github.com/NanoMeow/QuickReports/issues/2573
-cyberstumble.com##.td-animation-stack-type0-1:style(opacity:1 !important)
 
 ! https://github.com/uBlockOrigin/uAssets/issues/11959
 pearsonclinical.com##.aligner
@@ -3955,7 +3931,7 @@ dailypost.co.uk,dailystar.co.uk,mirror.co.uk##+js(nano-stb, (null), 5000, 0.001)
 ||connatix.com^$3p,removeparam=pid
 app.kultivi.com,hollywoodreporter.com,huffpost.com,kultivi.com,sacbee.com,sport-fm.gr,sport24.gr,sportal.gr,tvline.com,w3schools.com#@#.cnx-player-wrapper
 app.kultivi.com,hollywoodreporter.com,huffpost.com,kultivi.com,sacbee.com,sport-fm.gr,sport24.gr,tvline.com,w3schools.com#@#[id^="jwplayer"]
-@@||connatix.com/*connatix.player.$3p,script,domain=accesousa.com|accuweather.com|adweek.com|app.kultivi.com|bellinghamherald.com|bnd.com|bradenton.com|centredaily.com|charlotteobserver.com|easternstandardtimes.com|elnuevoherald.com|flkeysnews.com|fresnobee.com|heraldonline.com|heraldsun.com|hollywoodreporter.com|huffpost.com|idahostatesman.com|indiewire.com|islandpacket.com|interestingengineering.com|kansas.com|kansascity.com|kentucky.com|kultivi.com|ledger-enquirer.com|loot.tv|macon.com|mahoningmatters.com|mcclatchydc.com|mercedsunstar.com|miamiherald.com|modbee.com|myrtlebeachonline.com|newsobserver.com|reuters.com|sacbee.com|sanluisobispo.com|sport-fm.gr|sport24.gr|sportal.gr|star-telegram.com|sunherald.com|thenewstribune.com|theolympian.com|thestate.com|tri-cityherald.com|tvline.com|variety.com|w3schools.com
+@@||connatix.com/*connatix.player.$3p,script,domain=accuweather.com|adweek.com|app.kultivi.com|bellinghamherald.com|bnd.com|bradenton.com|centredaily.com|charlotteobserver.com|easternstandardtimes.com|elnuevoherald.com|flkeysnews.com|fresnobee.com|heraldonline.com|heraldsun.com|hollywoodreporter.com|huffpost.com|idahostatesman.com|indiewire.com|islandpacket.com|interestingengineering.com|kansas.com|kansascity.com|kentucky.com|kultivi.com|ledger-enquirer.com|loot.tv|macon.com|mahoningmatters.com|mcclatchydc.com|mercedsunstar.com|miamiherald.com|modbee.com|myrtlebeachonline.com|newsobserver.com|reuters.com|sacbee.com|sanluisobispo.com|sport-fm.gr|sport24.gr|sportal.gr|star-telegram.com|sunherald.com|thenewstribune.com|theolympian.com|thestate.com|tri-cityherald.com|tvline.com|variety.com|w3schools.com
 @@||connatix.com/*.css$3p,css
 @@||cds.connatix.com/*/elLoader.$3p,script
 @@||cds.connatix.com/*/player.renderer.$3p,script
@@ -4341,9 +4317,6 @@ metastats.net###page-wrapper > div.row:nth-of-type(1)
 goku.sx##.st-hidden:remove-class(st-hidden)
 goku.sx##.st-btn:not(.st-first):style(display: inline-block !important; min-width: 50px !important; width: 50px !important;)
 goku.sx##.st-btn > img:style(margin: auto !important; display: block !important;)
-
-! https://github.com/uBlockOrigin/uAssets/issues/18481
-@@||cloudflare.com/cdn-cgi/trace$xhr,domain=mgnet.xyz
 
 ! https://github.com/AdguardTeam/AdguardFilters/issues/153437
 @@||googletagmanager.com/gtm.js$script,domain=akbank.com
@@ -5017,9 +4990,6 @@ reclameaqui.com.br##section#home > #hero.pinned:style(position: absolute !import
 reclameaqui.com.br###page-header > header:style(position: absolute !important;)
 reclameaqui.com.br##+js(rpnt, script, !function, 'setTimeout((()=>{document.querySelectorAll("a[href]").forEach((e=>{Object.keys(e).forEach((t=>{t.startsWith("__reactProps")&&"function"==typeof e[t].onClick&&e[t].onClick.toString().includes("preventDefault")&&(e[t].onClick=void 0)}))}))}),3e3);!function')
 
-! https://github.com/easylist/easylist/issues/18715
-||guinsters286nedril.com^$badfilter
-
 ! https://github.com/uBlockOrigin/uAssets/issues/23080
 @@||cdn.pendo.io/agent/static/*/pendo.js$script,domain=achieve.macmillanlearning.com
 @@||data.pendo.io/data/guide.js/$script,domain=achieve.macmillanlearning.com
@@ -5122,9 +5092,6 @@ bristan.com##+js(set, stLight.options, noopFunc)
 zillow.com##+js(set, DD_RUM.addError, noopFunc)
 ! https://github.com/uBlockOrigin/uAssets/issues/29023
 zillow.com##+js(set, DD_RUM.addAction, noopFunc)
-
-! https://www.reddit.com/r/uBlockOrigin/comments/1d119io/ad_detected/
-saveinsta.cam#@#.aplvideo
 
 ! https://github.com/uBlockOrigin/uAssets/issues/23893
 share.hntv.tv##+js(set, sensorsDataAnalytic201505, {})
@@ -5868,9 +5835,6 @@ prod.hydra.sophos.com##+js(set, Sentry.addBreadcrumb, noopFunc)
 ! AdGuard reset password, blocked by PL
 ||email-link.adtidy.org^$badfilter
 
-! https://github.com/uBlockOrigin/uAssets/issues/30699
-@@||dd.auspost.com.au/js/$xhr,1p
-
 ! https://github.com/uBlockOrigin/uAssets/issues/30750
 homedepot.ca##body:style(opacity: 1 !important;)
 /evergage.min.js$redirect=noop.js,domain=homedepot.ca
@@ -6103,3 +6067,36 @@ funradio.fr##+js(trusted-set, getUserConsentStatus, json:{"dailymotion":true}, a
 
 ! https://github.com/uBlockOrigin/uAssets/issues/35181
 @@||h-visa2.online-metrix.net^$frame,domain=src.visa.com
+
+! https://github.com/uBlockOrigin/uAssets/issues/35338
+!#if cap_html_filtering
+||masstransitmag.com/_nuxt/useEvent-*.mjs^$script,1p,replace=/e\.indexOf\(`GTM-`\)===0/typeof n==`function`&&await n();false/
+!#else
+@@||googletagmanager.com/gtm.js$domain=masstransitmag.com
+@@||googletagmanager.com/gtag/js$domain=masstransitmag.com
+@@||google-analytics.com/analytics.js$domain=masstransitmag.com
+@@||google-analytics.com/plugins/ua/linkid.js$domain=masstransitmag.com
+!#endif
+
+! https://github.com/AdguardTeam/AdguardFilters/issues/247648
+||sy.ameblo.jp^$badfilter
+||sy.ameba.jp^$badfilter
+||sy.amebame.com^$badfilter
+
+! unbreak LIVE channel at asianetnews.com
+||imasdk.googleapis.com/js/sdkloader/ima3.js$script,redirect=google-ima.js,domain=dashboard.videograph.ai,important
+
+! unbreak video at https://www.newstak.in/uttarakhand/video/elephant-attack-bullet-rider-jolly-grant-dehradun-3560637-2026-11-12
+||scorecardresearch.com/plugins/streaming-jwplayer/$script,redirect=noopjs,domain=newstak.in
+
+! https://github.com/uBlockOrigin/uAssets/issues/35527
+||fahorro.com/static/*/new-relic.min.js$1p,redirect=noopjs
+
+! https://github.com/uBlockOrigin/uAssets/issues/35756
+firstinspires.org##+js(set, googleAnalytics, noopFunc)
+
+! https://github.com/uBlockOrigin/uAssets/issues/35553
+||imasdk.googleapis.com/js/sdkloader/ima3.js$redirect=google-ima.js,domain=ekstrabladet.dk
+
+! https://github.com/uBlockOrigin/uAssets/issues/35816
+||dmt.fidelity.com/prod/meas/$badfilter
