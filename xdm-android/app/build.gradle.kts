@@ -12,8 +12,8 @@ android {
         applicationId = "com.xtremedownloadmanager.android"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
     }
 
     // The Play upload key, from ~/.gradle/gradle.properties (never in the repo):
