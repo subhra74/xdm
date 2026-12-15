@@ -1,5 +1,6 @@
 package xdm.app.ui.components
 
+import xdm.app.I8N
 import xdm.app.utils.RemixIcon
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.createIcon
@@ -29,13 +30,20 @@ import javax.swing.border.MatteBorder
 
 /**
  * A slim banner for the bottom of the main window: icon, message, an optional [badgeLabel] pill right
- * after the message (hidden by default), one action button and a dismiss button. Hidden by default. Subclasses set the texts and wire [actionButton]. Must be mutated on
+ * after the message (hidden by default), one action button, an optional "don't show again" button
+ * ([neverShowName]; then [neverShowClicked] is called) and a dismiss button. Hidden by default. Subclasses set the texts and wire [actionButton]. Must be mutated on
  * the EDT.
  *
  * The dismiss button is a down chevron rather than a close mark: a banner is only tucked away and
  * comes back later (e.g. the next start), never closed for good.
  */
-open class BannerPanel(icon: RemixIcon, actionName: String, dismissName: String) : JPanel() {
+open class BannerPanel(
+    icon: RemixIcon,
+    actionName: String,
+    dismissName: String,
+    neverShowName: String? = null,
+    neverShowTip: String? = null,
+) : JPanel() {
 
     protected val messageLabel = JLabel()
     protected val actionButton = JButton()
@@ -71,7 +79,7 @@ open class BannerPanel(icon: RemixIcon, actionName: String, dismissName: String)
         dismissButton.apply {
             name = dismissName
             setIcon(createIcon(RemixIcon.ARROW_DOWN_S_LINE, 18, UIManager.getColor("Label.disabledForeground")))
-            toolTipText = "Hide"
+            toolTipText = I8N.text("DWN_HIDE")
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
             addMouseListener(object : MouseAdapter() {
                 override fun mouseClicked(e: MouseEvent) {
@@ -116,9 +124,36 @@ open class BannerPanel(icon: RemixIcon, actionName: String, dismissName: String)
         gc.insets = scaledInsets(0, 0, 0, 8)
         add(actionButton, gc)
 
-        gc.gridx = 3
+        if (neverShowName != null) {
+            val neverShowButton = iconButton(RemixIcon.NOTIFICATION_OFF_LINE, neverShowName, neverShowTip) {
+                neverShowClicked()
+            }
+            gc.gridx = 3
+            gc.insets = scaledInsets(0, 0, 0, 6)
+            add(neverShowButton, gc)
+        }
+
+        gc.gridx = 4
         gc.insets = Insets(0, 0, 0, 0)
         add(dismissButton, gc)
+    }
+
+    /** A plain icon label that acts as a button, styled like the dismiss chevron. */
+    private fun iconButton(icon: RemixIcon, name: String, tip: String?, onClick: () -> Unit) = JLabel().apply {
+        this.name = name
+        setIcon(createIcon(icon, 18, UIManager.getColor("Label.disabledForeground")))
+        toolTipText = tip
+        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+        addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) {
+                if (SwingUtilities.isLeftMouseButton(e)) onClick()
+            }
+        })
+    }
+
+    /** The "don't show again" button was clicked; only banners that pass a `neverShowName` have one. */
+    protected open fun neverShowClicked() {
+        setShown(false)
     }
 
     /** The dismiss button was clicked. Hides the banner. */

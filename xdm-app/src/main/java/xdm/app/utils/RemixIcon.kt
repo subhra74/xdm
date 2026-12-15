@@ -82,6 +82,7 @@ enum class RemixIcon(val codepoint: Int) {
     MV_LINE(0xef87),
     NOTIFICATION_3_LINE(0xef94),
     NOTIFICATION_OFF_FILL(0xef9b),
+    NOTIFICATION_OFF_LINE(0xef9c),
     PAUSE_CIRCLE_LINE(0xefd6),
     PLAY_CIRCLE_LINE(0xf009),
     PROGRESS_2_FILL(0xf47c),

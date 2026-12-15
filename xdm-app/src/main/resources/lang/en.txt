@@ -364,6 +364,7 @@ MSG_SECONDS=seconds
 MSG_AUTOSTART_SUB=Start XDM in the background when you sign in.
 MSG_AUTOSTART_OFF=XDM is not starting automatically when you sign in.
 MSG_AUTOSTART_ENABLE=Start automatically
+MSG_AUTOSTART_NEVER=Don't show this again
 MSG_AWAKE_SUB=Blocks sleep and hibernation while a download is running.
 MSG_HALT_SUB=Shuts the computer down once the whole queue is done.
 MSG_WAYLAND=Native Wayland

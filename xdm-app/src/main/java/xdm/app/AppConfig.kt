@@ -109,6 +109,8 @@ interface IAppConfig : EngineConfig {
     var haltAfterDownload: Boolean
     override var keepAwake: Boolean
     var runOnStartup: Boolean
+    /** False once the user chose not to see the "not starting at login" banner again. */
+    var showAutoStartNotice: Boolean
     var customCommand: String
     var virusScannerPath: String
     var virusScannerArgs: String
@@ -272,6 +274,7 @@ private const val F_DETECT_SUBTITLES = 56
 private const val F_SAVE_SUBTITLES_AS_SRT = 57
 private const val F_SAVE_STREAMS_AS_MP4 = 82
 private const val F_SCHEDULE_DEFAULTS = 83
+private const val F_SHOW_AUTOSTART_NOTICE = 84
 private const val F_FORCE_IPV4 = 58
 private const val F_COMMAND_RULES = 59
 private const val F_TORRENT_SEED_AFTER_FINISH = 60
@@ -293,7 +296,7 @@ private const val F_TORRENT_TRACKER_LIST = 78
 private const val F_TORRENT_PEX = 79
 private const val F_USE_FFMPEG_MUXER = 80
 private const val F_PROGRESS_MORE = 81
-// 63-66 video download (yt-dlp), 67-79 torrent settings, 80 ffmpeg muxing; the next new field takes 81.
+// 63-66 video download (yt-dlp), 67-79 torrent settings, 80 ffmpeg muxing, 81-84 later additions; the next new field takes 85.
 private const val F_YTDLP_PATH = 63
 private const val F_FFMPEG_PATH = 64
 private const val F_DENO_PATH = 65
@@ -462,6 +465,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
     override var haltAfterDownload: Boolean = false
     override var keepAwake: Boolean = true
     override var runOnStartup: Boolean = false
+    override var showAutoStartNotice: Boolean = true
     override var customCommand: String = ""
     override var virusScannerPath: String = ""
     override var virusScannerArgs: String = ""
@@ -586,6 +590,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
         w.string(F_VIRUS_SCANNER_PATH, virusScannerPath)
         w.string(F_VIRUS_SCANNER_ARGS, virusScannerArgs)
         w.bool(F_RUN_ON_STARTUP, runOnStartup)
+        w.bool(F_SHOW_AUTOSTART_NOTICE, showAutoStartNotice)
         w.string(F_THEME, theme)
         w.strings(F_FOLDER_HISTORY, folderHistory)
         w.bool(F_IGNORE_CERT_ERRORS, ignoreCertErrors)
@@ -699,6 +704,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
                 F_VIRUS_SCANNER_PATH -> virusScannerPath = r.string()
                 F_VIRUS_SCANNER_ARGS -> virusScannerArgs = r.string()
                 F_RUN_ON_STARTUP -> runOnStartup = r.bool()
+                F_SHOW_AUTOSTART_NOTICE -> showAutoStartNotice = r.bool()
                 F_THEME -> theme = r.string()
                 F_FOLDER_HISTORY -> folderHistory = r.strings().take(MAX_FOLDER_HISTORY)
                 F_IGNORE_CERT_ERRORS -> ignoreCertErrors = r.bool()
