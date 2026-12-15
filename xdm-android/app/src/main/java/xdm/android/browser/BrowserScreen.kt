@@ -52,6 +52,7 @@ import xdm.android.R
 import xdm.android.Tints
 import xdm.android.adblock.FilterListsScreen
 import xdm.android.capture.VideoButton
+import xdm.android.download.AndroidSettings
 
 /**
  * The Browser tab: toolbar, address bar, find bar, new tab page and the current tab's WebView.
@@ -71,6 +72,8 @@ class BrowserScreen(
     private val homeTitle = root.findViewById<TextView>(R.id.home_title)
     private val homeBody = root.findViewById<TextView>(R.id.home_body)
     private val homeShortcuts = root.findViewById<GridView>(R.id.home_shortcuts)
+    private val homeSearch = root.findViewById<View>(R.id.home_search)
+    private val homeShortcutsEmpty = root.findViewById<View>(R.id.home_shortcuts_empty)
     private val toolbar = root.findViewById<View>(R.id.toolbar)
     private val navRow = root.findViewById<View>(R.id.nav_row)
     private val addressBox = root.findViewById<View>(R.id.address_box)
@@ -178,6 +181,7 @@ class BrowserScreen(
         }
         reloadButton.setOnClickListener { if (tab.loading) tab.webView?.stopLoading() else reload() }
         home.setOnClickListener { focusAddressBar() }
+        homeSearch.setOnClickListener { focusAddressBar() }
         suggestions.adapter = suggestionAdapter
         homeShortcuts.adapter = shortcutAdapter
         homeShortcuts.setOnItemClickListener { _, _, position, _ -> load(shortcutAdapter.pages[position].url) }
@@ -250,6 +254,7 @@ class BrowserScreen(
         }
         // Private tabs don't show what normal browsing saved.
         homeShortcuts.visibility = if (tab.incognito) View.GONE else View.VISIBLE
+        homeShortcutsEmpty.visibility = View.GONE
         if (!tab.incognito) refreshShortcuts()
     }
 
@@ -257,6 +262,7 @@ class BrowserScreen(
         library.bookmarks(homeShortcuts.numColumns * 3) { pages ->
             shortcutAdapter.pages = pages
             shortcutAdapter.notifyDataSetChanged()
+            homeShortcutsEmpty.visibility = if (pages.isEmpty() && !tab.incognito) View.VISIBLE else View.GONE
         }
     }
 
@@ -291,6 +297,8 @@ class BrowserScreen(
         // A site whose certificate failed the check isn't shown as secure, even after "Proceed anyway".
         val secure = UrlInput.isSecure(tab.url) && !tabs.certErrors.failed(tab)
         if (!urlInput.hasFocus()) urlInput.setText(if (tab.showingHome) "" else UrlInput.display(tab.url))
+        // The new tab page has its own search box: the address field shows only while typing there.
+        addressBox.visibility = if (tab.showingHome && !urlInput.hasFocus()) View.INVISIBLE else View.VISIBLE
         security.setImageResource(
             when {
                 tab.showingHome -> R.drawable.ic_search
@@ -338,7 +346,6 @@ class BrowserScreen(
                 bars.show(animate = false)
                 urlInput.setText(if (tab.showingHome) "" else tab.url)
                 urlInput.selectAll()
-                suggestions.visibility = View.VISIBLE
                 updateSuggestions()
             } else {
                 suggestions.visibility = View.GONE
@@ -361,7 +368,7 @@ class BrowserScreen(
         urlInput.setOnEditorActionListener { _, actionId, event ->
             val enter = event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN
             if (actionId == EditorInfo.IME_ACTION_GO || enter) {
-                load(UrlInput.toUrl(urlInput.text.toString()))
+                load(UrlInput.toUrl(urlInput.text.toString(), AndroidSettings.searchEngine(activity).searchUrl))
                 true
             } else {
                 false
@@ -374,14 +381,19 @@ class BrowserScreen(
         val text = urlInput.text.toString().trim()
         val items = ArrayList<Suggestion>()
         if (text.isNotEmpty()) {
-            val url = UrlInput.toUrl(text)
-            if (!url.startsWith(UrlInput.GOOGLE_SEARCH)) {
+            val engine = AndroidSettings.searchEngine(activity)
+            val url = UrlInput.toUrl(text, engine.searchUrl)
+            if (!url.startsWith(engine.searchUrl)) {
                 items += Suggestion(R.drawable.ic_globe, activity.getString(R.string.suggest_open, text), url, url, text)
             }
-            items += Suggestion(R.drawable.ic_search, activity.getString(R.string.suggest_search, text), null, UrlInput.GOOGLE_SEARCH + Uri.encode(text), text)
+            items += Suggestion(
+                R.drawable.ic_search, activity.getString(R.string.suggest_search, engine.name, text), null, engine.searchUrl + Uri.encode(text), text,
+            )
         }
         suggestionAdapter.items = items
         suggestionAdapter.notifyDataSetChanged()
+        // Nothing typed, nothing to suggest: the page underneath (the new tab page, say) stays in view.
+        suggestions.visibility = if (urlInput.hasFocus() && text.isNotEmpty()) View.VISIBLE else View.GONE
         // Bookmarks and history follow once the database answers; private tabs don't get them.
         if (text.isEmpty() || tab.incognito) return
         library.suggest(text, MAX_SUGGESTIONS) { pages ->
@@ -399,6 +411,7 @@ class BrowserScreen(
     }
 
     private fun focusAddressBar() {
+        addressBox.visibility = View.VISIBLE // hidden on the new tab page, and a hidden view can't take focus
         urlInput.requestFocus()
         (activity.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(urlInput, InputMethodManager.SHOW_IMPLICIT)
     }
@@ -477,15 +490,17 @@ class BrowserScreen(
     }
 
     override fun goHome() {
-        val tab = tab
         closeFind()
+        // Settings → New tab page: the search engine's page, or XDM's start page.
+        AndroidSettings.newTabUrl(activity)?.let { load(it); return }
+        val tab = tab
         tab.showingHome = true
         showTab(tab)
     }
 
     override fun newTab(incognito: Boolean) {
-        tabs.newTab(null, incognito)
-        focusAddressBar()
+        // On the start page the cursor goes to the address bar; an engine's page has its own search box.
+        if (tabs.newTab(null, incognito).showingHome) focusAddressBar()
     }
 
     override fun goForward() {
@@ -1056,6 +1071,12 @@ class BrowserScreen(
         urlInput.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize)
         findInput.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize)
         homeShortcuts.numColumns = res.getInteger(R.integer.home_columns)
+        // The new tab page's search box: the page's width on a phone, at most 480dp on a tablet.
+        val searchMax = (480 * res.displayMetrics.density).toInt()
+        val searchRoom = (res.configuration.screenWidthDp * res.displayMetrics.density).toInt() - home.paddingStart - home.paddingEnd
+        homeSearch.layoutParams = homeSearch.layoutParams.apply {
+            width = if (searchRoom > searchMax) searchMax else ViewGroup.LayoutParams.MATCH_PARENT
+        }
         // Badges: a small icon, with the count beside it unless the bar is compact.
         val icon = (14 * res.displayMetrics.density).toInt()
         listOf(shieldBadge to R.drawable.ic_shield, popupBadge to R.drawable.ic_popup_blocked, videoBadge to R.drawable.ic_download).forEach { (badge, drawable) ->

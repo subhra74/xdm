@@ -55,6 +55,41 @@
                 android:textSize="14sp"
                 android:visibility="gone" />
 
+            <!-- Looks like a search field; a tap puts the cursor in the address bar (BrowserScreen.focusAddressBar). -->
+            <LinearLayout
+                android:id="@+id/home_search"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="24dp"
+                android:background="@drawable/home_search_bg"
+                android:clickable="true"
+                android:contentDescription="@string/address_hint"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_search"
+                    android:tint="@color/text_secondary" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:importantForAccessibility="no"
+                    android:singleLine="true"
+                    android:text="@string/address_hint"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
             <GridView
                 android:id="@+id/home_shortcuts"
                 android:layout_width="match_parent"
@@ -63,6 +98,18 @@
                 android:numColumns="@integer/home_columns"
                 android:stretchMode="columnWidth"
                 android:verticalSpacing="14dp" />
+
+            <TextView
+                android:id="@+id/home_shortcuts_empty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:gravity="center"
+                android:maxWidth="360dp"
+                android:text="@string/home_shortcuts_empty"
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp"
+                android:visibility="gone" />
         </LinearLayout>
     </FrameLayout>
 

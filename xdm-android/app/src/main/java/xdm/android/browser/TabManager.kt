@@ -26,6 +26,7 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import xdm.android.adblock.AdBlocker
 import xdm.android.adblock.ElementHiding
+import xdm.android.download.AndroidSettings
 
 /**
  * Owns the tabs and their WebViews for the whole process, outside any activity. WebViews are
@@ -165,15 +166,17 @@ class TabManager(private val app: Application) : ComponentCallbacks2 {
         }
     }
 
+    /** [url] null: the page Settings → New tab page picks (the search engine's), or XDM's start page. */
     fun newTab(url: String?, incognito: Boolean, select: Boolean = true, opener: BrowserTab? = null): BrowserTab {
+        val page = url ?: AndroidSettings.newTabUrl(app)
         val tab = BrowserTab(nextId++, incognito)
         tab.opener = opener
         tab.lastUsed = SystemClock.elapsedRealtime()
         val at = if (hasTabs) _tabs.indexOf(opener ?: current).let { if (it < 0) _tabs.size else it + 1 } else 0
         _tabs.add(at, tab)
-        if (!url.isNullOrEmpty()) {
+        if (!page.isNullOrEmpty()) {
             tab.showingHome = false
-            tab.url = UrlTidy.clean(url) ?: url
+            tab.url = UrlTidy.clean(page) ?: page
         }
         // Selecting creates the WebView, which loads tab.url; a background tab loads when first shown.
         if (select || _tabs.size == 1) setCurrent(tab)

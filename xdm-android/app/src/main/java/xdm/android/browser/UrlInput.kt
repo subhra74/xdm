@@ -8,8 +8,6 @@ import java.net.URLEncoder
 
 /** Turns what the user typed in the address bar into a URL, and a URL into what the bar shows. */
 object UrlInput {
-    const val GOOGLE_SEARCH = "https://www.google.com/search?q="
-
     /** Schemes the address bar loads as typed; anything else (javascript:, file:, intent:, ...) is searched for. */
     private val TYPED_SCHEMES = setOf("http", "https", "about", "data")
     private val SCHEME = Regex("^([a-zA-Z][a-zA-Z0-9+.-]*):")
@@ -17,8 +15,8 @@ object UrlInput {
     private val LABEL = Regex("^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?$")
     private val TLD = Regex("^([a-zA-Z]{2,63}|xn--[a-zA-Z0-9-]{1,59})$")
 
-    /** The URL to load for [input], or "" for blank input. Search goes to [searchUrl] + the query. */
-    fun toUrl(input: String, searchUrl: String = GOOGLE_SEARCH): String {
+    /** The URL to load for [input], or "" for blank input. Search goes to [searchUrl] + the query ([SearchEngines]). */
+    fun toUrl(input: String, searchUrl: String): String {
         val text = input.trim()
         if (text.isEmpty()) return ""
         SCHEME.find(text)?.let { match ->

@@ -6,7 +6,9 @@ package xdm.android.download
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Environment
+import xdm.android.browser.SearchEngines
 import xdm.capture.MediaFilter
 import xdm.manager.DownloadCategory
 import xdm.manager.DownloadCompleteNotification
@@ -128,6 +130,16 @@ class AndroidSettings(context: Context) : EngineConfig {
         get() = prefs.getInt(KEY_THEME, THEME_SYSTEM)
         set(value) = prefs.edit().putInt(KEY_THEME, value).apply()
 
+    /** The address bar's search engine, as a [SearchEngines] id. */
+    var searchEngine: String
+        get() = searchEngine(prefs).id
+        set(value) = prefs.edit().putString(KEY_SEARCH_ENGINE, value).apply()
+
+    /** What a new tab shows: [NEW_TAB_SEARCH] (the search engine's page) or [NEW_TAB_START] (XDM's start page). */
+    var newTabPage: Int
+        get() = prefs.getInt(KEY_NEW_TAB_PAGE, NEW_TAB_SEARCH)
+        set(value) = prefs.edit().putInt(KEY_NEW_TAB_PAGE, value).apply()
+
     /** Whether the one-time "Keep XDM running" prompt was shown. */
     var keepRunningPrompted: Boolean
         get() = prefs.getBoolean(KEY_KEEP_RUNNING_PROMPTED, false)
@@ -247,6 +259,9 @@ class AndroidSettings(context: Context) : EngineConfig {
         const val THEME_LIGHT = 1
         const val THEME_DARK = 2
 
+        const val NEW_TAB_SEARCH = 0
+        const val NEW_TAB_START = 1
+
         /** Read before the engine exists (the activity's theme): the same preferences file. */
         fun theme(context: Context): Int =
             context.getSharedPreferences("settings", Context.MODE_PRIVATE).getInt(KEY_THEME, THEME_SYSTEM)
@@ -254,7 +269,21 @@ class AndroidSettings(context: Context) : EngineConfig {
         private const val KEY_NOTIFY_COMPLETE = "notify_complete"
         private const val KEY_WIFI_ONLY = "wifi_only"
         private const val KEY_OFFER_CLIPBOARD = "offer_clipboard"
+        /** The search engine to use, read straight from the preferences file (also before the engine exists). */
+        fun searchEngine(context: Context): SearchEngines.Engine =
+            searchEngine(context.getSharedPreferences("settings", Context.MODE_PRIVATE))
+
+        /** The page a new tab (or Home) opens: the search engine's, or null for XDM's start page. */
+        fun newTabUrl(context: Context): String? {
+            val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+            return if (prefs.getInt(KEY_NEW_TAB_PAGE, NEW_TAB_SEARCH) == NEW_TAB_START) null else searchEngine(prefs).homeUrl
+        }
+
+        private fun searchEngine(prefs: SharedPreferences) = SearchEngines.byId(prefs.getString(KEY_SEARCH_ENGINE, null))
+
         private const val KEY_THEME = "theme"
+        private const val KEY_SEARCH_ENGINE = "search_engine"
+        private const val KEY_NEW_TAB_PAGE = "new_tab_page"
         private const val KEY_ASK_SHARED = "ask_shared_links"
         private const val KEY_KEEP_RUNNING_PROMPTED = "keep_running_prompted"
         private const val KEY_SPEED_LIMIT = "speed_limit"

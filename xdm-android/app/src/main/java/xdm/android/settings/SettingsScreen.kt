@@ -23,6 +23,7 @@ import xdm.android.BottomSheet
 import xdm.android.MainActivity
 import xdm.android.R
 import xdm.android.adblock.FilterListsScreen
+import xdm.android.browser.SearchEngines
 import xdm.android.download.AndroidSettings
 import xdm.android.download.Downloads
 import xdm.android.download.LocationLabels
@@ -80,6 +81,14 @@ class SettingsScreen(private val activity: MainActivity) {
         heading(R.string.settings_browser)
         check(R.string.setting_block_ads, R.string.setting_block_ads_hint, { AppServices.adBlocker.enabled }) { AppServices.adBlocker.enabled = it }
         link(R.string.adblock_lists, null) { FilterListsScreen(activity, AppServices.adBlocker).show() }
+        choice(R.string.setting_search_engine, null, SearchEngines.ALL.map { it.name }, { SearchEngines.ALL.indexOfFirst { e -> e.id == settings.searchEngine } }) {
+            settings.searchEngine = SearchEngines.ALL[it].id
+        }
+        val newTabPages = listOf(AndroidSettings.NEW_TAB_SEARCH, AndroidSettings.NEW_TAB_START)
+        choice(
+            R.string.setting_new_tab_page, null, listOf(R.string.new_tab_search, R.string.new_tab_start).map { activity.getString(it) },
+            { newTabPages.indexOf(settings.newTabPage) },
+        ) { settings.newTabPage = newTabPages[it] }
         check(R.string.setting_subtitles, null, { settings.detectSubtitles }) { settings.detectSubtitles = it }
         check(R.string.setting_clipboard, R.string.setting_clipboard_hint, { settings.offerClipboard }) { settings.offerClipboard = it }
         link(R.string.cert_exceptions, {

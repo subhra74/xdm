@@ -14,6 +14,7 @@ import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import xdm.android.browser.UrlInput
+import xdm.android.download.AndroidSettings
 import xdm.android.download.Downloads
 import xdm.android.download.NewDownloadDialog
 import xdm.android.download.StorageAccess
@@ -118,7 +119,7 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
     private fun searchSelection() {
         val text = intent.takeIf { it.action == Intent.ACTION_PROCESS_TEXT }
             ?.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString()?.trim()
-        if (!text.isNullOrEmpty()) openInBrowser(UrlInput.toUrl(text))
+        if (!text.isNullOrEmpty()) openInBrowser(UrlInput.toUrl(text, AndroidSettings.searchEngine(this).searchUrl))
         finish()
     }
 

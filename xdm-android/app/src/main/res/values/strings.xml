@@ -19,7 +19,7 @@
     <string name="action_next">Next match</string>
     <string name="action_close">Close</string>
     <string name="find_count">%1$d/%2$d</string>
-    <string name="suggest_search">Search for \"%1$s\"</string>
+    <string name="suggest_search">Search %1$s for \"%2$s\"</string>
     <string name="suggest_open">Open %1$s</string>
     <string name="suggest_fill">Edit this suggestion</string>
     <string name="security_secure">Secure connection</string>
@@ -28,6 +28,7 @@
     <!-- New tab page -->
     <string name="home_title" translatable="false">XDM</string>
     <string name="home_incognito_title">Private tab</string>
+    <string name="home_shortcuts_empty">Pages you bookmark from the menu appear here.</string>
     <string name="home_incognito_body">Pages you open in private tabs aren\'t kept in history, and their cookies and site data are deleted when you close the last private tab.</string>
     <string name="home_incognito_limited">This device\'s WebView can\'t keep private tabs fully separate: cookies are shared with normal tabs while private tabs are open.</string>
 
@@ -367,6 +368,10 @@
     <string name="setting_subtitles">Find subtitles with videos</string>
     <string name="setting_clipboard">Offer copied links</string>
     <string name="setting_clipboard_hint">When XDM opens with a web link copied, offer to download it.</string>
+    <string name="setting_search_engine">Search engine</string>
+    <string name="setting_new_tab_page">New tab page</string>
+    <string name="new_tab_search">Search engine\'s page</string>
+    <string name="new_tab_start">XDM start page (search box and bookmarks)</string>
     <string name="setting_theme">Theme</string>
     <string name="theme_system">System default</string>
     <string name="theme_light">Light</string>
