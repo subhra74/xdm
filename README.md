@@ -5,7 +5,7 @@
 <h1 align="center">Xtreme Download Manager</h1>
 
 <p align="center">
-  <b>Fast, resumable downloads, torrents and one-click video grabbing — right from your browser.</b>
+  <b>Fast, resumable downloads, torrents and one-click video grabbing - right from your browser.</b>
 </p>
 
 <p align="center">
@@ -221,6 +221,8 @@ Uninstalling keeps your settings and download list. To remove them too, delete t
 ## 🔏 Code signing policy
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Windows releases are also signed with a [Certum Open Source Code Signing](https://shop.certum.eu/open-source-code-signing-on-simplysign.html)
+certificate issued to the project's developer by [Certum](https://www.certum.eu/en/).
 Who builds, reviews and approves signed releases: see the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## 🔒 Privacy
