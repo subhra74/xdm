@@ -60,8 +60,8 @@ class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_U
     }
 
     private fun openInstaller(info: UpdateInfo, file: File) {
-        // The Windows MSI closes XDM during installation. Keep current transfers out of that path.
-        if (detectOS() == OS.Windows && AppContext.downloader.hasPendingDownloads()) {
+        // The Windows and Linux packages stop the old XDM during installation.
+        if (detectOS() != OS.MacOS && AppContext.downloader.hasPendingDownloads()) {
             messageLabel.text = text("UPDATE_WAIT_FOR_DOWNLOADS")
             actionButton.text = text("UPDATE_INSTALL")
             actionButton.isEnabled = true

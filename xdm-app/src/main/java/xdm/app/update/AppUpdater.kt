@@ -12,7 +12,6 @@ import xdm.app.ytdlp.Arch
 import xdm.app.ytdlp.ReleaseAsset
 import xdm.app.ytdlp.currentArch
 import xdm.core.network.http.impl.HttpClientImpl
-import xdm.core.util.Logger
 import xdm.manager.DownloadSource
 import java.io.File
 import java.io.IOException
@@ -38,6 +37,23 @@ internal object AppUpdater {
     private val stableTag = Regex("[vV]?\\d+\\.\\d+\\.\\d+")
     private val sha256 = Regex("[a-fA-F0-9]{64}")
     private val assetHosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
+
+    // The release package stops XDM during preinstall. Keep the package manager and restart in a
+    // separate, unelevated process so the updater survives that shutdown and XDM never starts as root.
+    private val linuxInstallScript = """
+        installer=$1
+        launcher=$2
+        parent=$3
+        shift 3
+        "${'$'}@" || exit "${'$'}?"
+        rm -f -- "${'$'}installer"
+        for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if ! kill -0 "${'$'}parent" 2>/dev/null; then
+                exec "${'$'}launcher"
+            fi
+            sleep 1
+        done
+    """.trimIndent()
 
     fun currentFormat(): InstallerFormat? {
         if (!AppLauncher.isPackaged) return null
@@ -182,13 +198,18 @@ internal object AppUpdater {
             }
             // Polkit handles administrator authorization. With no desktop agent, fail instead of
             // leaving an invisible password prompt attached to this child process.
-            val process = ProcessBuilder(listOf(PKEXEC, "--disable-internal-agent") + command + file.absolutePath)
+            val installer = file.absolutePath
+            val launcher = AppLauncher.command()?.singleOrNull() ?: throw IOException("Could not find the XDM launcher")
+            val process = ProcessBuilder(
+                listOf(
+                    "/bin/sh", "-c", linuxInstallScript, "xdm-updater", installer, launcher,
+                    ProcessHandle.current().pid().toString(), PKEXEC, "--disable-internal-agent",
+                ) + command + installer
+            )
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start()
             process.outputStream.close()
             val status = process.waitFor()
             if (status != 0) throw IOException("The package manager could not install the update (exit $status)")
-            runCatching { Files.deleteIfExists(file.toPath()) }
-                .onFailure { Logger.error("UPDATE", "Could not remove the installed package", it) }
             true
         }
     }
