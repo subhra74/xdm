@@ -135,7 +135,7 @@ class DownloadRowMenu(private val withPrimaryActions: Boolean) {
         get() = (status.isStopped || status == RecordStatus.FINISHED) && downloadType != DownloadType.Batch
                 && downloadType != DownloadType.Torrent && !isPageText
 
-    /** A subtitle saved from the text the page held: it was never downloaded, so there is nothing to restart. */
+    /** A subtitle saved from text (the page's, or one yt-dlp wrote): it was never downloaded, so there is nothing to restart. */
     private val DbRecord.isPageText: Boolean
         get() = downloadType == DownloadType.Http && AppContext.taskInfoDB.getHttpTask(id)?.savedFromText == true
 

@@ -224,4 +224,102 @@ class YtDlpFormatsTest {
         assertEquals(3723.5, FFmpegMuxer.parseTime(Regex("time=\\s*(\\d+):(\\d\\d):(\\d\\d(?:\\.\\d+)?)"),
             "frame= 1 fps=0 time=01:02:03.50 bitrate=1"))
     }
+
+    private val withSubs = """{"id":"s1","title":"Song","webpage_url":"https://video.example/watch?v=s1",
+        "formats":[${fmt("18", "avc1.42001E", "mp4a.40.2", "mp4", height = 360)}],
+        "subtitles":{"live_chat":[{"ext":"json","url":"https://x/chat"}],
+          "en":[{"ext":"vtt","url":"https://x/en.vtt","name":"English"},{"ext":"srt","url":"https://x/en.srt","name":"English"}]},
+        "automatic_captions":{"es-orig":[{"ext":"json3","url":"u","name":"Spanish (Original)"},{"ext":"vtt","url":"u","name":"Spanish (Original)"}],
+          "fr":[{"ext":"vtt","url":"u","name":"French"}],"xx":[]}}"""
+
+    @Test
+    fun subtitlesAreParsedUploadedFirstWithoutLiveChat() {
+        val subs = YtDlp.parse(withSubs).subtitles
+        assertEquals(listOf("en", "es-orig", "fr"), subs.map { it.key }, "live chat and empty lists skipped")
+        assertEquals(listOf(false, true, true), subs.map { it.auto })
+        assertEquals(listOf("vtt", "srt"), subs[0].exts)
+        assertEquals("Spanish (Original)", subs[1].name)
+        assertEquals(listOf(false, true, false), subs.map { it.original }, "only the automatic -orig track is the video's own language")
+        assertTrue(YtDlp.parse(page).subtitles.isEmpty())
+    }
+
+    @Test
+    fun subtitleLanguageIsMatchedLiterally() {
+        assertEquals("en", YtDlp.subLangPattern("en"))
+        assertEquals("es\\-orig", YtDlp.subLangPattern("es-orig"), "a leading or inner - is not an exclusion")
+        assertEquals("zh\\-Hans\\.x", YtDlp.subLangPattern("zh-Hans.x"))
+        assertEquals("[a]ll", YtDlp.subLangPattern("all"), "not every language")
+    }
+
+    @Test
+    fun subtitleCommandFromStoredReadOrPage() {
+        val out = java.io.File("/tmp/out")
+        val stored = YtDlp.subtitleCommand(
+            "yt-dlp", "/t/deno", "--proxy x", java.io.File("/tmp/read.json"), "https://v/w", "es-orig", true, "srt/vtt/best", out,
+        )
+        assertTrue(stored.containsAll(listOf("--skip-download", "--write-auto-subs", "--no-write-subs")), stored.toString())
+        assertEquals("es\\-orig", stored[stored.indexOf("--sub-langs") + 1])
+        assertEquals("srt/vtt/best", stored[stored.indexOf("--sub-format") + 1])
+        assertEquals(out.absolutePath, stored[stored.indexOf("-P") + 1])
+        assertEquals(listOf("--load-info-json", java.io.File("/tmp/read.json").absolutePath), stored.takeLast(2), "no page read")
+        assertFalse("https://v/w" in stored)
+        assertTrue(stored.containsAll(listOf("--proxy", "x", "--ignore-config")))
+
+        val fromPage = YtDlp.subtitleCommand("yt-dlp", null, "", null, "-https://v/w", "en", false, "vtt", out)
+        assertTrue(fromPage.containsAll(listOf("--write-subs", "--no-write-auto-subs")), fromPage.toString())
+        assertEquals(listOf("--", "-https://v/w"), fromPage.takeLast(2), "the URL is never read as an option")
+        assertFalse("--js-runtimes" in fromPage)
+    }
+
+    @Test
+    fun subtitleRunGivesItsOneFile() {
+        val dir = java.nio.file.Files.createTempDirectory("xdm-ytsub").toFile()
+        try {
+            assertNull(YtDlp.subtitleFile(dir))
+            java.io.File(dir, "sub.en.vtt.part").writeText("partial")
+            java.io.File(dir, "empty.vtt").writeText("")
+            assertNull(YtDlp.subtitleFile(dir), "leftovers and empty files are not a subtitle")
+            java.io.File(dir, "sub.en.srt").writeText("1\n")
+            assertEquals("sub.en.srt", YtDlp.subtitleFile(dir)?.name)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun savedSubtitleKeepsTheFormatYtDlpWrote() {
+        val subs = xdm.app.ytdlp.YtDlpSubtitles
+        assertEquals("Song.en.auto.srt", subs.nameFor("Song.en.auto.srt", java.io.File("sub.en-orig.srt")))
+        assertEquals("Song.en.auto.vtt", subs.nameFor("Song.en.auto.srt", java.io.File("sub.en-orig.vtt")), "no SRT from the site")
+        assertEquals("Song.en.ttml", subs.nameFor("Song.en", java.io.File("sub.en.ttml")), "a name without an extension gets one")
+    }
+
+    @Test
+    fun subtitleFilesAreNamedAfterTheirVideo() {
+        val names = xdm.app.ui.screens.SubtitlesPanel
+        val orig = xdm.app.ytdlp.YtSubtitle("es-orig", "Spanish (Original)", auto = true, exts = listOf("vtt"))
+        val en = xdm.app.ytdlp.YtSubtitle("en", null, auto = false, exts = listOf("vtt"))
+        assertEquals("01 - Song.es.auto.srt", names.subtitleName("01 - Song.mp4", orig, srt = true))
+        assertEquals("Song.en.vtt", names.subtitleName("Song.mkv", en, srt = false))
+        assertEquals("Spanish", names.languageName(orig))
+        assertEquals(java.util.Locale.ENGLISH.getDisplayName(java.util.Locale.getDefault()), names.languageName(en))
+    }
+
+    @Test
+    fun downloadForAllPicksEachVideosTrackInTheLanguage() {
+        val p = xdm.app.ui.screens.SubtitlesPanel
+        assertEquals("en", p.languageOf("en-orig"))
+        assertEquals("en", p.languageOf("en-US"))
+        assertEquals("zh-Hans", p.languageOf("zh-Hans"), "a script is another language here")
+        fun sub(key: String, auto: Boolean) = xdm.app.ytdlp.YtSubtitle(key, null, auto, listOf("vtt"))
+        fun info(vararg subs: xdm.app.ytdlp.YtSubtitle) = YtDlp.parse(page).copy(subtitles = subs.toList())
+        val both = info(sub("en-GB", false), sub("en", false), sub("en-orig", true), sub("en", true))
+        assertEquals("en", p.pickFor(both, "en", useAuto = true, translations = true)?.key, "uploaded, exact key first")
+        assertEquals(false, p.pickFor(both, "en", useAuto = true, translations = true)?.auto)
+        val autoOnly = info(sub("es-orig", true), sub("en", true))
+        assertEquals("es-orig", p.pickFor(autoOnly, "es", useAuto = true, translations = false)?.key)
+        assertNull(p.pickFor(autoOnly, "es", useAuto = false, translations = false), "no uploaded one and auto not wanted")
+        assertNull(p.pickFor(autoOnly, "en", useAuto = true, translations = false), "a translation only when asked for")
+        assertEquals("en", p.pickFor(autoOnly, "en", useAuto = true, translations = true)?.key)
+    }
 }

@@ -49,6 +49,14 @@
 .PARAMETER AnyJdk
   Build with a JDK other than the Liberica build pinned in packaging\jdk.properties. The AppCDS class list
   then doesn't match the runtime: local experiments only.
+.PARAMETER SignedDir
+  A folder of Authenticode-signed copies of the app image's own native files (the launcher, the torrent
+  library, Conscrypt), laid out as <SignedDir>\windows-<arch>\<file name>. Every unsigned DLL/EXE outside
+  runtime\ is replaced by its signed copy when that copy is signed by -SignedThumbprint and has the same code
+  as the file this build made (its hash without the signature). A missing or different copy fails the build;
+  the unsigned files are left in <dist>\to-sign\windows-<arch>\ for signing. Needs -SignedThumbprint.
+.PARAMETER SignedThumbprint
+  The SHA-1 thumbprint of the certificate -SignedDir's files must be signed with.
 #>
 [CmdletBinding()]
 param(
@@ -62,10 +70,22 @@ param(
   [switch]$AnyJdk,
   [switch]$NoTorrent,
   [switch]$TorrentLocal,
-  [string]$TorrentBuildOut = 'E:\xdm-torrent\out'
+  [string]$TorrentBuildOut = 'E:\xdm-torrent\out',
+  [string]$SignedDir,
+  [string]$SignedThumbprint
 )
 
 $ErrorActionPreference = 'Stop'
+# -SignedDir is checked before anything is built, so a wrong path or thumbprint fails at once.
+if ($SignedDir) {
+  if (-not $SignedThumbprint) { throw '-SignedDir needs -SignedThumbprint' }
+  $SignedThumbprint = ($SignedThumbprint -replace '[\s:]', '').ToUpperInvariant()
+  if ($SignedThumbprint -notmatch '^[0-9A-F]{40}$') { throw "-SignedThumbprint is not a SHA-1 thumbprint: $SignedThumbprint" }
+  if (-not (Test-Path -LiteralPath $SignedDir -PathType Container)) { throw "-SignedDir $SignedDir is not a folder" }
+  $SignedDir = (Resolve-Path -LiteralPath $SignedDir).Path
+} elseif ($SignedThumbprint) {
+  throw '-SignedThumbprint without -SignedDir'
+}
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 
@@ -387,6 +407,64 @@ $unusedKb = [math]::Round(($unused | Measure-Object Length -Sum).Sum / 1KB)
 $unused | Remove-Item
 Write-Host ">> removed $($unused.Count) unused runtime files (UCRT forwarders, keytool, javaw): $unusedKb KB"
 
+# The runtime's DLLs and EXEs with the JDK vendor's signature. jlink copies them from jmods\*.jmod, where
+# Liberica's are unsigned, while the same files in the JDK's bin\ carry BellSoft's Authenticode signature.
+# Smart App Control blocks an unsigned DLL it has no cloud verdict for (PACKAGING.md sect. 3.3), so each
+# unsigned jlinked file is replaced by the JDK's signed copy, once the two are shown to differ only in the
+# signature. The pinned JDK must sign every one; -AnyJdk keeps what can't be replaced, with a warning.
+# Code bytes stay the same: the AppCDS archive below and everything that runs java.exe are unaffected.
+# A PE file's hash without its signature: the certificate table (at the end of the file), its data
+# directory entry and the PE checksum are left out, and so are trailing zero bytes (signing pads to 8).
+function Get-PeCodeHash([string]$Path) {
+  $b = [IO.File]::ReadAllBytes($Path)
+  $pe = [BitConverter]::ToInt32($b, 0x3c)
+  if ($pe -lt 0 -or $b.Length -lt $pe + 0x100 -or [BitConverter]::ToUInt32($b, $pe) -ne 0x4550) {
+    throw "$Path is not a PE file"
+  }
+  $opt = $pe + 24
+  $dirs = $opt + $(if ([BitConverter]::ToUInt16($b, $opt) -eq 0x20b) { 112 } else { 96 })
+  $certAt = [BitConverter]::ToInt32($b, $dirs + 32)
+  $certSize = [BitConverter]::ToInt32($b, $dirs + 36)
+  $len = if ($certSize -gt 0) { $certAt } else { $b.Length }
+  for ($i = 0; $i -lt 8; $i++) { $b[$dirs + 32 + $i] = 0 }
+  for ($i = 0; $i -lt 4; $i++) { $b[$opt + 64 + $i] = 0 }
+  while ($len -gt 0 -and $b[$len - 1] -eq 0) { $len-- }
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try { [BitConverter]::ToString($sha.ComputeHash($b, 0, $len)) } finally { $sha.Dispose() }
+}
+$runtimeRoot = (Resolve-Path $RuntimeDir).Path.TrimEnd('\')
+$peFiles = @(Get-ChildItem $runtimeRoot -Recurse -File | Where-Object { $_.Extension -in '.dll', '.exe' })
+$replaced = 0
+foreach ($f in $peFiles) {
+  if ((Get-AuthenticodeSignature $f.FullName).Status -eq 'Valid') { continue }
+  $rel = $f.FullName.Substring($runtimeRoot.Length).TrimStart('\')
+  $jdkFile = Join-Path $JavaHome $rel
+  $problem = $null
+  if (-not (Test-Path $jdkFile)) {
+    $problem = "the JDK has no $rel"
+  } else {
+    $sig = Get-AuthenticodeSignature $jdkFile
+    if ($sig.Status -ne 'Valid') {
+      $problem = "the JDK's $rel has no valid signature ($($sig.Status))"
+    } elseif (-not $AnyJdk -and $sig.SignerCertificate.Subject -notmatch 'CN="?BELLSOFT\b') {
+      $problem = "the JDK's $rel is signed by $($sig.SignerCertificate.Subject), not BellSoft"
+    } elseif ((Get-PeCodeHash $jdkFile) -ne (Get-PeCodeHash $f.FullName)) {
+      $problem = "the JDK's $rel differs from the jlinked one in more than its signature"
+    }
+  }
+  if ($problem) {
+    if ($AnyJdk) { Write-Warning "-AnyJdk: runtime\$rel stays unsigned: $problem"; continue }
+    throw "runtime\$rel would ship unsigned: $problem"
+  }
+  Copy-Item $jdkFile $f.FullName -Force
+  $replaced++
+}
+$unsignedPe = @($peFiles | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' })
+if ($unsignedPe.Count -gt 0 -and -not $AnyJdk) {
+  throw "runtime files without a valid signature: $(($unsignedPe | ForEach-Object Name) -join ', ')"
+}
+Write-Host ">> runtime: $replaced files replaced with the JDK's signed copies; $($peFiles.Count - $unsignedPe.Count) of $($peFiles.Count) DLLs/EXEs signed"
+
 # FlatLaf's DLL as a file in app\, loaded from there through -Dflatlaf.nativeLibraryPath (added with
 # the JIT directive below). Otherwise FlatLaf copies it out of the jar into %TEMP%\flatlaf.temp on
 # every start and loads it from there - a fresh DLL in %TEMP% is the kind of thing antivirus flags.
@@ -629,6 +707,61 @@ Write-Host ">> launcher config ($Cfg):"
 Get-Content $Cfg | ForEach-Object { Write-Host "   $_" }
 Write-Host ">> ZGC launcher config ($ZgcCfg), collector and archive lines:"
 Get-Content $ZgcCfg | Where-Object { $_ -cmatch 'ZGC|-XX:[+-]?Z|GCThreads|SharedArchiveFile' } | ForEach-Object { Write-Host "   $_" }
+
+# ---- Signed copies of the app image's own natives (-SignedDir) ---------------------------------
+# The runtime's files carry the JDK vendor's signature (above); the launcher, the torrent library and
+# Conscrypt are signed outside this build and kept in -SignedDir. A signed copy replaces the file this build
+# made only when it is signed by -SignedThumbprint and its code (the hash without the signature) is the same,
+# so what ships is exactly what was built here. Nothing below changes these files: the MSI takes them as is.
+if ($SignedDir) {
+  $imageRoot = (Resolve-Path $ImageDir).Path.TrimEnd('\')
+  $runtimePrefix = Join-Path $imageRoot 'runtime\'
+  $own = @(Get-ChildItem $imageRoot -Recurse -File | Where-Object {
+    $_.Extension -in '.dll', '.exe' -and -not $_.FullName.StartsWith($runtimePrefix, [StringComparison]::OrdinalIgnoreCase)
+  })
+  $toSign = Join-Path $DestDir "to-sign\windows-$Arch"
+  Remove-Item (Join-Path $DestDir 'to-sign') -Recurse -Force -ErrorAction SilentlyContinue
+  $problems = @()
+  $signedCount = 0
+  foreach ($f in $own) {
+    $rel = $f.FullName.Substring($imageRoot.Length + 1)
+    if ((Get-AuthenticodeSignature $f.FullName).Status -eq 'Valid') { Write-Host ">> signed: $rel already signed"; continue }
+    $copy = Join-Path $SignedDir "windows-$Arch\$($f.Name)"
+    $problem = $null
+    if (-not (Test-Path -LiteralPath $copy)) {
+      $problem = "no signed copy ($copy)"
+    } else {
+      $sig = Get-AuthenticodeSignature $copy
+      if ($sig.Status -ne 'Valid') {
+        $problem = "the signed copy's signature is $($sig.Status)"
+      } elseif ($sig.SignerCertificate.Thumbprint -ne $SignedThumbprint) {
+        $problem = "the signed copy is signed by $($sig.SignerCertificate.Subject) ($($sig.SignerCertificate.Thumbprint))"
+      } elseif ((Get-PeCodeHash $copy) -ne (Get-PeCodeHash $f.FullName)) {
+        $problem = 'the signed copy has different code (sign this build''s file)'
+      }
+    }
+    if ($problem) {
+      New-Item -ItemType Directory -Force -Path $toSign | Out-Null
+      Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $toSign $f.Name) -Force
+      Set-ItemProperty (Join-Path $toSign $f.Name) IsReadOnly $false
+      $problems += "$rel`: $problem"
+      continue
+    }
+    $readOnly = $f.IsReadOnly
+    if ($readOnly) { Set-ItemProperty $f.FullName IsReadOnly $false }
+    Copy-Item -LiteralPath $copy -Destination $f.FullName -Force
+    if ($readOnly) { Set-ItemProperty $f.FullName IsReadOnly $true }
+    $signedCount++
+    Write-Host ">> signed: $rel <- $copy"
+  }
+  if ($problems) {
+    $problems | ForEach-Object { Write-Host "!! $_" }
+    throw "$($problems.Count) file(s) need signing; this build's unsigned copies are in $toSign"
+  }
+  $unsigned = @($own | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' })
+  if ($unsigned) { throw "still unsigned after -SignedDir: $(($unsigned | ForEach-Object Name) -join ', ')" }
+  Write-Host ">> signed: $signedCount file(s) replaced with signed copies; all $($own.Count) DLLs/EXEs outside runtime\ signed"
+}
 
 # ---- MSI (PACKAGING.md sect. 5) -----------------------------------------------------
 if ($Type -eq 'msi') {

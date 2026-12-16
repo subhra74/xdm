@@ -107,4 +107,60 @@ class YtDlpPlaylistTest {
         val p = YtDlpChoices.pick(info(m4a), video(1080))!!
         assertEquals(listOf("140"), p.choice.formatIds)
     }
+
+    @Test
+    fun entryStreamsAndContainers() {
+        val h264 = fmt("137", "avc1.640028", "none", "mp4", 1080)
+        val vp9 = fmt("248", "vp9", "none", "webm", 1080)
+        val muxed = fmt("18", "avc1", "mp4a.40.2", "mp4", 360)
+        val i = info(vp9, h264, muxed, m4a, opus, opusLow)
+        val videos = YtDlpChoices.videos(i)
+        assertEquals(listOf("137", "248", "18"), videos.map { it.id }, "highest first, H.264 first, the file with audio last")
+        val (v137, v248, v18) = videos
+        assertEquals(listOf("251", "140", "250"), YtDlpChoices.audios(i, v137).map { it.id }, "by bitrate")
+        assertTrue(YtDlpChoices.audios(i, v18).isEmpty(), "a file with its own audio needs none")
+        assertEquals("140", YtDlpChoices.defaultAudio(v137, YtDlpChoices.audios(i, v137))?.id, "MP4 with M4A")
+
+        val m4aFmt = YtDlpChoices.audios(i, null).first { it.id == "140" }
+        val opusFmt = YtDlpChoices.audios(i, null).first { it.id == "251" }
+        assertEquals(listOf("mp4", "mkv"), YtDlpChoices.containers(v137, m4aFmt))
+        assertEquals(listOf("mkv"), YtDlpChoices.containers(v137, opusFmt), "Opus can't go into MP4 here")
+        assertEquals(listOf("mkv"), YtDlpChoices.containers(v248, m4aFmt), "WebM is never turned into MP4")
+        assertEquals(listOf("mp4"), YtDlpChoices.containers(v18, null))
+        assertEquals(listOf("opus"), YtDlpChoices.containers(null, opusFmt))
+
+        val pair = YtDlpChoices.compose(v137, m4aFmt, "mkv")!!
+        assertEquals(listOf("137", "140"), pair.formatIds)
+        assertEquals("mkv", pair.container)
+        assertEquals(Triple(v137, m4aFmt, "mkv"), YtDlpChoices.parts(pair), "taken apart again")
+        assertEquals(Triple(v18, null, "mp4"), YtDlpChoices.parts(YtDlpChoices.compose(v18, null, "mp4")!!))
+        assertEquals(Triple(null, opusFmt, "opus"), YtDlpChoices.parts(YtDlpChoices.compose(null, opusFmt, "opus")!!))
+        assertEquals(YtDlpChoices.pick(i, video(1080))!!.choice, YtDlpChoices.compose(v137, m4aFmt, "mp4"),
+            "the same streams as the defaults' pick are equal to it (not counted as the entry's own)")
+    }
+
+    @Test
+    fun entryVideosNeedAudioOfTheirKind() {
+        val hlsVideo = """{"format_id":"hls-720","protocol":"m3u8_native","url":"https://cdn.example/v.m3u8","ext":"mp4",
+            "vcodec":"avc1","acodec":"none","height":720,"tbr":2000}"""
+        val i = info(hlsVideo, fmt("136", "avc1", "none", "mp4", 720), m4a)
+        assertEquals(listOf("136"), YtDlpChoices.videos(i).map { it.id }, "an HLS video with no HLS audio can't be merged")
+    }
+
+    @Test
+    fun streamLabels() {
+        val i = info(fmt("137", "avc1.640028", "none", "mp4", 1080, fps = 60), fmt("18", "avc1", "mp4a.40.2", "mp4", 360), m4a)
+        val (v, muxed) = YtDlpChoices.videos(i)
+        assertEquals("1080p60 · H.264 · 1000 B", YtDlpChoices.videoLabel(v))
+        assertEquals("360p · H.264 + AAC · 1000 B", YtDlpChoices.videoLabel(muxed))
+        assertEquals("AAC · 129 kbps · 1000 B", YtDlpChoices.audioLabel(YtDlpChoices.audios(i, null)[0]))
+    }
+
+    @Test
+    fun shortLabels() {
+        val i = info(fmt("137", "avc1", "none", "mp4", 1080, fps = 60), m4a)
+        val (video, audio) = YtDlpChoices.of(i)
+        assertEquals("1080p60 · MP4", YtDlpChoices.shortLabel(video, "Audio"))
+        assertEquals("Audio · 129 kbps · M4A", YtDlpChoices.shortLabel(audio, "Audio"))
+    }
 }

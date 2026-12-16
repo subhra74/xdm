@@ -1,0 +1,341 @@
+name: Binaries (Certum)
+
+# The same installers as binaries.yml, with the Windows MSIs built from Certum-signed natives, and no release.
+# binaries.yml stays as it is for SignPath; this workflow is run by hand from the Actions tab.
+#
+# Windows: the runtime's DLLs/EXEs carry BellSoft's signature (build-bundle.ps1). The launcher, the torrent
+# library and Conscrypt come signed from the private repo pinned in packaging/certum/signed.lock (read with the
+# XDM_SIGNED_TOKEN secret, a read-only token for that repo). build-bundle.ps1 -SignedDir uses a signed copy only
+# when its code is the same as the file this build made, so the MSI holds exactly what was built here. When a
+# file changed (the launcher on a new version, a new torrent library), the job fails and uploads this build's
+# unsigned copies as to-sign-<arch>: sign them on the Mac (packaging/certum/sign-set.sh), push them to the
+# private repo, bump signed.lock and run this again.
+#
+# The run publishes nothing. Its artifacts are the installers (the MSIs unsigned), a "manifest" artifact
+# with the commit, version, run and each installer's SHA-256, and the jar. The Mac downloads them, signs the
+# MSIs and publishes the release on the manifest's commit (packaging/certum/release.sh).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: binaries-certum-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      # The root pom selects the compiler via maven-toolchains-plugin (JDK 25): register the runner's JDK
+      # (packaging/toolchains.sample.xml).
+      - name: Write Maven toolchains.xml
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/toolchains.xml <<XML
+          <toolchains>
+            <toolchain>
+              <type>jdk</type>
+              <provides><version>25</version></provides>
+              <configuration><jdkHome>${JAVA_HOME}</jdkHome></configuration>
+            </toolchain>
+          </toolchains>
+          XML
+
+      - name: Build jar
+        run: mvn -B -q -pl xdm-app -am package
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xdm-app-jar
+          path: xdm-app/target/xdm-app.jar
+          if-no-files-found: error
+
+  macos:
+    needs: jar
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: xdm-app-jar
+          path: xdm-app/target
+
+      - name: Pinned Liberica JDK
+        run: |
+          home="$(packaging/fetch-jdk.sh "mac-${{ matrix.arch }}" | tail -1)"
+          echo "JAVA_HOME=$home" >> "$GITHUB_ENV"
+          echo "$home/bin" >> "$GITHUB_PATH"
+
+      # Spotlight and XProtect open freshly written files and make hdiutil fail with "Resource busy".
+      - name: Quiet Spotlight and XProtect
+        run: |
+          sudo mdutil -a -i off || true
+          sudo pkill -9 XProtect || true
+
+      - name: Torrent library
+        run: packaging/torrent/fetch-binaries.sh --platform macos-${{ matrix.arch }}
+
+      - name: Build dmg
+        run: packaging/build-bundle.sh -s --type dmg
+
+      - name: Check torrent library in dmg
+        run: |
+          shopt -s nullglob
+          dmg=(build/dist/*.dmg)
+          [[ ${#dmg[@]} -eq 1 ]] || { echo "expected one dmg, found ${#dmg[@]}"; exit 1; }
+          mnt="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "${dmg[0]}" >/dev/null
+          lib=("$mnt"/*.app/Contents/app/libxdmtorrent.dylib)
+          [[ ${#lib[@]} -eq 1 ]] && ls -l "${lib[0]}"
+          hdiutil detach "$mnt" >/dev/null
+          [[ ${#lib[@]} -eq 1 ]] || { echo "no libxdmtorrent.dylib in ${dmg[0]}"; exit 1; }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/dist/*.dmg
+          archive: false
+          if-no-files-found: error
+
+  windows:
+    needs: jar
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: windows-latest }
+          - { arch: arm64, runner: windows-11-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: xdm-app-jar
+          path: xdm-app/target
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # Installs the pinned Liberica zip and the WiX 7 CLI. -AcceptWixEula accepts the WiX 7 OSMF EULA
+      # (https://wixtoolset.org/osmf/) for this runner, as setup-windows.ps1 otherwise asks on a desktop.
+      - name: Pinned Liberica JDK and WiX
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\setup-windows.ps1 `
+            -Arch ${{ matrix.arch }} -InstallJdk -InstallWix -AcceptWixEula
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:USERPROFILE\.dotnet\tools" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Torrent library
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\torrent\fetch-binaries.ps1 `
+            -Platform windows-${{ matrix.arch }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Read signed.lock
+        id: lock
+        shell: pwsh
+        run: |
+          $lock = @{}
+          Get-Content packaging\certum\signed.lock | Where-Object { $_ -match '^\s*[a-z]+=' } | ForEach-Object {
+            $k, $v = $_ -split '=', 2
+            $lock[$k.Trim()] = $v.Trim()
+          }
+          foreach ($k in 'repo', 'commit', 'thumbprint') {
+            if (-not $lock[$k]) { throw "packaging\certum\signed.lock has no $k" }
+            "$k=$($lock[$k])" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          }
+          Write-Host "signed set: $($lock.repo) @ $($lock.commit), certificate $($lock.thumbprint)"
+
+      - name: Signed natives
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ steps.lock.outputs.repo }}
+          ref: ${{ steps.lock.outputs.commit }}
+          token: ${{ secrets.XDM_SIGNED_TOKEN }}
+          path: signed-binaries
+          persist-credentials: false
+
+      - name: Build MSI
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build-bundle.ps1 `
+            -Arch ${{ matrix.arch }} -Type msi -SkipBuild `
+            -SignedDir "$env:GITHUB_WORKSPACE\signed-binaries" -SignedThumbprint ${{ steps.lock.outputs.thumbprint }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      # A file without a matching signed copy: this build's unsigned copies, to sign on the Mac.
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: to-sign-${{ matrix.arch }}
+          path: build/dist/windows-${{ matrix.arch }}/to-sign/
+          if-no-files-found: ignore
+
+      # An administrative install unpacks the MSI's files without installing anything. Every DLL/EXE in it must
+      # carry a valid signature: BellSoft's or Microsoft's in runtime\, the Certum certificate (or FlatLaf's own)
+      # in app\ and on the launcher.
+      - name: Check torrent library and signatures in MSI
+        shell: pwsh
+        run: |
+          $msi = @(Get-ChildItem build\dist\windows-${{ matrix.arch }}\*.msi)
+          if ($msi.Count -ne 1) { throw "expected one MSI, found $($msi.Count)" }
+          $out = Join-Path $env:RUNNER_TEMP 'msi-check'
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/a', "`"$($msi[0].FullName)`"", '/qn', "TARGETDIR=`"$out`""
+          if ($p.ExitCode -ne 0) { throw "msiexec /a failed: $($p.ExitCode)" }
+          $dll = @(Get-ChildItem -Recurse -Path $out -Filter xdmtorrent.dll)
+          if ($dll.Count -ne 1) { throw "no xdmtorrent.dll in $($msi[0].Name)" }
+          $pe = @(Get-ChildItem -Recurse -File -Path $out -Include *.dll, *.exe | ForEach-Object {
+            $sig = Get-AuthenticodeSignature $_.FullName
+            [pscustomobject]@{
+              File       = $_.FullName.Substring($out.Length + 1)
+              Status     = $sig.Status
+              Signer     = if ($sig.SignerCertificate) { ($sig.SignerCertificate.Subject -split ',')[0] } else { '' }
+              Thumbprint = if ($sig.SignerCertificate) { $sig.SignerCertificate.Thumbprint } else { '' }
+            }
+          })
+          $pe | Sort-Object File | Format-Table File, Status, Signer -AutoSize | Out-String -Width 200 | Write-Host
+          $bad = @($pe | Where-Object { $_.Status -ne 'Valid' })
+          if ($bad.Count -gt 0) { throw "files without a valid signature: $(($bad | ForEach-Object File) -join ', ')" }
+          $ours = @($pe | Where-Object { $_.Thumbprint -eq '${{ steps.lock.outputs.thumbprint }}' })
+          if (-not ($ours | Where-Object { $_.File -like '*\xdm-app.exe' })) { throw 'the launcher is not signed with the Certum certificate' }
+          if (-not ($ours | Where-Object { $_.File -like '*\xdmtorrent.dll' })) { throw 'xdmtorrent.dll is not signed with the Certum certificate' }
+          Write-Host "$($pe.Count) DLLs/EXEs, all signed; $($ours.Count) with the Certum certificate"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/dist/windows-${{ matrix.arch }}/*.msi
+          archive: false
+          if-no-files-found: error
+
+  linux:
+    needs: jar
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: xdm-app-jar
+          path: xdm-app/target
+
+      - name: Torrent library
+        run: packaging/torrent/fetch-binaries.sh --platform linux-${{ matrix.arch }}
+
+      # Docker image with the pinned JBR (passed from packaging/jdk.properties) and nfpm.
+      - name: Build packages
+        run: packaging/build-linux.sh -s --arch ${{ matrix.arch }}
+
+      # The deb, rpm, Arch package and .flatpak are made from the same image as the tar.gz.
+      - name: Check torrent library in tar.gz
+        run: |
+          shopt -s nullglob
+          tgz=(build/linux-${{ matrix.arch }}/*.tar.gz)
+          [[ ${#tgz[@]} -eq 1 ]] || { echo "expected one tar.gz, found ${#tgz[@]}"; exit 1; }
+          tar -tzf "${tgz[0]}" | grep -E '/lib/app/libxdmtorrent\.so$' || { echo "no libxdmtorrent.so in ${tgz[0]}"; exit 1; }
+
+      # One upload per file: an unarchived artifact holds a single file (its name), so the downloads
+      # aren't zips.
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/linux-${{ matrix.arch }}/*.deb
+          archive: false
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/linux-${{ matrix.arch }}/*.rpm
+          archive: false
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/linux-${{ matrix.arch }}/*.pkg.tar.zst
+          archive: false
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/linux-${{ matrix.arch }}/*.tar.gz
+          archive: false
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/linux-${{ matrix.arch }}/*.flatpak
+          archive: false
+          if-no-files-found: error
+
+  # What the Mac checks before signing and publishing (packaging/certum/release.sh): the commit this run built
+  # (the release's tag goes on it), the version, the run, and the SHA-256 of every installer as uploaded.
+  manifest:
+    needs: [ macos, windows, linux ]
+    # Windows and Linux must succeed; macOS is best effort, as in binaries.yml.
+    if: always() && needs.windows.result == 'success' && needs.linux.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: '*.*'
+          merge-multiple: true
+
+      - name: Write manifest.json
+        env:
+          MACOS_RESULT: ${{ needs.macos.result }}
+        run: |
+          version="$(sed -n 's/.*"currentVersion"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+            xdm-app/src/main/resources/app-version.json | head -1)"
+          [[ -n "$version" ]] || { echo "no currentVersion in app-version.json"; exit 1; }
+          lock_commit="$(sed -n 's/^commit=//p' packaging/certum/signed.lock)"
+          (cd dist && sha256sum -- *) > sums.txt
+          cat sums.txt
+          jq -n \
+            --arg commit "$GITHUB_SHA" \
+            --arg ref "$GITHUB_REF_NAME" \
+            --arg version "$version" \
+            --arg run_id "$GITHUB_RUN_ID" \
+            --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            --arg signed_set "$lock_commit" \
+            --arg macos "$MACOS_RESULT" \
+            --rawfile sums sums.txt \
+            '{commit: $commit, ref: $ref, version: $version, run_id: $run_id, run_url: $run_url,
+              signed_set: $signed_set, macos: $macos,
+              files: ($sums | split("\n") | map(select(length > 0) | split("  ") | {(.[1]): .[0]}) | add)}' \
+            > manifest.json
+          cat manifest.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: manifest
+          path: manifest.json
+          if-no-files-found: error

@@ -126,6 +126,13 @@ class ModernListRow(
         })
     }
 
+    init {
+        // Not from the row buttons: they keep their own clicks.
+        if (model != null) {
+            FileDrag.install({ dragFilesForRow(table, model, viewRow, editEntry) }, row.root, row.lblTitle, icon)
+        }
+    }
+
     val height: Int
         get() = row.height
 

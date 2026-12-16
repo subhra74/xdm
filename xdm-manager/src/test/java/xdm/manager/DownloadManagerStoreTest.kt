@@ -142,6 +142,18 @@ class DownloadManagerStoreTest {
         assertEquals(listOf(File(dir, "Show.en.vtt").absolutePath), hooks.finished, "the finished-download actions ran")
         assertFalse(dir.listFiles()!!.any { it.name.endsWith(".xdm-part") }, "no part file left")
         assertTrue(taskDB.getHttpTask(id)!!.savedFromText, "never downloaded, so marked: no Restart")
+        assertFalse(ui.events.any { it.startsWith("complete") || it.startsWith("notified") }, "saved text finishes quietly")
+    }
+
+    @Test
+    fun `text the app saved is listed as a finished entry`() {
+        val source = File(dir, "work/sub.en.srt").apply { parentFile.mkdirs(); writeText("1\n00:00:01,000 --> 00:00:02,000\nHi\n") }
+        val id = assertNotNull(dm.saveText(httpTask(60).copy(fileName = "Song.en.srt", maxPiece = 1), source))
+        val deadline = System.currentTimeMillis() + 5_000
+        while (store.getById(id)?.status != RecordStatus.FINISHED && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertEquals(RecordStatus.FINISHED, store.getById(id)?.status)
+        assertEquals(source.readText(), File(dir, "Song.en.srt").readText(), "written to the target folder")
+        assertFalse(ui.events.any { it.startsWith("complete") || it.startsWith("notified") }, "no dialog or notification")
     }
 
     @Test
@@ -221,8 +233,13 @@ class DownloadManagerStoreTest {
         override fun moveProgress(id: Long, phase: MovePhase, progress: Int) {}
         override fun downloadFailed(id: Long, error: DownloadError) {}
         override fun spaceWarning(folder: String, needed: Long, free: Long, isTempFolder: Boolean) {}
-        override fun downloadCompleteDialog(id: Long, folder: String, fileName: String, fileSize: Long) {}
-        override fun downloadCompleteNotification(folder: String, fileName: String) {}
+        override fun downloadCompleteDialog(id: Long, folder: String, fileName: String, fileSize: Long) {
+            events.add("complete $id")
+        }
+
+        override fun downloadCompleteNotification(folder: String, fileName: String) {
+            events.add("notified $fileName")
+        }
     }
 
     private class RecordingHooks : PlatformHooks {

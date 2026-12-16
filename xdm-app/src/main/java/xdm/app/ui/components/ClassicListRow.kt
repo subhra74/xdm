@@ -44,6 +44,9 @@ class ClassicListRow(
     private val editRow: Int
         get() = if (editEntry != null && table.isEditing) table.editingRow else -1
 
+    /** Row pressed inside a multi-row selection, narrowed to on release unless the press became a drag. */
+    private var pendingCollapse = -1
+
     init {
         model?.addTableModelListener { e: TableModelEvent ->
             val r = e.firstRow
@@ -66,7 +69,14 @@ class ClassicListRow(
                 }
                 if (!SwingUtilities.isLeftMouseButton(e)) return
                 val toggle = (e.modifiersEx and shortcut) != 0
-                table.changeSelection(vr, 0, toggle, e.isShiftDown)
+                pendingCollapse = -1
+                if (!toggle && !e.isShiftDown && table.isRowSelected(vr) && table.selectedRowCount > 1) {
+                    // A press on a selected row may start dragging the whole selection; narrow it to this
+                    // row on release instead, as a file manager does. A drag swallows the release.
+                    pendingCollapse = vr
+                } else {
+                    table.changeSelection(vr, 0, toggle, e.isShiftDown)
+                }
                 if (e.clickCount == 2 && !toggle && !e.isShiftDown) {
                     editEntry?.let { onOpen?.invoke(it) }
                 }
@@ -76,6 +86,10 @@ class ClassicListRow(
             override fun mouseReleased(e: MouseEvent) {
                 val vr = editRow
                 if (vr != -1 && e.isPopupTrigger) showContextMenu(e, vr)
+                if (pendingCollapse != -1 && pendingCollapse == vr && !FileDrag.active) {
+                    table.changeSelection(vr, 0, false, false)
+                }
+                pendingCollapse = -1
             }
 
             override fun mouseEntered(e: MouseEvent) {
@@ -87,6 +101,12 @@ class ClassicListRow(
                 if (wash.getMousePosition(true) == null) setHovered(false)
             }
         })
+    }
+
+    init {
+        if (model != null) {
+            FileDrag.install({ dragFilesForRow(table, model, editRow, editEntry) }, wash)
+        }
     }
 
     private fun showContextMenu(e: MouseEvent, vr: Int) {

@@ -11,8 +11,6 @@ there for the next person with the same question. You can also contact me over e
 XDM is free and open source, and it stays that way. No ads, no paid tiers, no donations needed.
 If XDM saves you time, here are a few small things that really help keep it going.
 
-Contact me: [xdm.dev@proton.me](mailto:xdm.dev@proton.me)
-
 ## ⭐ Star XDM on GitHub
 
 This helps the most. Click **Star** at the top of the [XDM repository](https://github.com/subhra74/xdm).
@@ -33,7 +31,6 @@ Your honest take is worth more than a polished one: what you download with it, w
 
 A good place to start is [r/software](https://www.reddit.com/r/software/). Other communities where XDM fits:
 
-- [r/foss](https://www.reddit.com/r/coolgithubprojects/): interesting projects hosted on GitHub
 - [r/foss](https://www.reddit.com/r/foss/): free and open source software
 - [r/coolgithubprojects](https://www.reddit.com/r/coolgithubprojects/): interesting projects hosted on GitHub
 - [r/DataHoarder](https://www.reddit.com/r/DataHoarder/): people who download and keep a lot of files

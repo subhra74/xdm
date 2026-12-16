@@ -12,6 +12,7 @@ import kotlinx.serialization.json.longOrNull
 import xdm.app.AppContext
 import xdm.app.PostDownloadCommand
 import xdm.core.util.Logger
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -84,7 +85,21 @@ data class YtInfo(
     val duration: Double?,
     val isLive: Boolean,
     val formats: List<YtFormat>,
+    /** Uploaded subtitles first, then automatic ones, each in yt-dlp's order. */
+    val subtitles: List<YtSubtitle> = emptyList(),
+    /** This read as yt-dlp wrote it (`-J`), kept on disk when asked for: a subtitle is saved from it. */
+    val rawFile: File? = null,
 )
+
+/**
+ * A subtitle yt-dlp lists for a video: [key] is its language key as yt-dlp names it (`en`, `en-orig`,
+ * `pt-BR`), [name] the site's name for it (`English (Original)`), [auto] made by the site from speech,
+ * [exts] the formats offered (`vtt`, `srt`, `json3`, ...).
+ */
+data class YtSubtitle(val key: String, val name: String?, val auto: Boolean, val exts: List<String>) {
+    /** An automatic subtitle in the video's own language (`-orig`), not a machine translation. */
+    val original: Boolean get() = auto && key.endsWith("-orig")
+}
 
 /**
  * One entry of a playlist read with `--flat-playlist`: only what the list itself says, no formats.
@@ -183,17 +198,108 @@ object YtDlp {
      */
     fun resolve(
         pageUrl: String, cancelled: AtomicBoolean, formatIds: List<String> = emptyList(),
-        processRef: AtomicReference<Process?> = AtomicReference(), playlistFirst: Boolean = true,
-    ): YtInfo = parse(runYtDlp(pageUrl, cancelled, processRef, formatIds, flat = false), playlistFirst)
+        processRef: AtomicReference<Process?> = AtomicReference(), playlistFirst: Boolean = true, spool: File? = null,
+    ): YtInfo {
+        val body = runYtDlp(pageUrl, cancelled, processRef, formatIds, flat = false)
+        return parse(body, playlistFirst).withRaw(body, spool)
+    }
 
     /**
      * Reads [pageUrl] as a playlist or as one video: one yt-dlp run with `--flat-playlist`, which
      * lists a playlist without looking its entries up and reads a single video in full.
      */
-    fun probe(pageUrl: String, cancelled: AtomicBoolean, processRef: AtomicReference<Process?> = AtomicReference()): YtProbe {
+    fun probe(
+        pageUrl: String, cancelled: AtomicBoolean, processRef: AtomicReference<Process?> = AtomicReference(), spool: File? = null,
+    ): YtProbe {
         val body = runYtDlp(pageUrl, cancelled, processRef, emptyList(), flat = true)
-        return parsePlaylist(body)?.let { YtProbe.Playlist(it) } ?: YtProbe.Video(parse(body))
+        return parsePlaylist(body)?.let { YtProbe.Playlist(it) } ?: YtProbe.Video(parse(body).withRaw(body, spool))
     }
+
+    /** Writes [body] to [spool] for [YtInfo.rawFile], when it is a video's read; a failed write only loses the subtitles. */
+    private fun YtInfo.withRaw(body: String, spool: File?): YtInfo {
+        if (spool == null || subtitles.isEmpty()) return this
+        return try {
+            spool.parentFile?.mkdirs()
+            spool.writeText(body)
+            copy(rawFile = spool)
+        } catch (e: Exception) {
+            Logger.error("ytdlp", "Couldn't keep the read in $spool", e)
+            this
+        }
+    }
+
+    /**
+     * Saves one subtitle with yt-dlp into [outDir] (empty, its own): from the stored read [infoJson]
+     * when there is one (no new page read; its links may have expired), then once from [pageUrl] if
+     * that gives nothing. Returns the file yt-dlp wrote. Blocking; [cancelled] stops it.
+     */
+    fun saveSubtitle(
+        infoJson: File?, pageUrl: String, key: String, auto: Boolean, format: String, outDir: File,
+        cancelled: AtomicBoolean, processRef: AtomicReference<Process?> = AtomicReference(),
+    ): File {
+        val ytDlp = ExternalTools.find(ExternalTool.YT_DLP) ?: throw YtDlpException("yt-dlp not found")
+        val deno = ExternalTools.find(ExternalTool.DENO)?.takeIf { it.origin != ToolOrigin.SYSTEM }?.path
+        val extra = AppContext.config.ytDlpExtraArgs
+        // The stored read first, then the page: null stands for the page.
+        val sources: List<File?> = listOfNotNull(infoJson?.takeIf { it.isFile }) + listOf(null)
+        var failure: YtDlpException? = null
+        for (info in sources) {
+            if (cancelled.get()) throw YtDlpException("cancelled")
+            outDir.listFiles()?.forEach { it.deleteRecursively() }
+            val cmd = subtitleCommand(ytDlp.path, deno, extra, info, pageUrl, key, auto, format, outDir)
+            Logger.info("ytdlp", "Saving subtitle $key${if (auto) " (auto)" else ""} ${if (info != null) "from the stored read" else "from the page"}")
+            val lock = ToolInstaller.inUse.readLock()
+            lock.lock()
+            try {
+                run(cmd, cancelled, processRef, TIMEOUT_MS)
+                subtitleFile(outDir)?.let { return it }
+                failure = YtDlpException("yt-dlp saved no subtitle $key")
+            } catch (e: YtDlpException) {
+                if (cancelled.get()) throw e
+                failure = e
+            } finally {
+                lock.unlock()
+            }
+        }
+        throw failure ?: YtDlpException("yt-dlp saved no subtitle $key")
+    }
+
+    /** The one file a subtitle run wrote, ignoring yt-dlp's leftovers (`.part`, `.ytdl`). */
+    internal fun subtitleFile(outDir: File): File? = outDir.listFiles()
+        ?.filter { it.isFile && it.length() > 0 && !it.name.endsWith(".part") && !it.name.endsWith(".ytdl") }
+        ?.maxByOrNull { it.length() }
+
+    /**
+     * yt-dlp writing one subtitle and nothing else: [key] matched exactly (`--sub-langs` takes regular
+     * expressions), [auto] picks the automatic list, [format] the wanted formats (`srt/vtt/best`). From
+     * [infoJson] (`--load-info-json`) when given, otherwise from [pageUrl].
+     */
+    fun subtitleCommand(
+        ytDlp: String, deno: String?, extraArgs: String, infoJson: File?, pageUrl: String, key: String, auto: Boolean,
+        format: String, outDir: File,
+    ): List<String> {
+        val cmd = arrayListOf(ytDlp, "--ignore-config", "--no-progress", "--no-playlist")
+        deno?.let { cmd.add("--js-runtimes"); cmd.add("deno:$it") }
+        cmd.add("--skip-download")
+        if (auto) cmd.addAll(listOf("--write-auto-subs", "--no-write-subs")) else cmd.addAll(listOf("--write-subs", "--no-write-auto-subs"))
+        cmd.addAll(listOf("--sub-langs", subLangPattern(key), "--sub-format", format))
+        cmd.addAll(listOf("-P", outDir.absolutePath, "-o", "sub.%(ext)s"))
+        cmd.addAll(PostDownloadCommand.tokenize(extraArgs))
+        if (infoJson != null) {
+            cmd.add("--load-info-json"); cmd.add(infoJson.absolutePath)
+        } else {
+            cmd.add("--")
+            cmd.add(pageUrl)
+        }
+        return cmd
+    }
+
+    /** [key] as a `--sub-langs` pattern matching only itself (and never `all` or a `-` exclusion). */
+    internal fun subLangPattern(key: String): String = buildString {
+        key.forEach { if (it in SUB_LANG_SPECIAL) append('\\'); append(it) }
+    }.let { if (it == "all") "[a]ll" else it }
+
+    private const val SUB_LANG_SPECIAL = "\\.^$*+?()[]{}|-,"
 
     private fun runYtDlp(
         pageUrl: String, cancelled: AtomicBoolean, processRef: AtomicReference<Process?>, formatIds: List<String>, flat: Boolean,
@@ -272,6 +378,7 @@ object YtDlp {
             // supported: they have no fixed length to download in pieces.
             isLive = o.bool("is_live") == true || o.str("live_status") in LIVE,
             formats = formats,
+            subtitles = subtitles(o["subtitles"], auto = false) + subtitles(o["automatic_captions"], auto = true),
         )
     }
 
@@ -308,6 +415,18 @@ object YtDlp {
             webpageUrl = root.str("webpage_url") ?: root.str("original_url") ?: "",
             entries = entries,
         )
+    }
+
+    /** `subtitles` / `automatic_captions`: language key to its formats. Live chat replays are not subtitles. */
+    private fun subtitles(e: kotlinx.serialization.json.JsonElement?, auto: Boolean): List<YtSubtitle> {
+        val map = e as? JsonObject ?: return emptyList()
+        return map.mapNotNull { (key, value) ->
+            if (key == "live_chat" || key.isBlank()) return@mapNotNull null
+            val formats = (value as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+            val exts = formats.mapNotNull { it.str("ext") }.distinct()
+            if (exts.isEmpty()) return@mapNotNull null
+            YtSubtitle(key, formats.firstNotNullOfOrNull { it.str("name") }, auto, exts)
+        }
     }
 
     private val RESTRICTED = setOf("subscriber_only", "premium_only", "needs_auth")

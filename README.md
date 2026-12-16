@@ -5,7 +5,7 @@
 <h1 align="center">Xtreme Download Manager</h1>
 
 <p align="center">
-  <b>Fast, resumable downloads, torrents and one-click video grabbing — right from your browser.</b>
+  <b>Fast, resumable downloads, torrents and one-click video grabbing - right from your browser.</b>
 </p>
 
 <p align="center">
@@ -13,6 +13,13 @@
   <a href="https://github.com/subhra74/xdm/releases/latest"><img src="https://img.shields.io/github/v/release/subhra74/xdm?style=flat-square" alt="Latest release"/></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue?style=flat-square" alt="Platforms"/>
   <img src="https://img.shields.io/badge/status-active%20development-brightgreen?style=flat-square" alt="Active development"/>
+</p>
+
+<p align="center">
+  <a href="https://trendshift.io/repositories/1836?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-1836"><img src="https://trendshift.io/api/badge/repositories/1836" alt="GitHub Trending #1 Repository Of The Day" width="250" height="55"/></a>
+  <a href="https://trendshift.io/repositories/1836?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-1836"><img src="https://trendshift.io/api/badge/trendshift/repositories/1836/daily?language=C%23" alt="#4 C# Repository Of The Day on Trendshift" width="250" height="55"/></a>
+  <a href="https://trendshift.io/repositories/1836?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-1836"><img src="https://trendshift.io/api/badge/trendshift/repositories/1836/daily?language=Kotlin" alt="#11 Kotlin Repository Of The Day on Trendshift" width="250" height="55"/></a>
+  <a href="https://trendshift.io/repositories/1836?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-1836"><img src="https://trendshift.io/api/badge/trendshift/repositories/1836/weekly?language=Kotlin" alt="#19 Kotlin Repository Of The Week on Trendshift" width="250" height="55"/></a>
 </p>
 
 <p align="center">
@@ -214,6 +221,8 @@ Uninstalling keeps your settings and download list. To remove them too, delete t
 ## 🔏 Code signing policy
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Windows releases are also signed with a [Certum Open Source Code Signing](https://shop.certum.eu/open-source-code-signing-on-simplysign.html)
+certificate issued to the project's developer by [Certum](https://www.certum.eu/en/).
 Who builds, reviews and approves signed releases: see the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## 🔒 Privacy

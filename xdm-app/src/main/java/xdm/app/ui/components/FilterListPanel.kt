@@ -268,7 +268,7 @@ class FilterListPanel(
     private fun feedbackLink(): JComponent {
         var hovered = false
         val label = JLabel(text("SIDEBAR_FEEDBACK"), SwingConstants.CENTER).apply {
-            font = font.deriveFont(Font.BOLD, font.size2D - 1f)
+            font = font.deriveFont(Font.PLAIN, font.size2D - 1f)
             foreground = AppTheme.accent
         }
         val card = object : JPanel(BorderLayout()) {

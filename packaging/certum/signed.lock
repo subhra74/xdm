@@ -1,0 +1,13 @@
+# The signed Windows natives the Certum build uses (.github/workflows/binaries-certum.yml).
+#
+# repo:       the private repo holding them, laid out as windows-<arch>/<file name>
+# commit:     the commit of it to build with; bump it after pushing newly signed files there
+# thumbprint: SHA-1 thumbprint of the certificate they must be signed with (Certum Open Source Code Signing,
+#             CN=Open Source Developer Subhra Das Gupta, valid until 2027-12-14); change it on renewal
+#
+# build-bundle.ps1 -SignedDir uses a file only when it is signed with that certificate and has the same code
+# as the file the CI build made; otherwise the build fails and uploads the unsigned files to sign.
+# Plain key=value, no quoting.
+repo=subhra74/xdm-signed-binaries
+commit=44719dab8815ce776526944c9ca754a9e268a13c
+thumbprint=325CEB289804077D92488EFEA9BC995455531BEC

@@ -60,6 +60,7 @@ class ConfigSnapshot private constructor(private val values: List<Any?>) {
             Prop(IAppConfig::useProxy), Prop(IAppConfig::socksProxy), Prop(IAppConfig::proxyHost),
             Prop(IAppConfig::proxyPort), Prop(IAppConfig::proxyUser), Prop(IAppConfig::proxyPass),
             Prop(IAppConfig::haltAfterDownload), Prop(IAppConfig::keepAwake), Prop(IAppConfig::runOnStartup),
+            Prop(IAppConfig::showAutoStartNotice),
             Prop(IAppConfig::customCommand), Prop(IAppConfig::virusScannerPath), Prop(IAppConfig::virusScannerArgs),
             Prop(IAppConfig::ignoreCertErrors), Prop(IAppConfig::readTimeoutSeconds),
             Prop(IAppConfig::skipDuplicateManifests), Prop(IAppConfig::detectSubtitles),
