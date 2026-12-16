@@ -87,7 +87,7 @@ jobs:
         run: |
           $repo = (Get-Content packaging\certum\signed.lock | Where-Object { $_ -match '^repo=' }) -replace '^repo=', ''
           gh release download "msi-$env:RUN_ID" --repo $repo --dir signed --pattern 'xdm-*.msi' --pattern manifest.json
-          if ($LASTEXITCODE -ne 0) { throw "no release msi-$env:RUN_ID in $repo: run packaging/certum/sign-msi.sh --upload" }
+          if ($LASTEXITCODE -ne 0) { throw "no release msi-$env:RUN_ID in ${repo}: run packaging/certum/sign-msi.sh --upload" }
 
       - name: Check the signed MSIs
         id: check
