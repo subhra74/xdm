@@ -16,6 +16,13 @@
 </p>
 
 <p align="center">
+  <a href="https://trendshift.io/repositories/1836?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-1836"><img src="https://trendshift.io/api/badge/repositories/1836" alt="GitHub Trending #1 Repository Of The Day" width="250" height="55"/></a>
+  <a href="https://trendshift.io/repositories/1836?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-1836"><img src="https://trendshift.io/api/badge/trendshift/repositories/1836/daily?language=C%23" alt="#4 C# Repository Of The Day on Trendshift" width="250" height="55"/></a>
+  <a href="https://trendshift.io/repositories/1836?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-1836"><img src="https://trendshift.io/api/badge/trendshift/repositories/1836/daily?language=Kotlin" alt="#11 Kotlin Repository Of The Day on Trendshift" width="250" height="55"/></a>
+  <a href="https://trendshift.io/repositories/1836?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-1836"><img src="https://trendshift.io/api/badge/trendshift/repositories/1836/weekly?language=Kotlin" alt="#19 Kotlin Repository Of The Week on Trendshift" width="250" height="55"/></a>
+</p>
+
+<p align="center">
   <a href="https://xtremedownloadmanager.com/">Homepage</a> ·
   <a href="https://xtremedownloadmanager.com/#downloads">Download</a> ·
   <a href="#-features">Features</a> ·
