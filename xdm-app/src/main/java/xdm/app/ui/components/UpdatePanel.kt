@@ -18,7 +18,6 @@ import javax.swing.SwingWorker
 class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_UPDATE_DISMISS") {
 
     private var update: UpdateInfo? = null
-    private var installer: File? = null
 
     init {
         actionButton.addActionListener { update?.let(::startUpdate) }
@@ -30,7 +29,6 @@ class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_U
 
     fun showUpdate(info: UpdateInfo) {
         update = info
-        installer = null
         badgeLabel.isVisible = info.isPreRelease
         messageLabel.text = String.format(
             text(if (info.isPreRelease) "UPDATE_AVAILABLE_PRE_RELEASE" else "UPDATE_AVAILABLE"), info.latestVersion
@@ -46,10 +44,6 @@ class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_U
             openInDefaultBrowser(info.downloadUrl)
             return
         }
-        installer?.let {
-            openInstaller(info, it)
-            return
-        }
         actionButton.text = text("UPDATE_DOWNLOADING")
         actionButton.isEnabled = false
         object : SwingWorker<File, Unit>() {
@@ -57,9 +51,7 @@ class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_U
 
             override fun done() {
                 try {
-                    val file = get()
-                    installer = file
-                    openInstaller(info, file)
+                    openInstaller(info, get())
                 } catch (e: ExecutionException) {
                     failed(info, e.cause ?: e)
                 }
@@ -86,7 +78,6 @@ class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_U
                     messageLabel.text = text(if (installed) "UPDATE_INSTALLED" else "UPDATE_INSTALLER_OPENED")
                     actionButton.text = updateActionText(info)
                     actionButton.isEnabled = !installed
-                    installer = null
                 } catch (e: ExecutionException) {
                     failed(info, e.cause ?: e)
                 }
@@ -96,7 +87,6 @@ class UpdatePanel : BannerPanel(RemixIcon.INSTALL_FILL, "BTN_UPDATE_NOW", "BTN_U
 
     private fun failed(info: UpdateInfo, cause: Throwable) {
         Logger.error("UPDATE", "In-app update failed", cause)
-        installer = null
         messageLabel.text = text("UPDATE_FAILED")
         actionButton.text = updateActionText(info)
         actionButton.isEnabled = true

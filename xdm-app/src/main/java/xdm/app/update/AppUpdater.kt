@@ -20,12 +20,14 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.URI
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.HexFormat
 import java.util.concurrent.TimeUnit
 
-internal enum class InstallerFormat(val extension: String) { MSI("msi"), DMG("dmg"), DEB("deb"), RPM("rpm") }
+internal enum class InstallerFormat { MSI, DMG, DEB, RPM }
 
 internal object AppUpdater {
     private const val RELEASE_DOWNLOADS = "https://github.com/subhra74/xdm/releases/download"
@@ -91,6 +93,10 @@ internal object AppUpdater {
     fun download(asset: ReleaseAsset): File {
         val directory = Files.createDirectories(AppDirs.root.toPath().resolve("update"))
         val installer = directory.resolve("xdm-update.${asset.name.substringAfterLast('.')}")
+        if (isVerifiedInstaller(installer, asset)) {
+            markInstaller(installer, asset)
+            return installer.toFile()
+        }
         val config = AppContext.config
         val client = HttpClientImpl(
             1, config.toProxy(), readTimeoutSeconds = 30,
@@ -107,9 +113,7 @@ internal object AppUpdater {
                         copyVerified(response.inputStream, output, asset.size, requireNotNull(asset.sha256))
                     }
                 }
-                if (detectOS() != OS.Linux && !OriginMarker.mark(partial.toFile(), DownloadSource(asset.url, null))) {
-                    throw IOException("Could not mark the installer as downloaded from the internet")
-                }
+                markInstaller(partial, asset)
                 Files.move(partial, installer, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 return installer.toFile()
             } finally {
@@ -117,6 +121,23 @@ internal object AppUpdater {
             }
         } finally {
             client.close()
+        }
+    }
+
+    /** A declined system prompt can leave a complete installer for the next attempt. */
+    internal fun isVerifiedInstaller(path: Path, asset: ReleaseAsset): Boolean {
+        val hash = asset.sha256 ?: return false
+        if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) return false
+        return runCatching {
+            Files.newInputStream(path, NOFOLLOW_LINKS).use {
+                copyVerified(it, OutputStream.nullOutputStream(), asset.size, hash)
+            }
+        }.isSuccess
+    }
+
+    private fun markInstaller(path: Path, asset: ReleaseAsset) {
+        if (detectOS() != OS.Linux && !OriginMarker.mark(path.toFile(), DownloadSource(asset.url, null))) {
+            throw IOException("Could not mark the installer as downloaded from the internet")
         }
     }
 

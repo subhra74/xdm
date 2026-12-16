@@ -7,10 +7,13 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
 import xdm.app.ytdlp.Arch
 import xdm.app.ytdlp.ReleaseAsset
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
 
 class AppUpdaterTest {
     private val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
@@ -90,5 +93,20 @@ class AppUpdaterTest {
                 AppUpdater.copyVerified(input.byteInputStream(), ByteArrayOutputStream(), size, hash)
             }
         }
+    }
+
+    @Test
+    fun reusesAnInstallerOnlyWhileItMatchesTheRelease(@TempDir stage: Path) {
+        val installer = stage.resolve("xdm-update.deb")
+        val releaseAsset = asset("xdm-app_9.0.13_amd64.deb")
+        assertFalse(AppUpdater.isVerifiedInstaller(installer, releaseAsset))
+
+        Files.write(installer, payload)
+        assertTrue(AppUpdater.isVerifiedInstaller(installer, releaseAsset))
+        assertFalse(AppUpdater.isVerifiedInstaller(installer, releaseAsset.copy(size = 4)))
+        assertFalse(AppUpdater.isVerifiedInstaller(installer, releaseAsset.copy(sha256 = null)))
+
+        Files.writeString(installer, "xyz")
+        assertFalse(AppUpdater.isVerifiedInstaller(installer, releaseAsset))
     }
 }
