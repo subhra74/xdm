@@ -49,6 +49,14 @@
 .PARAMETER AnyJdk
   Build with a JDK other than the Liberica build pinned in packaging\jdk.properties. The AppCDS class list
   then doesn't match the runtime: local experiments only.
+.PARAMETER SignedDir
+  A folder of Authenticode-signed copies of the app image's own native files (the launcher, the torrent
+  library, Conscrypt), laid out as <SignedDir>\windows-<arch>\<file name>. Every unsigned DLL/EXE outside
+  runtime\ is replaced by its signed copy when that copy is signed by -SignedThumbprint and has the same code
+  as the file this build made (its hash without the signature). A missing or different copy fails the build;
+  the unsigned files are left in <dist>\to-sign\windows-<arch>\ for signing. Needs -SignedThumbprint.
+.PARAMETER SignedThumbprint
+  The SHA-1 thumbprint of the certificate -SignedDir's files must be signed with.
 #>
 [CmdletBinding()]
 param(
@@ -62,10 +70,22 @@ param(
   [switch]$AnyJdk,
   [switch]$NoTorrent,
   [switch]$TorrentLocal,
-  [string]$TorrentBuildOut = 'E:\xdm-torrent\out'
+  [string]$TorrentBuildOut = 'E:\xdm-torrent\out',
+  [string]$SignedDir,
+  [string]$SignedThumbprint
 )
 
 $ErrorActionPreference = 'Stop'
+# -SignedDir is checked before anything is built, so a wrong path or thumbprint fails at once.
+if ($SignedDir) {
+  if (-not $SignedThumbprint) { throw '-SignedDir needs -SignedThumbprint' }
+  $SignedThumbprint = ($SignedThumbprint -replace '[\s:]', '').ToUpperInvariant()
+  if ($SignedThumbprint -notmatch '^[0-9A-F]{40}$') { throw "-SignedThumbprint is not a SHA-1 thumbprint: $SignedThumbprint" }
+  if (-not (Test-Path -LiteralPath $SignedDir -PathType Container)) { throw "-SignedDir $SignedDir is not a folder" }
+  $SignedDir = (Resolve-Path -LiteralPath $SignedDir).Path
+} elseif ($SignedThumbprint) {
+  throw '-SignedThumbprint without -SignedDir'
+}
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $ProjectRoot
 
@@ -687,6 +707,61 @@ Write-Host ">> launcher config ($Cfg):"
 Get-Content $Cfg | ForEach-Object { Write-Host "   $_" }
 Write-Host ">> ZGC launcher config ($ZgcCfg), collector and archive lines:"
 Get-Content $ZgcCfg | Where-Object { $_ -cmatch 'ZGC|-XX:[+-]?Z|GCThreads|SharedArchiveFile' } | ForEach-Object { Write-Host "   $_" }
+
+# ---- Signed copies of the app image's own natives (-SignedDir) ---------------------------------
+# The runtime's files carry the JDK vendor's signature (above); the launcher, the torrent library and
+# Conscrypt are signed outside this build and kept in -SignedDir. A signed copy replaces the file this build
+# made only when it is signed by -SignedThumbprint and its code (the hash without the signature) is the same,
+# so what ships is exactly what was built here. Nothing below changes these files: the MSI takes them as is.
+if ($SignedDir) {
+  $imageRoot = (Resolve-Path $ImageDir).Path.TrimEnd('\')
+  $runtimePrefix = Join-Path $imageRoot 'runtime\'
+  $own = @(Get-ChildItem $imageRoot -Recurse -File | Where-Object {
+    $_.Extension -in '.dll', '.exe' -and -not $_.FullName.StartsWith($runtimePrefix, [StringComparison]::OrdinalIgnoreCase)
+  })
+  $toSign = Join-Path $DestDir "to-sign\windows-$Arch"
+  Remove-Item (Join-Path $DestDir 'to-sign') -Recurse -Force -ErrorAction SilentlyContinue
+  $problems = @()
+  $signedCount = 0
+  foreach ($f in $own) {
+    $rel = $f.FullName.Substring($imageRoot.Length + 1)
+    if ((Get-AuthenticodeSignature $f.FullName).Status -eq 'Valid') { Write-Host ">> signed: $rel already signed"; continue }
+    $copy = Join-Path $SignedDir "windows-$Arch\$($f.Name)"
+    $problem = $null
+    if (-not (Test-Path -LiteralPath $copy)) {
+      $problem = "no signed copy ($copy)"
+    } else {
+      $sig = Get-AuthenticodeSignature $copy
+      if ($sig.Status -ne 'Valid') {
+        $problem = "the signed copy's signature is $($sig.Status)"
+      } elseif ($sig.SignerCertificate.Thumbprint -ne $SignedThumbprint) {
+        $problem = "the signed copy is signed by $($sig.SignerCertificate.Subject) ($($sig.SignerCertificate.Thumbprint))"
+      } elseif ((Get-PeCodeHash $copy) -ne (Get-PeCodeHash $f.FullName)) {
+        $problem = 'the signed copy has different code (sign this build''s file)'
+      }
+    }
+    if ($problem) {
+      New-Item -ItemType Directory -Force -Path $toSign | Out-Null
+      Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $toSign $f.Name) -Force
+      Set-ItemProperty (Join-Path $toSign $f.Name) IsReadOnly $false
+      $problems += "$rel`: $problem"
+      continue
+    }
+    $readOnly = $f.IsReadOnly
+    if ($readOnly) { Set-ItemProperty $f.FullName IsReadOnly $false }
+    Copy-Item -LiteralPath $copy -Destination $f.FullName -Force
+    if ($readOnly) { Set-ItemProperty $f.FullName IsReadOnly $true }
+    $signedCount++
+    Write-Host ">> signed: $rel <- $copy"
+  }
+  if ($problems) {
+    $problems | ForEach-Object { Write-Host "!! $_" }
+    throw "$($problems.Count) file(s) need signing; this build's unsigned copies are in $toSign"
+  }
+  $unsigned = @($own | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' })
+  if ($unsigned) { throw "still unsigned after -SignedDir: $(($unsigned | ForEach-Object Name) -join ', ')" }
+  Write-Host ">> signed: $signedCount file(s) replaced with signed copies; all $($own.Count) DLLs/EXEs outside runtime\ signed"
+}
 
 # ---- MSI (PACKAGING.md sect. 5) -----------------------------------------------------
 if ($Type -eq 'msi') {
