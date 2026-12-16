@@ -18,7 +18,7 @@ on:
         type: string
         required: true
       tag:
-        description: Release tag (empty = v<app version>, plus -pre.<run number> for a pre-release)
+        description: Release tag (empty = <app version> without a "v", plus -pre.<run number> for a pre-release)
         type: string
         default: ''
       prerelease:
@@ -204,8 +204,8 @@ jobs:
           [[ -n "$COMMIT" && -n "$VERSION" ]] || { echo "no commit or version from the check job"; exit 1; }
           pre="$INPUT_PRERELEASE"
           if [[ -n "$INPUT_TAG" ]]; then tag="$INPUT_TAG"
-          elif [[ "$pre" == true ]]; then tag="v$VERSION-pre.$RUN_NUMBER"
-          else tag="v$VERSION"; fi
+          elif [[ "$pre" == true ]]; then tag="$VERSION-pre.$RUN_NUMBER"
+          else tag="$VERSION"; fi
           existing=""
           if gh release view "$tag" >/dev/null 2>&1; then
             [[ "$(gh release view "$tag" --json isDraft -q .isDraft)" == true ]] || { echo "release $tag is already published"; exit 1; }

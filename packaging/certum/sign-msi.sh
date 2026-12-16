@@ -13,7 +13,7 @@
 # Options:
 #   --run <id>   the workflow run (default: the latest successful binaries-certum.yml run on master)
 #   --upload     upload the signed MSIs to the private repo's release msi-<run> and start certum-release.yml
-#   --pre        mark the release a pre-release, tagged v<version>-pre.<run number> (default tag: v<version>)
+#   --pre        mark the release a pre-release, tagged <version>-pre.<run number> (default tag: <version>, no "v")
 #   --tag <tag>  the tag to release under
 #   --publish    with --upload: publish the release instead of a draft
 #   --keep       keep build/certum-msi/<run> afterwards
@@ -67,7 +67,7 @@ VERSION="$(jq -r .version "$MANIFEST")"
 
 # ---- the tag: checked now, so a taken one fails before signing ----------------------------------
 if [[ -z "$TAG" ]]; then
-  $PRE && TAG="v$VERSION-pre.$run_number" || TAG="v$VERSION"
+  $PRE && TAG="$VERSION-pre.$run_number" || TAG="$VERSION"
 fi
 if gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
   [[ "$(gh release view "$TAG" --repo "$GH_REPO" --json isDraft -q .isDraft)" == true ]] ||
