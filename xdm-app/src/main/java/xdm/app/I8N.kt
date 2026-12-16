@@ -7,6 +7,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 import java.util.Properties
 import java.util.concurrent.ConcurrentHashMap
 
@@ -26,7 +27,19 @@ object I8N {
     /** The key each file sets to its language's name, as listed in Settings. */
     const val NAME_KEY = "LANGUAGE_NAME"
 
+    // Bundled file codes that are not BCP 47 language tags on their own.
+    private val localeTags = mapOf(
+        "sr_cyr" to "sr-Cyrl",
+        "sr_lat" to "sr-Latn",
+        "tw" to "zh-TW",
+        "np" to "ne",
+    )
+
     data class Language(val code: String, val name: String)
+
+    /** Active formatting locale for numbers and sizes, updated by [loadTexts]. */
+    val formatLocale: Locale
+        get() = Locale.getDefault(Locale.Category.FORMAT)
 
     @Volatile
     private var texts = Properties()
@@ -77,7 +90,14 @@ object I8N {
         }
         if (!found) Logger.error("I8N: no language file for $code, using English")
         texts = merged
+        Locale.setDefault(Locale.Category.FORMAT, localeFor(if (found) code else BASE))
         return found
+    }
+
+    private fun localeFor(code: String): Locale {
+        val tag = localeTags[code.lowercase(Locale.ROOT)] ?: code.replace('_', '-')
+        val locale = Locale.forLanguageTag(tag)
+        return if (locale.language.isEmpty()) Locale.ENGLISH else locale
     }
 
     /**

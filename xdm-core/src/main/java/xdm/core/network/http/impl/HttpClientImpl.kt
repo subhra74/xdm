@@ -239,10 +239,10 @@ class HttpClientImpl @JvmOverloads constructor(
         if (range != null) {
             val end = range.end ?: 0
             if (end <= 0) {
-                requestBuilder.addHeader("Range", String.format("bytes=%d-", range.start))
+                requestBuilder.addHeader("Range", "bytes=${range.start}-")
             } else {
                 requestBuilder.addHeader(
-                    "Range", String.format("bytes=%d-%d", range.start, range.end)
+                    "Range", "bytes=${range.start}-${range.end}"
                 )
             }
         }

@@ -12,6 +12,7 @@ import xdm.core.util.Logger
 import xdm.core.util.StringUtils
 import xdm.core.util.appendQuery
 import xdm.core.util.getQuery
+import java.util.Locale
 
 const val EXT_X_STREAM_INF = "#EXT-X-STREAM-INF:"
 const val AUDIO = "AUDIO"
@@ -215,7 +216,7 @@ object HlsParser {
                 }
                 Logger.info(
                     "XDM",
-                    "Playlist: ${mediaSegments.size} segments, ${"%.0f".format(totalDuration)} s" +
+                    "Playlist: ${mediaSegments.size} segments, ${"%.0f".format(Locale.ROOT, totalDuration)} s" +
                         (if (anyEncrypted) ", encrypted" else "") + (if (anyDiscontinuity) ", discontinuities" else "") +
                         (if (anyByteRange) ", byte ranges" else "")
                 )

@@ -4,11 +4,24 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import xdm.app.I8N
+import xdm.app.torrent.TorrentRowText
+import xdm.app.ui.screens.formatTorrentAvailability
+import xdm.app.ui.screens.formatTorrentRatio
+import xdm.app.ui.screens.settings.TorrentPanel
+import xdm.core.downloaders.DownloadStatusInfo.TorrentProgress
+import xdm.core.downloaders.DownloadType
+import xdm.core.downloaders.TorrentPhase
+import xdm.core.util.FormatHelper
+import xdm.manager.DbRecord
+import xdm.manager.RecordStatus
 import java.io.File
+import java.util.Locale
 import java.util.Properties
+import javax.swing.JSpinner
 
 /** Loading order, English fallback, the preview folder, and the Settings language list. */
 class I8NTest {
@@ -28,9 +41,17 @@ class I8NTest {
 
     private fun write(dir: File, name: String, text: String) = File(dir, name).apply { parentFile.mkdirs(); writeText(text) }
 
+    private lateinit var previousFormatLocale: Locale
+
+    @BeforeEach
+    fun saveLocale() {
+        previousFormatLocale = Locale.getDefault(Locale.Category.FORMAT)
+    }
+
     @AfterEach
     fun reset() {
-        I8N.loadTexts("en", files, null)
+        I8N.loadTexts(I8N.BASE, files, null)
+        Locale.setDefault(Locale.Category.FORMAT, previousFormatLocale)
     }
 
     @Test
@@ -117,5 +138,61 @@ class I8NTest {
     @Test
     fun missingIndexStillListsEnglish() {
         assertEquals(listOf(I8N.Language("en", "English")), I8N.languages(null, null))
+    }
+
+    @Test
+    fun croatianLanguageSetsFormatLocaleForSizesAndTorrentStats() {
+        Locale.setDefault(Locale.Category.FORMAT, Locale.US)
+        assertTrue(I8N.loadTexts("hr"))
+        assertTrue(FormatHelper.formatSize(1536.0).contains("1,5 KB"))
+
+        val seeding = DbRecord(
+            id = 1, size = 1536, downloaded = 1536, progress = 100, date = 0, fileName = "demo.iso",
+            eta = 0, speed = 0f, selected = false, status = RecordStatus.FINISHED, downloadType = DownloadType.Torrent,
+        ).apply {
+            seeding = true
+            torrent = TorrentProgress(
+                phase = TorrentPhase.Seeding, wanted = 1536, uploadSpeed = 1536, uploaded = 0,
+                ratio = 0.4f, peers = 1, seeds = 1, checkPermille = 0, seeding = true,
+            )
+        }
+        val row = TorrentRowText.infoLine(seeding)!!
+        assertTrue("1,5 KB" in row, "row size should use Croatian decimal separator: $row")
+        assertTrue("0,40" in row, "row ratio should use Croatian decimal separator: $row")
+        assertEquals("ratio 1,50", formatTorrentRatio(1.5f, "ratio %.2f"))
+        assertEquals("1,50", formatTorrentAvailability(1500))
+    }
+
+    @Test
+    fun croatianSeedRatioSpinnerDisplaysAndCommitsLocalizedDecimal() {
+        Locale.setDefault(Locale.Category.FORMAT, Locale.US)
+        assertTrue(I8N.loadTexts("hr"))
+        val spinner = TorrentPanel.ratioSpinner()
+        val editor = spinner.editor as JSpinner.NumberEditor
+
+        spinner.value = 1.5
+        assertEquals("1,5", editor.textField.text)
+
+        spinner.value = 1.0
+        editor.textField.text = "1,5"
+        spinner.commitEdit()
+        assertEquals(1.5, (spinner.value as Number).toDouble(), 1e-9)
+    }
+
+    @Test
+    fun groupedDecimalsFallbackToEnglishAndUngroupedPort() {
+        Locale.setDefault(Locale.Category.FORMAT, Locale.US)
+        assertTrue(I8N.loadTexts("hr"))
+        assertEquals("1.234,5", String.format("%,.1f", 1234.5))
+        val portEditor = TorrentPanel.portSpinner().editor as JSpinner.NumberEditor
+        assertEquals("51413", portEditor.textField.text)
+
+        assertTrue(I8N.loadTexts("en", files, null))
+        assertEquals("1,234.5", String.format("%,.1f", 1234.5))
+
+        assertTrue(I8N.loadTexts("hr"))
+        assertFalse(I8N.loadTexts("xx", files, null))
+        assertEquals("1,234.5", String.format("%,.1f", 1234.5))
+        assertEquals("1.5 KB", FormatHelper.formatSize(1536.0))
     }
 }
