@@ -1,0 +1,291 @@
+name: Release (Certum)
+
+# Makes the GitHub release from a "Binaries (Certum)" run (binaries-certum.yml) and the MSIs signed on the Mac.
+# Started by packaging/certum/sign-msi.sh --upload, which signs the run's two MSIs and uploads them, with the
+# run's manifest, to the release msi-<run id> of the private signed-natives repo (packaging/certum/signed.lock,
+# read with the XDM_SIGNED_TOKEN secret). Every other installer comes from the run as it was built.
+#
+# Before anything is released, the signed MSIs are checked on Windows: a valid signature by the certificate in
+# signed.lock with a timestamp, and the same files inside as the MSIs the run built (an MSI's signature can't be
+# stripped back to the original bytes, so both are unpacked and every file's hash compared). The release goes
+# on the run's commit, as a draft unless "publish" is ticked; a published release is never changed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The Binaries (Certum) run whose installers to release
+        type: string
+        required: true
+      tag:
+        description: Release tag (empty = v<app version>, plus -pre.<run number> for a pre-release)
+        type: string
+        default: ''
+      prerelease:
+        description: Mark the release a pre-release
+        type: boolean
+        default: false
+      publish:
+        description: Publish the release (otherwise a draft)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: certum-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      commit: ${{ steps.check.outputs.commit }}
+      version: ${{ steps.check.outputs.version }}
+      run_number: ${{ steps.run.outputs.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The run
+        id: run
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          if ($env:RUN_ID -notmatch '^\d+$') { throw "run_id is not a run id: $env:RUN_ID" }
+          $r = gh run view $env:RUN_ID --repo $env:GITHUB_REPOSITORY --json conclusion,workflowName,number,headSha | ConvertFrom-Json
+          if ($r.workflowName -ne 'Binaries (Certum)') { throw "run $env:RUN_ID is a $($r.workflowName) run" }
+          if ($r.conclusion -ne 'success') { throw "run $env:RUN_ID did not succeed ($($r.conclusion))" }
+          "run_number=$($r.number)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          "head=$($r.headSha)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: manifest
+          path: run
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: 'xdm-*.msi'
+          path: run
+          merge-multiple: true
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Signed MSIs from the private repo
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.XDM_SIGNED_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          $repo = (Get-Content packaging\certum\signed.lock | Where-Object { $_ -match '^repo=' }) -replace '^repo=', ''
+          gh release download "msi-$env:RUN_ID" --repo $repo --dir signed --pattern 'xdm-*.msi' --pattern manifest.json
+          if ($LASTEXITCODE -ne 0) { throw "no release msi-$env:RUN_ID in $repo: run packaging/certum/sign-msi.sh --upload" }
+
+      - name: Check the signed MSIs
+        id: check
+        shell: pwsh
+        run: |
+          $manifest = Get-Content run\manifest.json -Raw | ConvertFrom-Json
+          if ($manifest.run_id -ne '${{ inputs.run_id }}') { throw "the run's manifest is from run $($manifest.run_id)" }
+          if ($manifest.commit -ne '${{ steps.run.outputs.head }}') { throw "the manifest's commit isn't the run's" }
+          $theirs = Get-Content signed\manifest.json -Raw | ConvertFrom-Json
+          if ($theirs.run_id -ne $manifest.run_id -or $theirs.commit -ne $manifest.commit) { throw 'the signed MSIs come with another run''s manifest' }
+          $thumb = ((Get-Content packaging\certum\signed.lock | Where-Object { $_ -match '^thumbprint=' }) -replace '^thumbprint=', '').Trim().ToUpperInvariant()
+
+          # The files of an MSI, as relative path -> SHA-256 (an administrative install unpacks without installing).
+          function Get-MsiFiles([string]$Msi, [string]$Out) {
+            $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList '/a', "`"$Msi`"", '/qn', "TARGETDIR=`"$Out`""
+            if ($p.ExitCode -ne 0) { throw "msiexec /a $Msi failed: $($p.ExitCode)" }
+            $map = @{}
+            Get-ChildItem $Out -Recurse -File | Where-Object { $_.Extension -ne '.msi' } | ForEach-Object {
+              $map[$_.FullName.Substring($Out.Length + 1)] = (Get-FileHash -Algorithm SHA256 $_.FullName).Hash
+            }
+            $map
+          }
+
+          $unsigned = @(Get-ChildItem run\xdm-*.msi)
+          if ($unsigned.Count -ne 2) { throw "expected the run's two MSIs, found $($unsigned.Count)" }
+          foreach ($u in $unsigned) {
+            $want = $manifest.files.($u.Name)
+            if ((Get-FileHash -Algorithm SHA256 $u.FullName).Hash -ne $want) { throw "$($u.Name) doesn't match the run's manifest" }
+            $s = Get-Item "signed\$($u.Name)" -ErrorAction SilentlyContinue
+            if (-not $s) { throw "no signed $($u.Name) in msi-${{ inputs.run_id }}" }
+            $sig = Get-AuthenticodeSignature $s.FullName
+            if ($sig.Status -ne 'Valid') { throw "$($s.Name): signature $($sig.Status) ($($sig.StatusMessage))" }
+            if ($sig.SignerCertificate.Thumbprint -ne $thumb) { throw "$($s.Name) is signed by $($sig.SignerCertificate.Subject), not $thumb" }
+            if (-not $sig.TimeStamperCertificate) { throw "$($s.Name) has no timestamp" }
+            $a = Get-MsiFiles $u.FullName (Join-Path $env:RUNNER_TEMP "u-$($u.BaseName)")
+            $b = Get-MsiFiles $s.FullName (Join-Path $env:RUNNER_TEMP "s-$($u.BaseName)")
+            $diff = @(@($a.Keys) + @($b.Keys) | Sort-Object -Unique | Where-Object { $a[$_] -ne $b[$_] })
+            if ($diff.Count -gt 0) { throw "$($s.Name) holds other files than the run's MSI: $($diff -join ', ')" }
+            Write-Host "$($s.Name): signed by $(($sig.SignerCertificate.Subject -split ',')[0]), timestamped $($sig.TimeStamperCertificate.Subject -split ',' | Select-Object -First 1); same $($a.Count) files as the run's MSI"
+          }
+          "commit=$($manifest.commit)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+          "version=$($manifest.version)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: signed-msi
+          path: |
+            signed/xdm-*.msi
+          if-no-files-found: error
+
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+
+      # Every installer of the run except its unsigned MSIs, then the signed ones from the check job.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '*.*'
+          path: dist
+          merge-multiple: true
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: manifest
+          path: run
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Installers as built
+        run: |
+          rm -f dist/xdm-*.msi
+          shopt -s nullglob
+          for f in dist/*; do
+            name="${f##*/}"
+            want="$(jq -r --arg n "$name" '.files[$n] // empty' run/manifest.json)"
+            [[ -n "$want" ]] || { echo "$name isn't in the run's manifest"; exit 1; }
+            [[ "$(sha256sum "$f" | cut -d' ' -f1)" == "$want" ]] || { echo "$name doesn't match the run's manifest"; exit 1; }
+          done
+          ls -l dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-msi
+          path: dist
+
+      # XDM 8 from the Microsoft Store looks for xdmsetup-<v>.msi in the release for its update notice: a byte
+      # copy of the signed x64 MSI (as in binaries.yml).
+      - name: Copy x64 MSI for XDM 8 Store update notice
+        run: |
+          shopt -s nullglob
+          msi=(dist/xdm-*-x64.msi)
+          [[ ${#msi[@]} -eq 1 ]] || { echo "expected one x64 MSI, found ${#msi[@]}"; exit 1; }
+          v="${msi[0]##*/xdm-}"; v="${v%-x64.msi}"
+          cp "${msi[0]}" "dist/xdmsetup-$v.msi"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          INPUT_PUBLISH: ${{ inputs.publish }}
+          RUN_ID: ${{ inputs.run_id }}
+          RUN_NUMBER: ${{ needs.check.outputs.run_number }}
+          COMMIT: ${{ needs.check.outputs.commit }}
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          [[ -n "$COMMIT" && -n "$VERSION" ]] || { echo "no commit or version from the check job"; exit 1; }
+          pre="$INPUT_PRERELEASE"
+          if [[ -n "$INPUT_TAG" ]]; then tag="$INPUT_TAG"
+          elif [[ "$pre" == true ]]; then tag="v$VERSION-pre.$RUN_NUMBER"
+          else tag="v$VERSION"; fi
+          existing=""
+          if gh release view "$tag" >/dev/null 2>&1; then
+            [[ "$(gh release view "$tag" --json isDraft -q .isDraft)" == true ]] || { echo "release $tag is already published"; exit 1; }
+            existing=draft
+          fi
+          shopt -s nullglob
+          # Table order: Windows, Linux (Flatpak first), macOS. x64 before ARM in each format, except macOS: Apple
+          # Silicon first. xdmsetup-<v>.msi (the XDM 8 copy) ends the Windows rows.
+          files=()
+          for group in 'xdm-*.msi' 'xdmsetup-*.msi' '*.flatpak' '*.deb' '*.rpm' '*.pkg.tar.zst' '*.tar.gz' '*.dmg'; do
+            x64=(); arm=()
+            for f in dist/$group; do
+              if [[ "$f" == *arm64* || "$f" == *aarch64* ]]; then arm+=("$f"); else x64+=("$f"); fi
+            done
+            if [[ "$group" == '*.dmg' ]]; then files+=("${arm[@]}" "${x64[@]}"); else files+=("${x64[@]}" "${arm[@]}"); fi
+          done
+          ls -l "${files[@]}"
+          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          {
+            echo "## Downloads"
+            echo
+            echo "| Installer | Notes |"
+            echo "|---|---|"
+            for f in "${files[@]}"; do
+              name="${f##*/}"
+              case "$name" in *arm64*|*aarch64*) cpu=ARM; mac="Apple Silicon (M1 or later)" ;; *) cpu=x64; mac=Intel ;; esac
+              case "$name" in
+                xdmsetup-*.msi) note="Same as the x64 MSI; for XDM 8 (Microsoft Store) update notices" ;;
+                *.msi)        note="For Windows $cpu (Windows 10/11)" ;;
+                *.dmg)        note="For $mac mac" ;;
+                *.deb)        note="For Debian / Ubuntu / Linux Mint $cpu" ;;
+                *.rpm)        note="For Fedora / RHEL / openSUSE $cpu" ;;
+                *.pkg.tar.zst) note="For Arch Linux / Manjaro $cpu" ;;
+                *.tar.gz)     note="For any Linux $cpu (portable, no install)" ;;
+                *.flatpak)    note="For any Linux $cpu (Flatpak bundle; runtime installs from Flathub)" ;;
+                *)            note="" ;;
+              esac
+              echo "| [$name]($base/$name) | $note |"
+            done
+            echo
+            echo "<details><summary>Build and signing</summary>"
+            echo
+            echo "Built by [GitHub Actions run $RUN_ID]($run_url) from commit $COMMIT. The Windows launchers, torrent"
+            echo "library and Conscrypt are signed by Open Source Developer Subhra Das Gupta (Certum), and so are the MSIs,"
+            echo "signed after the build; this release's workflow checked that each signed MSI holds the same files as the"
+            echo "MSI the run built. SHA-256 as built:"
+            echo
+            echo "| MSI | SHA-256 before signing |"
+            echo "|---|---|"
+            for f in dist/xdm-*.msi; do
+              name="${f##*/}"
+              echo "| $name | \`$(jq -r --arg n "$name" '.files[$n]' run/manifest.json)\` |"
+            done
+            echo
+            echo "</details>"
+          } > downloads.md
+          cat downloads.md
+          if [[ -z "$existing" ]]; then
+            # Only the "Full Changelog" compare link from GitHub's generated notes, not the PR list.
+            changelog="$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$tag" -f target_commitish="$COMMIT" -q .body | grep '^\*\*Full Changelog\*\*' || true)"
+            { cat downloads.md; [[ -z "$changelog" ]] || printf "\n## What's Changed\n\n%s\n" "$changelog"; } > notes.md
+            flags=(--title "XDM ${tag#v}" --target "$COMMIT" --notes-file notes.md)
+            if [[ "$INPUT_PUBLISH" == true ]]; then
+              [[ "$pre" == true ]] && flags+=(--prerelease) || flags+=(--latest)
+            else
+              flags+=(--draft); [[ "$pre" == true ]] && flags+=(--prerelease)
+            fi
+            gh release create "$tag" "${flags[@]}" "${files[@]}"
+          else
+            # A draft made on the GitHub web page or by an earlier run: replace the files, put the table above the
+            # notes written there (replacing an older table).
+            gh release upload "$tag" --clobber "${files[@]}"
+            gh release view "$tag" --json body -q .body | sed '/^## Downloads$/,/^<\/details>$/d' > old.md
+            { cat downloads.md; echo; cat old.md; } > notes.md
+            gh release edit "$tag" --notes-file notes.md --target "$COMMIT"
+            if [[ "$INPUT_PUBLISH" == true ]]; then
+              edit=(--draft=false); [[ "$pre" == true ]] && edit+=(--prerelease) || edit+=(--latest)
+              gh release edit "$tag" "${edit[@]}"
+            fi
+          fi
+          echo "release: $(gh release view "$tag" --json url,isDraft -q '"\(.url) (draft: \(.isDraft))"')"
