@@ -60,6 +60,9 @@ interface IAppInstance {
 
     fun showAppWindow()
 
+    /** Opens the ordinary New Download dialog with a URL supplied by another application. */
+    fun showGuiDownload(request: GuiDownloadRequest)
+
     /**
      * Reports a failure that stops XDM from starting at all. Blocks until the user dismisses it,
      * because the caller exits right afterwards.
@@ -165,6 +168,7 @@ class AppInstance : IAppInstance {
 
     override fun run(args: Array<String>) {
         val minimized = args.contains(MINIMIZED_FLAG)
+        val guiDownload = GuiDownloadCli.parse(args)
         installMacHandlers()
         runOnUIThread {
             TextContextMenu.install()
@@ -184,6 +188,10 @@ class AppInstance : IAppInstance {
                 if (AppContext.firstRun) {
                     BrowserSetupDialog(appWindow).isVisible = true
                 }
+            }
+            guiDownload?.let {
+                appWindow.isVisible = true
+                showGuiDownloadInternal(it)
             }
             // Started by opening a magnet link or a .torrent file with XDM (Windows, Linux).
             TorrentLaunch.sourceIn(args.asList())?.let { openTorrent(it) }
@@ -263,6 +271,18 @@ class AppInstance : IAppInstance {
             appWindow.isVisible = true
             appWindow.toFront()
         }
+    }
+
+    override fun showGuiDownload(request: GuiDownloadRequest) {
+        runOnUIThread {
+            appWindow.isVisible = true
+            appWindow.toFront()
+            showGuiDownloadInternal(request)
+        }
+    }
+
+    private fun showGuiDownloadInternal(request: GuiDownloadRequest) {
+        NewDownloadWindow().showGuiDownload(request.url, request.fileName, request.outputDir)
     }
 
     override fun showDownloadCompleteWindow(id: Long, folder: String, fileName: String, fileSize: Long, note: String?) {

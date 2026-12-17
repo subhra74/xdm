@@ -58,6 +58,7 @@ class NewDownloadWindow : JDialog(null as Window?) {
     private lateinit var tempFolderCards: TempFolderCards
 
     private var taskInfo: HttpDownloadTaskInfo? = null
+    private var explicitFileName = false
 
     init {
         initUI()
@@ -451,7 +452,8 @@ class NewDownloadWindow : JDialog(null as Window?) {
             return null
         }
 
-        val fileRenamedByUser = !StringUtils.equalsIgnoreCase(txtFileName.text, originalFileName)
+        val fileRenamedByUser = explicitFileName ||
+            !StringUtils.equalsIgnoreCase(txtFileName.text, originalFileName)
         val task = HttpDownloadTaskInfo(
             id = uniqueId(),
             url = url,
@@ -552,6 +554,7 @@ class NewDownloadWindow : JDialog(null as Window?) {
     fun showWindow(taskInfo: HttpDownloadTaskInfo?) {
         lblIgnore.isVisible = taskInfo != null
         spnSegments.count = AppContext.config.maxSegments
+        explicitFileName = false
         if (taskInfo == null) {
             val url = getClipBoardText()
             if (url != null && validateURL(url)) {
@@ -576,6 +579,24 @@ class NewDownloadWindow : JDialog(null as Window?) {
         this.adjustSize()
         this.setLocationRelativeTo(null)
         this.isVisible = true
+    }
+
+    /** Opens the ordinary dialog for a GUI launch, not a browser capture. */
+    fun showGuiDownload(url: String, fileName: String?, outputDir: String?) {
+        lblIgnore.isVisible = false
+        spnSegments.count = AppContext.config.maxSegments
+        taskInfo = null
+        explicitFileName = fileName != null
+        txtUrl.text = url
+        // Setting the URL triggers urlUpdated, so apply the supplied name only after that listener ran.
+        if (fileName != null) txtFileName.text = fileName
+        picker.capture = false
+        picker.reset(txtFileName.text, txtUrl.text, null)
+        outputDir?.let(picker::prefillFolder)
+        updateStorageStatus()
+        adjustSize()
+        setLocationRelativeTo(null)
+        isVisible = true
     }
 
     /** Picks the file-type glyph, the one the row will show. */
