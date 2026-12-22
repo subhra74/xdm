@@ -473,9 +473,13 @@ class AppInstance : IAppInstance {
     override fun progressSessionEnded(id: Long) {
         runOnUIThread {
             val wnd = prgWndMap[id]
+            val torrentWnd = torrentProgress[id]
             // The status check: a download that finished before the stop took effect still closes its window.
-            if (wnd != null && wnd.isPausePending && db.getById(id)?.status == RecordStatus.PAUSED) {
+            val paused = db.getById(id)?.status == RecordStatus.PAUSED
+            if (paused && wnd != null && wnd.isPausePending) {
                 wnd.showPaused()
+            } else if (paused && torrentWnd != null && torrentWnd.isPausePending) {
+                torrentWnd.showPaused()
             } else {
                 hideProgressWindow(id)
             }

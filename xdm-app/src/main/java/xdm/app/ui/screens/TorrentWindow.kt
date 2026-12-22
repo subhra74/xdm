@@ -566,6 +566,7 @@ class TorrentPropertiesWindow(near: Window?, private val id: Long) : JFrame() {
  * "Show details" in the More menu adds 150 px with the tabs (compact General); shown by default, and remembered
  * ([xdm.app.IAppConfig.torrentProgressMore]).
  * Seeding: Stop seeding in place of Pause, the ratio in place of the time left. Failed: Close.
+ * Pause keeps the window open with Resume, like the HTTP one ([showPaused]).
  */
 class TorrentProgressWindow(private val id: Long) : JFrame() {
     private val prg = CircularProgress().apply {
@@ -591,6 +592,10 @@ class TorrentProgressWindow(private val id: Long) : JFrame() {
     }
     private val btnHide = JButton(text("DWN_HIDE")).apply { addActionListener { dispose() } }
     private val btnAction = JButton(text("MENU_PAUSE")).apply { addActionListener { action() } }
+
+    /** Pause was clicked here and the paused event has not arrived yet: that event keeps this window open. */
+    var isPausePending = false
+        private set
 
     init {
         title = text("DWN_TITLE")
@@ -662,15 +667,29 @@ class TorrentProgressWindow(private val id: Long) : JFrame() {
         when {
             rec.status == RecordStatus.ERROR || (rec.status == RecordStatus.FINISHED && !rec.seeding) -> dispose()
             rec.seeding -> AppContext.downloader.stopSeeding(id)
-            rec.canPause -> AppMenuHandler.pauseDownload(rec)
+            rec.canPause -> {
+                // A waiting torrent only leaves the queue: no session ends, so no paused event follows.
+                isPausePending = rec.status != RecordStatus.READY
+                AppMenuHandler.pauseDownload(rec)
+            }
             rec.canResume -> AppMenuHandler.resumeDownload(rec)
         }
+        poller.refresh() // the button follows now, not at the next poll
+    }
+
+    /** The torrent has really paused (its paused event): Resume is ready. */
+    fun showPaused() {
+        isPausePending = false
+        poller.refresh()
     }
 
     private fun show(d: TorrentDetails?, saved: TorrentInfo?) {
         if (!isDisplayable) return
         val rec = record() ?: return dispose()
-        val s = d?.status
+        // Paused, or waiting to resume: the record still has the last session's speeds and peers.
+        val stopped = rec.status == RecordStatus.PAUSED || rec.status == RecordStatus.READY
+        val s = d?.status?.takeUnless { stopped }
+        val live = rec.torrent?.takeUnless { stopped }
         val seeding = TorrentRowText.isSeeding(rec)
         val pct = if (rec.status == RecordStatus.FINISHED) 100 else rec.progress
         title = "[ $pct% ] ${rec.fileName}"
@@ -683,12 +702,12 @@ class TorrentProgressWindow(private val id: Long) : JFrame() {
         val done = s?.totalWantedDone ?: if (rec.status == RecordStatus.FINISHED) rec.size else rec.downloaded
         lblSize.text = if (wanted > 0) "${size(done)} / ${size(wanted)}" else size(done)
         val down = s?.downloadRate?.toLong() ?: rec.speed.toLong()
-        val up = s?.uploadRate?.toLong() ?: rec.torrent?.uploadSpeed ?: 0
-        lblSpeed.text = if (s != null || rec.torrent != null) "↓ ${size(down)}/s   ↑ ${size(up)}/s" else "---"
+        val up = s?.uploadRate?.toLong() ?: live?.uploadSpeed ?: 0
+        lblSpeed.text = if (s != null || live != null) "↓ ${size(down)}/s   ↑ ${size(up)}/s" else "---"
         pieceBar.pieces = d?.pieces
         pieceBar.complete = rec.status == RecordStatus.FINISHED
-        val peers = s?.peers ?: rec.torrent?.peers
-        val seeds = s?.seeds ?: rec.torrent?.seeds
+        val peers = s?.peers ?: live?.peers
+        val seeds = s?.seeds ?: live?.seeds
         lblPeers.text = if (peers != null) String.format(text("TW_PEERS_SEEDS"), peers, seeds ?: 0) else "---"
         lblRight.text = when {
             seeding -> String.format(Locale.ROOT, text("TORRENT_RATIO"),
