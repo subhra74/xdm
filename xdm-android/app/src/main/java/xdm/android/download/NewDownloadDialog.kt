@@ -5,6 +5,7 @@
 package xdm.android.download
 
 import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.text.Editable
 import android.text.InputType
@@ -15,6 +16,7 @@ import android.widget.LinearLayout
 import android.widget.Toast
 import xdm.android.AppServices
 import xdm.android.BottomSheet
+import xdm.android.MainActivity
 import xdm.android.R
 import xdm.capture.CaptureHandler
 import xdm.capture.ExtensionMessage
@@ -141,7 +143,15 @@ object NewDownloadDialog {
                 urlField.error = activity.getString(R.string.new_download_invalid)
                 return false
             }
-            val name = nameField.text.toString().trim().ifEmpty { getFileName(address) }
+            // A web page typed or pasted here, not a download the browser caught: downloading it would only
+            // save its HTML. It opens in the browser instead, where the page's own download is caught. A
+            // file name typed by hand says the page itself is wanted.
+            if (task?.url != address && !nameEdited && !LinkKind.namesFile(address, null)) {
+                openPage(activity, address)
+                sheet.dismiss()
+                return false
+            }
+            val name =nameField.text.toString().trim().ifEmpty { getFileName(address) }
             // As on the desktop: what the browser saw (headers, cookie, size, ETag) belongs to the
             // address it captured, not to one typed over it; a name the user changed is kept.
             val captured = task?.takeIf { it.url == address }
@@ -201,6 +211,17 @@ object NewDownloadDialog {
         sheet.show()
         // An empty address field gets the keyboard straight away.
         if (given == null) urlField.requestFocus()
+    }
+
+    /** Opens the web page [url] in XDM's browser, with a note that its downloads are caught there. */
+    fun openPage(activity: Activity, url: String) {
+        if (activity is MainActivity) {
+            activity.openUrl(url)
+        } else {
+            // Over another app (Share, Open with): the browser comes up in front of it.
+            activity.startActivity(Intent(activity, MainActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.parse(url)))
+        }
+        Toast.makeText(activity.applicationContext, R.string.page_link_opened, Toast.LENGTH_LONG).show()
     }
 
     private fun afterChange(onChange: (String) -> Unit) = object : TextWatcher {

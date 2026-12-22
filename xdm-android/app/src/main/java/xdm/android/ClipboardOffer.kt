@@ -9,11 +9,13 @@ import android.content.Context
 import android.os.Build
 import android.view.View
 import android.widget.TextView
+import xdm.android.download.LinkKind
 import xdm.android.download.NewDownloadDialog
 
 /**
  * "Offer copied links": when XDM comes back to the front with a web link on the clipboard that it hasn't
- * offered yet, a bar above the bottom tabs offers to download it. The bar stays until Download or ✕, or
+ * offered yet, a bar above the bottom tabs offers to download it (a web page: to open it in the browser). The
+ * bar stays until Download (Open) or ✕, or
  * until XDM goes to the background; on Android 12+ it appears once the system's "pasted from your
  * clipboard" notice, shown in the same place, is gone. Only links copied while XDM was away
  * count: one copied inside XDM (the address bar, Copy link) is never offered back. Android 12+ tells the
@@ -78,9 +80,14 @@ object ClipboardOffer {
         val view = activity.findViewById<View>(R.id.clip_bar)
         bar = view
         view.findViewById<TextView>(R.id.clip_url).text = url
-        view.findViewById<View>(R.id.clip_download).setOnClickListener {
+        // A web page is opened, not downloaded: saving its HTML would show nothing useful.
+        val page = !url.startsWith("magnet:", ignoreCase = true) && !LinkKind.namesFile(url, null)
+        view.findViewById<TextView>(R.id.clip_offer).setText(if (page) R.string.clip_offer_page else R.string.clip_offer)
+        val action = view.findViewById<TextView>(R.id.clip_download)
+        action.setText(if (page) R.string.action_open else R.string.action_download)
+        action.setOnClickListener {
             hide()
-            NewDownloadDialog.show(activity, url = url)
+            if (page) activity.openUrl(url) else NewDownloadDialog.show(activity, url = url)
         }
         view.findViewById<View>(R.id.clip_close).setOnClickListener { hide() }
         val appear = Runnable {

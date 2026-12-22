@@ -11,11 +11,11 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Browser
 import android.provider.OpenableColumns
-import android.webkit.MimeTypeMap
 import android.widget.Toast
 import xdm.android.browser.UrlInput
 import xdm.android.download.AndroidSettings
 import xdm.android.download.Downloads
+import xdm.android.download.LinkKind
 import xdm.android.download.NewDownloadDialog
 import xdm.android.download.StorageAccess
 import kotlin.concurrent.thread
@@ -24,7 +24,6 @@ import xdm.android.download.TorrentDownloadDialog
 import xdm.android.storage.FolderPicker
 import xdm.android.storage.FolderPickerHost
 import xdm.manager.torrent.TorrentSource
-import java.util.Locale
 
 /**
  * Links from other apps: Share, the text-selection menu and Open with (file and media links). It shows
@@ -71,9 +70,9 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
             )
             StreamDownloadDialog.isStream(url, type) ->
                 StreamDownloadDialog.show(this, url, type, headers.takeIf { it.isNotEmpty() }, cookie, referrer) { finish() }
-            namesFile(url, type) && !AppServices.downloads.settings.askForSharedLinks ->
+            LinkKind.namesFile(url, type) && !AppServices.downloads.settings.askForSharedLinks ->
                 downloadAtOnce(url, type, headers.takeIf { it.isNotEmpty() }, cookie, referrer)
-            namesFile(url, type) -> NewDownloadDialog.show(
+            LinkKind.namesFile(url, type) -> NewDownloadDialog.show(
                 this, NewDownloadDialog.captured(url, headers.takeIf { it.isNotEmpty() }, cookie, referrer, null, type, null),
                 url, onClose = { finish() },
             )
@@ -223,17 +222,5 @@ class AddDownloadActivity : Activity(), FolderPickerHost {
         fun referrerOf(intent: Intent): String? =
             intent.getParcelableExtra<Uri>(Intent.EXTRA_REFERRER)?.toString()?.takeIf { it.startsWith("http") }
                 ?: intent.getStringExtra(Intent.EXTRA_REFERRER_NAME)?.takeIf { it.startsWith("http") }
-
-        /** Whether [url] is a file to download: the sender says what type it is, or its name ends in one. */
-        fun namesFile(url: String, type: String?): Boolean {
-            if (type != null && !type.startsWith("text/html")) return true
-            val ext = MimeTypeMap.getFileExtensionFromUrl(url).lowercase(Locale.ROOT)
-            if (ext.isEmpty()) return false
-            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: return ext !in PAGE_EXTENSIONS
-            return !mime.startsWith("text/html") && mime != "application/xhtml+xml"
-        }
-
-        /** Extensions of pages, not files, that the platform has no type for. */
-        val PAGE_EXTENSIONS = setOf("php", "asp", "aspx", "jsp", "cgi", "do", "action")
     }
 }

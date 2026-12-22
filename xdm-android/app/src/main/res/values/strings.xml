@@ -367,7 +367,7 @@
     <string name="setting_block_ads_hint">Uses the filter lists below. Each site can be switched off from the shield.</string>
     <string name="setting_subtitles">Find subtitles with videos</string>
     <string name="setting_clipboard">Offer copied links</string>
-    <string name="setting_clipboard_hint">When XDM opens with a web link copied, offer to download it.</string>
+    <string name="setting_clipboard_hint">When XDM opens with a web link copied, offer to download it, or to open it if it is a page.</string>
     <string name="setting_search_engine">Search engine</string>
     <string name="setting_new_tab_page">New tab page</string>
     <string name="new_tab_search">Search engine\'s page</string>
@@ -413,6 +413,8 @@
         <item quantity="other">Finished, %1$d new</item>
     </plurals>
     <string name="clip_offer">Download copied link?</string>
+    <string name="clip_offer_page">Open copied page?</string>
+    <string name="page_link_opened">That link is a web page: opened in the browser</string>
     <!-- Refresh link -->
     <string name="refresh_link">Refresh link</string>
     <string name="refresh_link_body">The address of %1$s may have expired. Give it a new one; what is already downloaded is kept.</string>
