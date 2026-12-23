@@ -339,7 +339,9 @@ sealed interface DownloadStatusInfo {
         val fileSize: Long?,
         val contentDisposition: String?,
         val contentType: String?,
-        val videoExt: String? = null
+        val videoExt: String? = null,
+        /** Bytes of [fileSize] already on disk; null when not known yet (a torrent still checking its files). */
+        val downloaded: Long? = 0
     )
 
     data class ProgressInfo(

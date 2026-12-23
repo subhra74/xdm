@@ -181,6 +181,53 @@ class DownloadManagerTorrentTest {
         waitFor("downloading") { status(id) == RecordStatus.DOWNLOADING }
     }
 
+    /** Stops [id] and starts it again, up to where the engine has it back in the session. */
+    private fun restart(id: Long) {
+        dm.stopDownload(id)
+        waitFor("paused") { status(id) == RecordStatus.PAUSED }
+        val adds = engine.added.size
+        dm.resumeDownload(id)
+        waitFor("running again") { engine.added.size == adds + 1 && status(id) == RecordStatus.DOWNLOADING }
+    }
+
+    /** Sends a status and waits until it was handled, the space check included. */
+    private fun report(wanted: Long, done: Long, checking: Boolean = false) {
+        val seen = ui.torrentUpdates.size
+        engine.status(key, wanted, done, checking = checking)
+        waitFor("status handled") { ui.torrentUpdates.size > seen }
+    }
+
+    @Test
+    fun `resuming needs space only for what is left`() {
+        hooks.free = 2000
+        val id = startRunning(23)
+        report(wanted = 4000, done = 0)
+        assertEquals(listOf(4000L to 2000L), ui.spaceWarnings, "nothing downloaded yet: all of it is needed")
+        report(wanted = 4000, done = 3000)
+        ui.spaceWarnings.clear()
+
+        restart(id)
+        report(wanted = 4000, done = 3000)
+        assertEquals(emptyList<Pair<Long, Long>>(), ui.spaceWarnings, "the last 1000 bytes fit")
+
+        hooks.free = 500
+        restart(id)
+        report(wanted = 4000, done = 3000)
+        assertEquals(listOf(1000L to 500L), ui.spaceWarnings, "they no longer do: only they are asked for")
+    }
+
+    @Test
+    fun `space is checked once the files on disk have been`() {
+        hooks.free = 2000
+        startRunning(24)
+        report(wanted = 4000, done = 0, checking = true)
+        report(wanted = 4000, done = 500, checking = true)
+        assertEquals(emptyList<Pair<Long, Long>>(), ui.spaceWarnings, "still checking what is there")
+        report(wanted = 4000, done = 1000)
+        report(wanted = 4000, done = 1100)
+        assertEquals(listOf(3000L to 2000L), ui.spaceWarnings, "one warning, for what the check did not find")
+    }
+
     @Test
     fun `finishing stops the torrent when seeding is off`() {
         val id = startRunning(8)
@@ -450,6 +497,8 @@ class DownloadManagerTorrentTest {
     private class RecordingUi : UiSink {
         val failed = CopyOnWriteArrayList<Pair<Long, DownloadError>>()
         val torrentUpdates = CopyOnWriteArrayList<DownloadStatusInfo.TorrentProgress>()
+        /** Needed and free bytes of each low disk space warning. */
+        val spaceWarnings = CopyOnWriteArrayList<Pair<Long, Long>>()
 
         override fun downloadAdded(id: Long) {}
         override fun downloadUpdated(id: Long) {}
@@ -465,7 +514,7 @@ class DownloadManagerTorrentTest {
         override fun torrentProgress(id: Long, progress: DownloadStatusInfo.TorrentProgress) { torrentUpdates.add(progress) }
         override fun moveProgress(id: Long, phase: MovePhase, progress: Int) {}
         override fun downloadFailed(id: Long, error: DownloadError) { failed.add(id to error) }
-        override fun spaceWarning(folder: String, needed: Long, free: Long, isTempFolder: Boolean) {}
+        override fun spaceWarning(folder: String, needed: Long, free: Long, isTempFolder: Boolean) { spaceWarnings.add(needed to free) }
         override fun downloadCompleteDialog(id: Long, folder: String, fileName: String, fileSize: Long) {}
         override fun downloadCompleteNotification(folder: String, fileName: String) {}
     }
@@ -474,10 +523,11 @@ class DownloadManagerTorrentTest {
         val finished = CopyOnWriteArrayList<Pair<String, DownloadType>>()
 
         @Volatile var awake = false
+        @Volatile var free: Long? = null
 
         override val httpAuth = HttpAuth { _, _ -> null }
         override fun keepAwake(on: Boolean) { awake = on }
-        override fun usableSpace(folder: String): Long? = null
+        override fun usableSpace(folder: String): Long? = free
         val marked = CopyOnWriteArrayList<File>()
 
         override fun markDownloadedFile(file: File, source: DownloadSource) = marked.add(file)

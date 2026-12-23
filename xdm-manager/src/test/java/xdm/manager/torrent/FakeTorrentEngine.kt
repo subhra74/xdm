@@ -32,9 +32,11 @@ class FakeTorrentEngine : TorrentEngine {
 
     fun emit(event: TorrentEvent) = events.add(event)
 
-    fun status(key: String, wanted: Long, done: Long, finished: Boolean = false, upload: Long = 0, name: String = "pack") =
+    fun status(key: String, wanted: Long, done: Long, finished: Boolean = false, upload: Long = 0, name: String = "pack",
+               checking: Boolean = false) =
         emit(TorrentEvent(TorrentEventType.STATUS, key, status = TorrentStatus(
-            key = key, state = if (finished) TorrentState.FINISHED else TorrentState.DOWNLOADING,
+            key = key,
+            state = if (checking) TorrentState.CHECKING_FILES else if (finished) TorrentState.FINISHED else TorrentState.DOWNLOADING,
             flags = TorrentStatus.SF_HAS_METADATA or (if (finished) TorrentStatus.SF_FINISHED else 0),
             totalWanted = wanted, totalWantedDone = done, totalDone = done, allTimeDownload = done,
             allTimeUpload = upload, downloadRate = 1000, uploadRate = 50, peers = 3, seeds = 2, complete = -1,
