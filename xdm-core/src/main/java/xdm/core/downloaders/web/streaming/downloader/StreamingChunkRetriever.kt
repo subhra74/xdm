@@ -46,6 +46,9 @@ class StreamingChunkRetriever(
 ) : Runnable {
     private var fileHandle = AtomicReference<RandomAccessFile?>()
 
+    // The Range of the latest request, for the log: which part of the segment a refusal was given to.
+    private var asked = "no Range"
+
     override fun run() {
         val buffer = ByteArray(256 * 1024)
         val retry = PartRetry(clock, maxRetries)
@@ -67,6 +70,7 @@ class StreamingChunkRetriever(
                 // A whole segment from its first byte goes without a Range header, as a player asks for it:
                 // some CDNs answer 416 to any Range on segments, even bytes=0-.
                 val realRange = if (piece.byteRange == null && start == 0L) null else Range(start, absEnd)
+                asked = realRange?.let { "bytes=${it.start}-${it.end ?: ""}" } ?: "no Range"
                 val decision: RetryDecision = try {
                     httpClient.getResponse(piece.url, headers, cookie, realRange).getOrThrow().use { response ->
                         if (stopFlag.get()) return
@@ -161,14 +165,17 @@ class StreamingChunkRetriever(
     }
 
     private fun fail(error: DownloadError, why: String) {
-        Logger.error("XDM", "Segment ${piece.sequence} failed: $why, $error")
+        Logger.error("XDM", "Segment ${label()} failed: $why, $error")
         piece.status.set(ChunkStatus.Failed)
         piece.error.set(error)
     }
 
+    // "VIDEO 0 (bytes=0-1023)": the track, the segment number and what was asked of the server.
+    private fun label() = "${piece.tag} ${piece.sequence} ($asked)"
+
     private fun logRetry(decision: RetryDecision, what: String) {
         if (decision is RetryDecision.Wait) {
-            Logger.info("XDM", "Segment ${piece.sequence}: $what, again in ${decision.ms} ms")
+            Logger.info("XDM", "Segment ${label()}: $what, again in ${decision.ms} ms")
         }
     }
 

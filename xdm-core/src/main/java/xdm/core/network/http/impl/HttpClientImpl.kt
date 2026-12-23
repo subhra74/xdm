@@ -276,7 +276,7 @@ class HttpClientImpl @JvmOverloads constructor(
             if (response.code !in 200..299) {
                 Logger.info("HTTP ${response.code} ${request.url.host}\n" + response.headers.joinToString("\n") { (name, value) ->
                     if (name.equals("Set-Cookie", ignoreCase = true)) "$name: <redacted>" else "$name: $value"
-                })
+                } + "\n" + describeSentRequest(response.networkResponse?.request ?: response.request))
             }
 
             HttpResponseImpl(
@@ -378,4 +378,20 @@ internal object HostFirst : Interceptor {
         for (i in 0 until headers.size) if (i != index) reordered.addUnsafeNonAscii(headers.name(i), headers.value(i))
         return chain.proceed(request.newBuilder().headers(reordered.build()).build())
     }
+}
+
+/** Headers whose values are logged as sent: they say what was asked for and who asked, and carry no credentials. */
+private val LOGGED_HEADER_VALUES = listOf("Range", "User-Agent")
+
+/**
+ * The request a non-2xx answer was given to, as it went out (after OkHttp added its own headers): the method,
+ * the [LOGGED_HEADER_VALUES] values, and only the names of the other headers. Values such as Cookie,
+ * Authorization, Referer or a signed URL can carry the user's login, so they stay out of the log.
+ */
+internal fun describeSentRequest(request: Request): String {
+    val shown = LOGGED_HEADER_VALUES.joinToString(", ") { name -> "$name: ${request.header(name) ?: "<none>"}" }
+    val others = request.headers.names()
+        .filter { name -> LOGGED_HEADER_VALUES.none { it.equals(name, ignoreCase = true) } }
+        .sortedBy { it.lowercase() }
+    return "Sent ${request.method}, $shown, other headers: ${others.joinToString(", ").ifEmpty { "<none>" }}"
 }
