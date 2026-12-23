@@ -303,7 +303,7 @@ class DownloadManager(
                     }
                 }
                 ui.downloadUpdated(data.id)
-                warnIfVolumeIsShort(data.id, data.fileSize, downloadType)
+                warnIfVolumeIsShort(data.id, data.fileSize, data.downloaded, downloadType)
             }
         }
 
@@ -670,16 +670,17 @@ class DownloadManager(
     }
 
     /**
-     * Warns once, at the start, when the volume the bytes land on cannot hold the file: the target folder
-     * for HTTP, which writes there directly, and the temp folder for HLS/DASH, whose segments go there
-     * first.
+     * Warns once, at the start, when the volume the bytes land on cannot hold what is left to download: the
+     * target folder for HTTP, which writes there directly, and the temp folder for HLS/DASH, whose segments
+     * go there first. A resumed torrent already has [downloaded] bytes there, which need no more space; null
+     * is not known yet, and it is reported again once it is.
      *
      * It warns rather than refusing: a server's Content-Length is sometimes wrong, and blocking a
      * download over a bad number is worse than letting it try and fail honestly.
      */
-    private fun warnIfVolumeIsShort(id: Long, fileSize: Long?, type: DownloadType) {
-        val size = fileSize ?: return
-        if (size <= 0) return
+    private fun warnIfVolumeIsShort(id: Long, fileSize: Long?, downloaded: Long?, type: DownloadType) {
+        val left = (fileSize ?: return) - (downloaded ?: return)
+        if (left <= 0) return
         val (folder, isTemp) = when (type) {
             DownloadType.Http -> (taskInfoDB.getHttpTask(id)?.targetFolder ?: return) to false
             DownloadType.Torrent -> (taskInfoDB.getTorrentTask(id)?.folder ?: return) to false
@@ -688,9 +689,9 @@ class DownloadManager(
             else -> tempDirFor(id).absolutePath to true
         }
         val free = runCatching { hooks.usableSpace(folder) }.getOrNull()?.takeIf { it > 0 } ?: return
-        if (free >= size) return
-        Logger.error("XDM", "Volume of $folder has $free bytes free, download $id needs $size")
-        ui.spaceWarning(folder, size, free, isTemp)
+        if (free >= left) return
+        Logger.error("XDM", "Volume of $folder has $free bytes free, download $id needs $left")
+        ui.spaceWarning(folder, left, free, isTemp)
     }
 
     /**
