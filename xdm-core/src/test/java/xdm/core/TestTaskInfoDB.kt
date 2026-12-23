@@ -97,6 +97,14 @@ class TestTaskInfoDB : HttpDownloadTestBase() {
     }
 
     @Test
+    fun http_roundTripKeepsDownloadInOrder() {
+        db().saveHttpTask(httpTask(6).copy(downloadInOrder = true))
+        assertEquals(true, db().getHttpTask(6)!!.downloadInOrder)
+        db().saveHttpTask(httpTask(7))
+        assertEquals(false, db().getHttpTask(7)!!.downloadInOrder)
+    }
+
+    @Test
     fun hls_roundTripKeepsCookieHeadersOriginAndFolder() {
         val task = HlsDownloadTaskInfo(
             id = 2, fileName = "v.mp4", tempDir = "/tmp/v", respectFileName = false,

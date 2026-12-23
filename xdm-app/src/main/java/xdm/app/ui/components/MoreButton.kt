@@ -14,9 +14,11 @@ import javax.swing.JPopupMenu
  * A progress window's "More" button: a menu with "Show details" (checked while the window shows its
  * details: the segment table or the torrent tabs) and "Speed limit…", which opens the download's speed limit
  * card over [frame] ([SpeedLimitPane]). The menu is built on each click, so the check and the speed glyph's
- * color (accent while a limit applies) are current.
+ * color (accent while a limit applies) are current. [addItems] adds the window's own items at the end.
  */
-fun moreButton(frame: JFrame, id: Long, detailsShown: () -> Boolean, showDetails: (Boolean) -> Unit): JButton {
+fun moreButton(
+    frame: JFrame, id: Long, detailsShown: () -> Boolean, addItems: (JPopupMenu) -> Unit = {}, showDetails: (Boolean) -> Unit,
+): JButton {
     val speed = SpeedLimitPane.install(frame, id)
     return JButton(text("TW_MORE")).apply {
         addActionListener {
@@ -30,6 +32,7 @@ fun moreButton(frame: JFrame, id: Long, detailsShown: () -> Boolean, showDetails
                 )
                 addActionListener { speed.open() }
             })
+            addItems(menu)
             menu.show(this, 0, height)
         }
     }

@@ -3,6 +3,7 @@ package xdm.app
 import java.awt.GraphicsEnvironment
 import java.io.File
 import xdm.app.media.FFmpegMuxer
+import xdm.app.preview.Previews
 import xdm.app.ui.screens.ShutdownCountdownWindow
 import xdm.app.utils.AppDirs
 import xdm.app.utils.KeepAwake
@@ -161,6 +162,8 @@ object DesktopPlatformHooks : PlatformHooks {
             }
         }
     }
+
+    override fun releaseReaders(id: Long) = Previews.close(id)
 
     override fun loadTorrentLibrary(): Boolean = TorrentLibrary.load()
 

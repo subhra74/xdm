@@ -13,6 +13,7 @@ import xdm.core.downloaders.web.streaming.downloader.HlsTaskContext
 import xdm.core.downloaders.web.streaming.downloader.SUBS_TAG
 import xdm.core.downloaders.web.streaming.downloader.StreamingChunk
 import xdm.core.downloaders.web.streaming.downloader.StreamingDownloaderTask
+import xdm.core.downloaders.web.streaming.downloader.ivBytes
 import xdm.core.downloaders.web.streaming.manifest.hls.HlsMediaSegment
 import xdm.core.downloaders.web.streaming.manifest.hls.HlsParser
 import xdm.core.downloaders.web.streaming.manifest.hls.HlsPlaylist
@@ -26,7 +27,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.math.BigInteger
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -316,13 +316,20 @@ class HlsDownloaderTask : StreamingDownloaderTask {
             .onFailure { Logger.error("XDM", "Unable to store HLS keys for ${context.id}", it) }
     }
 
+    /** A resumed task did not run [initDownload]: takes the keys stored by the first run. */
+    private fun loadKeys() {
+        if (keyCache.isEmpty()) keyCache.putAll(HlsKeyStore.load(context.id, configDir))
+    }
+
+    override fun previewKeys(): Map<String, ByteArray> {
+        loadKeys()
+        return keyCache
+    }
+
     override fun postProcessChunks() {
         val context = context as HlsTaskContext
         if (!context.encrypted) return
-        if (keyCache.isEmpty() && context.chunks.any { it.encrypted }) {
-            // Resumed task: initDownload() did not run, so load the keys stored by the first run.
-            keyCache.putAll(HlsKeyStore.load(context.id, configDir))
-        }
+        if (context.chunks.any { it.encrypted }) loadKeys()
         for (chunk in context.chunks) {
             if (context.stopFlag.get()) return
             decryptChunk(chunk)
@@ -356,7 +363,7 @@ class HlsDownloaderTask : StreamingDownloaderTask {
         try {
             FileOutputStream(decChunkFile).use { output ->
                 FileInputStream(encChunkFile).use { input ->
-                    getCypherStream(input, key, strToIvBytes(chunk.iv!!)).use { cypherIn ->
+                    getCypherStream(input, key, ivBytes(chunk.iv!!)).use { cypherIn ->
                         while (!context.stopFlag.get()) {
                             val x = cypherIn.read(decryptBuffer)
                             if (x == -1) break
@@ -381,20 +388,4 @@ class HlsDownloaderTask : StreamingDownloaderTask {
         cipher.init(Cipher.DECRYPT_MODE, cipherKey, cipherIV)
         return CipherInputStream(input, cipher)
     }
-
-    private fun strToIvBytes(str: String): ByteArray {
-        var str = str
-        if (str.lowercase(Locale.getDefault()).startsWith("0x")) {
-            str = str.substring(2)
-        }
-        val ivData: ByteArray = BigInteger(str, 16).toByteArray()
-        val ivDataWithPadding = ByteArray(16)
-        val offset = if (ivData.size > 16) ivData.size - 16 else 0
-        System.arraycopy(
-            ivData, offset, ivDataWithPadding, ivDataWithPadding.size - ivData.size + offset,
-            ivData.size - offset
-        )
-        return ivDataWithPadding
-    }
-
 }

@@ -81,6 +81,22 @@ class DownloadManagerStoreTest {
     }
 
     @Test
+    fun `readers are released before a download's files are deleted`() {
+        dm.startHttpDownload(httpTask(1), runNow = false)
+        dm.deleteDownload(1, fromDisk = false)
+        assertEquals(listOf<Long>(1), hooks.released.distinct())
+    }
+
+    @Test
+    fun `download in order is saved with the download`() {
+        dm.startHttpDownload(httpTask(1), runNow = false)
+        dm.setDownloadInOrder(1, true)
+        assertTrue(TaskInfoDB(dir.absolutePath).getHttpTask(1)!!.downloadInOrder, "on disk")
+        dm.setDownloadInOrder(1, false)
+        assertFalse(TaskInfoDB(dir.absolutePath).getHttpTask(1)!!.downloadInOrder)
+    }
+
+    @Test
     fun `deleting an idle download removes it from the store and its metadata`() {
         dm.startHttpDownload(httpTask(2), runNow = false)
         dm.deleteDownload(2, fromDisk = false)
@@ -244,6 +260,11 @@ class DownloadManagerStoreTest {
 
     private class RecordingHooks : PlatformHooks {
         val deleted = CopyOnWriteArrayList<Long>()
+        val released = CopyOnWriteArrayList<Long>()
+
+        override fun releaseReaders(id: Long) {
+            released.add(id)
+        }
 
         @Volatile
         var awake = false

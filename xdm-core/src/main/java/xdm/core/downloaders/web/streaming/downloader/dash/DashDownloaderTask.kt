@@ -137,6 +137,13 @@ class DashDownloaderTask : StreamingDownloaderTask {
 
     override fun downloadType(): DownloadType = DownloadType.Dash
 
+    /** HLS playlists can't carry WebM: refused by the MIME types already, before the first segment shows it. */
+    override fun preview(): PreviewStatus {
+        val webm = (context as DashTaskContext).let { listOf(it.videoMime, it.audioMime) }
+            .any { it.contains("webm", ignoreCase = true) || it.contains("matroska", ignoreCase = true) }
+        return if (webm) PreviewStatus.Unsupported else super.preview()
+    }
+
     override fun saveContext() {
         synchronized(this) {
             saveState(context as DashTaskContext, configDir)

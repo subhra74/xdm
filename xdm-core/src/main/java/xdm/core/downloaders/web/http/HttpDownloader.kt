@@ -149,6 +149,10 @@ class HttpDownloaderTask : ChunkController {
     private val maxChunk: Int
     private val newDownload: Boolean
 
+    /** [HttpDownloadTaskInfo.downloadInOrder]; may change while the download runs. */
+    @Volatile
+    var inOrder: Boolean
+
     constructor(
         task: HttpDownloadTaskInfo,
         host: DownloadHost,
@@ -165,6 +169,7 @@ class HttpDownloaderTask : ChunkController {
         this.config = config
         // The new-download dialog can override the configured segment count per download.
         this.maxChunk = task.maxPiece.takeIf { it > 0 } ?: config.maxSegments
+        this.inOrder = task.downloadInOrder
     }
 
 //    constructor(
@@ -212,6 +217,21 @@ class HttpDownloaderTask : ChunkController {
 
     /** Bytes counted as downloaded in this session's context; for tests. */
     internal val downloadedBytes: Long get() = context.downloaded.get()
+
+    override fun preview(): PreviewStatus {
+        if (!context.init.get() || isEnded()) return PreviewStatus.NotReady
+        val size = context.totalSize ?: return PreviewStatus.Unsupported
+        val path = context.partFile.localPath ?: return PreviewStatus.Unsupported
+        return PreviewStatus.Ready(object : FilePreview {
+            override val path = path
+            override val size = size
+            override val ended: Boolean get() = isEnded()
+            override fun readyBytes() = readyFromStart(context.chunks.values).coerceAtMost(size)
+        })
+    }
+
+    /** [HttpTaskContext.completed] is set before the file is published. */
+    private fun isEnded() = context.stopFlag.get() || context.completed.get() || failureReported.get()
 
     override fun start() {
         if (!newDownload) {
@@ -535,7 +555,7 @@ class HttpDownloaderTask : ChunkController {
             var valid = false
             if (time <= 0) {
                 valid = true
-            } else if (System.currentTimeMillis() - time > 5000) {
+            } else if (System.currentTimeMillis() - time > TAKEOVER_COOLDOWN_MS) {
                 valid = true
             }
             if (chunk.status.get() != ChunkStatus.Finished && rem > max && valid) {
@@ -567,6 +587,10 @@ class HttpDownloaderTask : ChunkController {
         if (rc < 1) return
         rc -= retryFailedChunk(rc)
         if (rc < 1) return
+        nextInOrderSplit()?.let { (c, len) ->
+            addSplit(c, len)
+            return
+        }
         val max = findMaxChunk()
         if (max == null) {
             // Nothing left big enough to split: race the tails that are left instead.
@@ -584,25 +608,45 @@ class HttpDownloaderTask : ChunkController {
                     Logger.info("XDM", "Chunk ${c.id} is to small to split")
                     return
                 }
-                val offset = c.offset + c.length.get() - rem / 2
-                val len = rem / 2
-                Logger.info("XDM", "Splitting chunk ${c.id} into $offset and $len")
-                c.length.addAndGet(-len)
-                val id = CoreUtils.uniqueId()
-                val chunk = Chunk(
-                    id = id,
-                    offset = offset,
-                    length = AtomicLong(len),
-                    downloaded = AtomicLong(0),
-                    status = AtomicReference(ChunkStatus.Ready),
-                    fileHandle = AtomicReference(null),
-                    lastTakeOver = AtomicLong(0)
-                )
-                chunks[id] = chunk
-                saveState()
-                startChunk(id)
+                addSplit(c, rem / 2)
             }
         }
+    }
+
+    /** Gives the last [len] bytes of [c] to a new chunk and starts it. Under the lock. */
+    private fun addSplit(c: Chunk, len: Long) {
+        val offset = c.offset + c.length.get() - len
+        Logger.info("XDM", "Splitting chunk ${c.id} into $offset and $len")
+        c.length.addAndGet(-len)
+        val id = CoreUtils.uniqueId()
+        context.chunks[id] = Chunk(
+            id = id,
+            offset = offset,
+            length = AtomicLong(len),
+            downloaded = AtomicLong(0),
+            status = AtomicReference(ChunkStatus.Ready),
+            fileHandle = AtomicReference(null),
+            lastTakeOver = AtomicLong(0)
+        )
+        saveState()
+        startChunk(id)
+    }
+
+    /**
+     * With [inOrder], the chunk to split and how much of it a new one gets: the earliest chunk with more than two
+     * windows left keeps one window, and the next free connection does the same to the rest. The connections
+     * so fill consecutive windows at the front, and one chunk holds the tail. Null when no chunk is that big
+     * any more: the end is split by halves as usual.
+     */
+    private fun nextInOrderSplit(): Pair<Chunk, Long>? {
+        if (!inOrder) return null
+        val window = inOrderWindow(progressTracker.downloadSpeed, getActiveCount(context.chunks))
+        val now = System.currentTimeMillis()
+        val chunk = context.chunks.values
+            .filter { it.status.get() != ChunkStatus.Finished && now - it.lastTakeOver.get() > TAKEOVER_COOLDOWN_MS }
+            .filter { it.length.get() - it.downloaded.get() > 2 * window }
+            .minByOrNull { it.offset } ?: return null
+        return chunk to chunk.length.get() - chunk.downloaded.get() - window
     }
 
     override fun takeOverChunk(chunkId: Long, maxByteRange: Long): Boolean {
@@ -1024,6 +1068,33 @@ class HttpDownloaderTask : ChunkController {
 
         /** How often a running download looks for a free slot to split into. */
         const val SPLIT_CHECK_MS = 1000L
+
+        /** How long a chunk that took over its neighbour is left whole. */
+        const val TAKEOVER_COOLDOWN_MS = 5000L
+
+        /**
+         * How many bytes each connection takes at a time when downloading in order: about four seconds of its
+         * share of [speed] (bytes/s), so a fast link does not spend its time connecting.
+         */
+        internal fun inOrderWindow(speed: Float, connections: Int): Long =
+            (speed / connections.coerceAtLeast(1) * 4).toLong().coerceIn(MIN_WINDOW_BYTES, MAX_WINDOW_BYTES)
+
+        const val MIN_WINDOW_BYTES = 2L * 1024 * 1024
+        const val MAX_WINDOW_BYTES = 16L * 1024 * 1024
+
+        /**
+         * The end of the run of written bytes from the start of the file. Needs no lock: a chunk's count goes up
+         * only after its bytes are written, so whatever mix of old and new values this sees, each stands for
+         * bytes that are there.
+         */
+        internal fun readyFromStart(chunks: Collection<Chunk>): Long {
+            var end = 0L
+            for (chunk in chunks.sortedBy { it.offset }) {
+                if (chunk.offset > end) break
+                end = maxOf(end, chunk.offset + chunk.downloaded.get())
+            }
+            return end
+        }
 
         /** A chunk with no more than this left is not split. */
         const val MIN_SPLIT_BYTES = 256L * 1024

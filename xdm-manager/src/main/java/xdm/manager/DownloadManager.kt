@@ -96,10 +96,12 @@ interface IDownloadManager {
     /** [subtitle] is one of the stream's tracks, saved beside the video; null saves none. */
     /** [convertToSrt]: a captured WebVTT/TTML subtitle is saved as SRT; ignored for videos. */
     /** [keepOriginalFormat]: an HLS stream's TS is kept as `.ts` ([HlsDownloadTaskInfo.keepOriginalFormat]). */
+    /** [downloadInOrder]: see [HttpDownloadTaskInfo.downloadInOrder]; ignored for streams. */
     /** Returns the new download's id, or null when the tracker no longer has [videoId]. */
     fun addVideoDownload(
         videoId: Long, fileName: String, categoryId: String?, targetFolder: String, maxPiece: Int? = null,
         subtitle: SubtitleTrack? = null, convertToSrt: Boolean = false, keepOriginalFormat: Boolean = false,
+        downloadInOrder: Boolean = false,
     ): Long?
     fun startHlsDownload(task: HlsDownloadTaskInfo): Long
     fun startDashDownload(task: DashDownloadTaskInfo): Long
@@ -135,6 +137,12 @@ interface IDownloadManager {
 
     /** Moves a stopped download to [folder] in the background; [done] runs on the moving thread when it ends. */
     fun changeFolder(id: Long, folder: String, done: (ChangeFolderResult) -> Unit)
+
+    /** What a player can be given of [id] while it downloads. */
+    fun preview(id: Long): PreviewStatus
+
+    /** Turns [HttpDownloadTaskInfo.downloadInOrder] on or off, for the running download too. HTTP only. */
+    fun setDownloadInOrder(id: Long, on: Boolean)
 
     /** True while Change folder is moving [id]; it cannot be deleted or resumed meanwhile. */
     fun isMoving(id: Long): Boolean
@@ -334,6 +342,7 @@ class DownloadManager(
         }
 
         override fun onAssembleStart(id: Long) {
+            hooks.releaseReaders(id)
             activeSessions[id]?.let {
                 var fileName: String? = null
                 synchronized(store) {
@@ -505,6 +514,7 @@ class DownloadManager(
         }
 
         override fun commitOutputFile(id: Long, part: StorageFile, downloadType: DownloadType, container: String?): CommitResult {
+            hooks.releaseReaders(id)
             // A muxed download is named after the container written (MuxContainer), which may not be the one picked up front.
             fun named(fileName: String) = container?.let { MuxContainer.withExtension(fileName, it) } ?: fileName
             when (downloadType) {
@@ -1115,6 +1125,7 @@ class DownloadManager(
      */
     private fun purgeFiles(rec: DbRecord, fromDisk: Boolean = false) {
         val id = rec.id
+        hooks.releaseReaders(id)
         if (rec.downloadType == DownloadType.Batch) {
             // Its state holds the batch folder, not a temp folder: the generic cleanup below must not run.
             purgeBatchFiles(id, fromDisk)
@@ -1323,7 +1334,7 @@ class DownloadManager(
 
     override fun addVideoDownload(
         videoId: Long, fileName: String, categoryId: String?, targetFolder: String, maxPiece: Int?,
-        subtitle: SubtitleTrack?, convertToSrt: Boolean, keepOriginalFormat: Boolean,
+        subtitle: SubtitleTrack?, convertToSrt: Boolean, keepOriginalFormat: Boolean, downloadInOrder: Boolean,
     ): Long? {
         // Each download of a detected video is a new download: copy the tracker's entry with a fresh
         // id instead of reusing (and mutating) it, so downloading the same video twice cannot share
@@ -1335,6 +1346,7 @@ class DownloadManager(
                     id = CoreUtils.uniqueId(), fileName = fileName, categoryId = categoryId,
                     targetFolder = targetFolder,
                     maxPiece = maxPiece ?: source.maxPiece,
+                    downloadInOrder = downloadInOrder,
                 )
             )
         }
@@ -1765,6 +1777,17 @@ class DownloadManager(
 
     override fun isMoving(id: Long): Boolean = id in moving
 
+    override fun preview(id: Long): PreviewStatus = activeSessions[id]?.preview() ?: PreviewStatus.NotReady
+
+    override fun setDownloadInOrder(id: Long, on: Boolean) {
+        val task = taskInfoDB.getHttpTask(id) ?: return
+        if (task.downloadInOrder != on) {
+            task.downloadInOrder = on
+            taskInfoDB.saveHttpTask(task)
+        }
+        (activeSessions[id] as? HttpDownloaderTask)?.inOrder = on
+    }
+
     override fun changeFolderPlan(id: Long, folder: String): ChangeFolderPlan {
         val rec = store.getById(id) ?: return ChangeFolderPlan.NOT_ALLOWED
         if (!rec.status.isStopped || id in moving || activeSessions.containsKey(id)) return ChangeFolderPlan.NOT_ALLOWED
@@ -1827,6 +1850,7 @@ class DownloadManager(
      * at a complete file, so nothing needs recovering; at worst a stray copy is left behind.
      */
     private fun moveTo(id: Long, newFolder: String): ChangeFolderResult {
+        hooks.releaseReaders(id)
         val folder = storage.folder(newFolder)
         if (!folder.create()) return ChangeFolderResult.FAILED
         taskInfoDB.getHlsTask(id)?.let { t ->
@@ -1992,6 +2016,7 @@ class DownloadManager(
 
     private fun deleteAfterStopped(id: Long, task: DownloaderTask) {
         try {
+            hooks.releaseReaders(id)
             // deleteTemp resolves a streaming download's output path from its task info, so it
             // must run before the metadata is removed.
             task.deleteTemp()

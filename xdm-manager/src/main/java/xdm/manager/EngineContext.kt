@@ -240,6 +240,12 @@ interface PlatformHooks {
     fun downloadDeleted(id: Long)
 
     /**
+     * [id]'s files are about to be renamed, moved or deleted: let go of any the app has open for reading (a
+     * preview), and return once they are closed. May be called under the download's lock.
+     */
+    fun releaseReaders(id: Long) {}
+
+    /**
      * Loads the native torrent library (`xdmtorrent`) for [xdm.manager.torrent.NativeTorrent]; false when this
      * build or platform has none, and torrents are then not offered. Called at most once.
      */

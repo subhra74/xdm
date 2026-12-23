@@ -1,6 +1,7 @@
 package xdm.app
 
 import xdm.app.ytdlp.YtDlpSubtitles
+import xdm.app.preview.Previews
 import xdm.app.recording.RecordingSession
 import xdm.app.utils.AppLauncher
 import xdm.app.utils.AutoStart
@@ -133,6 +134,7 @@ object AppContext {
                 BrowserIntegration.Acquired.Primary -> {
                     // Only the one instance may clear it: another one's dialogs and runs use it.
                     YtDlpSubtitles.cleanUp()
+                    Previews.cleanUp()
                     db.loadRecords()
                     app.run(args)
                     // Class-list recording only (packaging/recording); the class isn't touched otherwise.

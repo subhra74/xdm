@@ -54,6 +54,9 @@ interface DownloaderTask {
     fun stop()
     fun resume()
     fun deleteTemp()
+
+    /** What a player can be given of this download while it runs. Any thread; takes no lock. */
+    fun preview(): PreviewStatus = PreviewStatus.Unsupported
 }
 
 data class HttpDownloadTaskInfo(
@@ -99,6 +102,11 @@ data class HttpDownloadTaskInfo(
      * file). [url] only says where it came from, so it can't be restarted.
      */
     var savedFromText: Boolean = false,
+    /**
+     * Free connections work at the front of the file instead of halving the largest part left, so a
+     * media file can be watched while it downloads.
+     */
+    var downloadInOrder: Boolean = false,
 )
 
 /**
