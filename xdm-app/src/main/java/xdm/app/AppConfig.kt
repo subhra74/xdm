@@ -147,6 +147,11 @@ interface IAppConfig : EngineConfig {
      */
     var nativeWayland: Boolean
     /**
+     * macOS: take the icon out of the Dock while no XDM window is open; the menu-bar icon stays.
+     * Off by default. See [xdm.app.utils.mac.MacDock].
+     */
+    var macHideDockWhenNoWindow: Boolean
+    /**
      * Linux: always use Swing's file chooser instead of the desktop's own dialog through the XDG portal
      * (Advanced settings). Off by default. See [xdm.app.utils.linux.PortalFileChooser].
      */
@@ -275,6 +280,7 @@ private const val F_SAVE_SUBTITLES_AS_SRT = 57
 private const val F_SAVE_STREAMS_AS_MP4 = 82
 private const val F_SCHEDULE_DEFAULTS = 83
 private const val F_SHOW_AUTOSTART_NOTICE = 84
+private const val F_MAC_HIDE_DOCK_WHEN_NO_WINDOW = 85
 private const val F_FORCE_IPV4 = 58
 private const val F_COMMAND_RULES = 59
 private const val F_TORRENT_SEED_AFTER_FINISH = 60
@@ -479,6 +485,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
     override var batchAsOneFromBrowser: Boolean = true
     override var batchAsOneFromClipboard: Boolean = false
     override var nativeWayland: Boolean = true
+    override var macHideDockWhenNoWindow: Boolean = false
     override var swingFileChooser: Boolean = false
     override var forceIpv4: Boolean = false
     override var commandRules: List<CommandRule> = emptyList()
@@ -602,6 +609,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
         w.bool(F_BATCH_AS_ONE_FROM_BROWSER, batchAsOneFromBrowser)
         w.bool(F_BATCH_AS_ONE_FROM_CLIPBOARD, batchAsOneFromClipboard)
         w.bool(F_NATIVE_WAYLAND, nativeWayland)
+        w.bool(F_MAC_HIDE_DOCK_WHEN_NO_WINDOW, macHideDockWhenNoWindow)
         w.int(F_LIST_SELECTION_MODE, listSelectionMode.id)
         w.bool(F_PLAY_SOUND, playSound)
         w.string(F_SOUND_COMPLETE_FILE, completeSoundFile)
@@ -718,6 +726,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
                 F_BATCH_AS_ONE_FROM_BROWSER -> batchAsOneFromBrowser = r.bool()
                 F_BATCH_AS_ONE_FROM_CLIPBOARD -> batchAsOneFromClipboard = r.bool()
                 F_NATIVE_WAYLAND -> nativeWayland = r.bool()
+                F_MAC_HIDE_DOCK_WHEN_NO_WINDOW -> macHideDockWhenNoWindow = r.bool()
                 F_LIST_SELECTION_MODE -> ListSelectionMode.entries.toTypedArray().byStableId(r.int())
                     ?.let { listSelectionMode = it }
                 F_PLAY_SOUND -> playSound = r.bool()

@@ -248,6 +248,9 @@ class AppWindow(image: Image, startHidden: Boolean = false) : JFrame(), ActionLi
         listView.rowAdded(index)
     }
 
+    /** Opens Settings as the toolbar's menu does (also from the macOS Dock menu). */
+    fun showSettings() = toolbar.showSettings()
+
 
     override fun actionPerformed(e: ActionEvent) {
         Logger.info("XDM", "Command: ${e.actionCommand}")

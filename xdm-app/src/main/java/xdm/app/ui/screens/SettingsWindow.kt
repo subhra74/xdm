@@ -14,6 +14,7 @@ import xdm.app.ui.screens.settings.settingsAccentColor
 import xdm.app.ui.screens.settings.settingsMutedColor
 import xdm.app.ui.screens.settings.settingsStroke
 import xdm.app.ui.screens.settings.settingsSurface
+import xdm.app.utils.mac.MacDock
 import xdm.app.utils.RemixIcon
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.SingleWindows
@@ -191,6 +192,7 @@ class SettingsWindow : JFrame() {
         advancedConfigPanel.save()
         loaded?.keepChangedElsewhere(config, beforeWrite)
         config.save()
+        MacDock.refresh()
         // The browser-monitor panel writes the three fields the extension gates capture on -
         // fileExtensions, videoExtensions and blockedHosts - so publish after persisting rather
         // than leaving the extension on stale config until the next watchdog /sync. Fired for any

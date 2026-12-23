@@ -205,6 +205,8 @@ fun applyMacOSWindowCustomizations(image: Image) {
     /* Set Dock icon in macOS */
     try {
         Taskbar.getTaskbar().iconImage = image
+        // Set again whenever the app comes back to the Dock: macOS rebuilds the tile without it.
+        xdm.app.utils.mac.MacDock.dockIcon = image
     } catch (e: UnsupportedOperationException) {
         // Nothing to do
     } catch (e: SecurityException) {

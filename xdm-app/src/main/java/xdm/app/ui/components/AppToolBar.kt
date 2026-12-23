@@ -256,7 +256,7 @@ class AppToolBar(
         }
     }
 
-    private fun showSettings() {
+    fun showSettings() {
         SingleWindows.show(SettingsWindow::class) {
             SettingsWindow().apply {
                 onSaved = settingsSavedCallback
