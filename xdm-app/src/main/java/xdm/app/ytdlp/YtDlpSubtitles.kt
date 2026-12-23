@@ -18,6 +18,7 @@ object YtDlpSubtitles {
     /** At most this many yt-dlp runs of one dialog at once. */
     const val MAX_RUNNING = 2
     private const val MAX_BYTES = 16L shl 20
+    private val EXTENSIONS = setOf("srt", "vtt", "ttml")
 
     /**
      * The formats asked of yt-dlp, best first. With Save as SRT the site's own SRT comes first: an
@@ -60,13 +61,14 @@ object YtDlpSubtitles {
 
     /**
      * [fileName] with the extension of the file yt-dlp wrote ([saved]), when it wrote another format
-     * than the one asked for first.
+     * than the one asked for first. Only a subtitle extension is replaced: "Song.en" ends in its language.
      */
     fun nameFor(fileName: String, saved: File): String {
         val ext = saved.extension.lowercase().takeIf { it.isNotEmpty() } ?: return fileName
         val dot = fileName.lastIndexOf('.')
-        if (dot > 0 && fileName.substring(dot + 1).equals(ext, ignoreCase = true)) return fileName
-        return (if (dot > 0) fileName.substring(0, dot) else fileName) + "." + ext
+        val current = if (dot > 0) fileName.substring(dot + 1).lowercase() else ""
+        if (current == ext) return fileName
+        return (if (current in EXTENSIONS) fileName.substring(0, dot) else fileName) + "." + ext
     }
 
     /**
