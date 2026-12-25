@@ -43,6 +43,9 @@ interface EngineConfig : CaptureConfig {
     /** Mark finished files as coming from the internet ([PlatformHooks.markDownloadedFile]). */
     val markDownloadedFiles: Boolean
 
+    /** Give finished files the modification time the server reports instead of the download time. */
+    val getServerTime: Boolean get() = false
+
     /** User-editable categories. Replaced as a whole on every change, never mutated in place. */
     val categories: List<DownloadCategory>
 

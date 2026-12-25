@@ -396,6 +396,8 @@ sealed interface DownloadStatusInfo {
         val note: AssemblyNote? = null,
         /** The other file(s) [note] is about (the separate audio, the number of parts). */
         val noteDetail: String? = null,
+        /** The file's Last-Modified on the server; null when it sent none, or for a type with no single source file. */
+        val lastModifiedMillis: Long? = null,
     )
 }
 

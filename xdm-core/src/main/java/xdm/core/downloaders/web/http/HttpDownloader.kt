@@ -16,6 +16,7 @@ import xdm.core.storage.prepareForWriting
 import xdm.core.util.DownloadClock
 import xdm.core.util.Logger
 import xdm.core.util.CoreUtils
+import xdm.core.util.parseHttpDate
 import java.net.Proxy
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -374,7 +375,8 @@ class HttpDownloaderTask : ChunkController {
                                     context.id,
                                     totalFileSize,
                                     res.fileName,
-                                    res.outputDir
+                                    res.outputDir,
+                                    lastModifiedMillis = parseHttpDate(context.validator)
                                 )
                             )
                         }
@@ -955,7 +957,8 @@ class HttpDownloaderTask : ChunkController {
                             context.id,
                             totalFileSize,
                             res.fileName,
-                            res.outputDir
+                            res.outputDir,
+                            lastModifiedMillis = parseHttpDate(context.validator)
                         )
                     )
                 }

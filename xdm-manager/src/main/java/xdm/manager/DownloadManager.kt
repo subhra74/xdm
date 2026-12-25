@@ -595,6 +595,8 @@ class DownloadManager(
         // Before the record turns FINISHED, so nothing (the dialog, "Open", the virus scan,
         // the custom command) can reach the file unmarked.
         if (config.markDownloadedFiles) markDownloaded(event)
+        // After the mark, which on Windows is written to the file and changes its modification time.
+        if (config.getServerTime) applyServerTime(event)
         synchronized(store) {
             store.getById(event.id)?.let { e ->
                 e.status = RecordStatus.FINISHED
@@ -2057,6 +2059,17 @@ class DownloadManager(
             }
         } catch (e: Exception) {
             Logger.error("Error marking $file as downloaded", e)
+        }
+    }
+
+    /** Sets a freshly completed file's modification time to the server's. A failure is only logged. */
+    private fun applyServerTime(event: DownloadStatusInfo.FinalInfo) {
+        val modified = event.lastModifiedMillis?.takeIf { it > 0 } ?: return
+        // A document without a path (SAF) has no settable time.
+        val file = storage.folder(event.finalOutputFolder).file(event.finalFileName).localPath?.let { File(it) }
+            ?: return
+        if (!file.setLastModified(modified)) {
+            Logger.info("Download ${event.id} finished but its server time could not be set: $file")
         }
     }
 

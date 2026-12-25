@@ -64,6 +64,19 @@ fun getModifiedDate(headers: Map<String, List<String>>?): Long? {
     return null
 }
 
+/** An HTTP date header as sent (`Tue, 28 Jan 2025 07:25:38 GMT`), or null when absent or unreadable. */
+fun parseHttpDate(value: String?): Long? {
+    if (value == null) return null
+    return try {
+        // A new format per call: SimpleDateFormat is not thread-safe, and downloads finish on their own threads.
+        SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.US)
+            .apply { timeZone = TimeZone.getTimeZone("GMT") }
+            .parse(value.trim()).time
+    } catch (ex: Exception) {
+        null
+    }
+}
+
 fun getRetryDelay(retryAfter: String?, defaultDelay: Long = 5): Long {
     if (retryAfter != null) {
         try {

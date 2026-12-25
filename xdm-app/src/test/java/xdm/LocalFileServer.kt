@@ -35,6 +35,10 @@ class LocalFileServer(private val data: ByteArray) {
     @Volatile
     var requiredCookie: String? = null
 
+    /** The Last-Modified header of the file, or null to send none. */
+    @Volatile
+    var lastModified: String? = null
+
     @Volatile
     private var closing = false
 
@@ -98,6 +102,7 @@ class LocalFileServer(private val data: ByteArray) {
         var cut = false
         try {
             ex.responseHeaders.add("Accept-Ranges", "bytes")
+            lastModified?.let { ex.responseHeaders.add("Last-Modified", it) }
             if (ranged) ex.responseHeaders.add("Content-Range", "bytes $start-$end/$total")
             ex.sendResponseHeaders(if (ranged) 206 else 200, end - start + 1)
 
