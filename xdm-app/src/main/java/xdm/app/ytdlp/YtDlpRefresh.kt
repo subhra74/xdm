@@ -39,7 +39,7 @@ object YtDlpRefresh {
                 .getOrDefault(false)
             if (ok) {
                 Logger.info("ytdlp", "Download $id: fresh links, resuming")
-                AppContext.downloader.resumeDownload(id)
+                AppContext.downloader.resumeRefreshed(id)
             } else {
                 onGiveUp(error)
             }

@@ -2,6 +2,7 @@ package xdm.app.ui.components
 
 import xdm.app.AppContext
 import xdm.app.I8N.text
+import xdm.app.NamedQueues
 import xdm.app.ui.screens.moveText
 import xdm.app.ui.screens.retryAtText
 import xdm.app.utils.RemixIcon
@@ -313,6 +314,7 @@ class DownloadRowPanel(val root: JPanel = JPanel()) {
                 prgText = moveText(ent.movePhase, ent.progress)
                 prg.isVisible = true
             }
+            NamedQueues.byId(ent.queueId)?.let { prgText += " · ${it.name}" }
             lblProgress.text = prgText
         }
     }

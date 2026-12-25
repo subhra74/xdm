@@ -192,6 +192,10 @@ class DownloadManager(
     /** Each waiting download's place in [queue], from 1. Rebuilt by [queueChanged]; read without the lock. */
     @Volatile
     private var queuePositions: Map<Long, Int> = emptyMap()
+
+    /** Holds back the downloads of named queues that are stopped or full; null means no named queues. */
+    @Volatile
+    var queueGate: QueueGate? = null
     /** Active downloads the user deleted: purged once their task reports it has stopped. */
     private val toDelete: MutableSet<Long> = ConcurrentHashMap.newKeySet()
     /** Of [toDelete], the batches whose downloaded files go too. */
@@ -387,7 +391,7 @@ class DownloadManager(
                     deleteRecord(event.id)
                     deleteMetadata(event.id)
                 }
-                pumpQueue()
+                pumpQueue(sessionEnded = true)
             }
         }
 
@@ -408,7 +412,7 @@ class DownloadManager(
                     ui.downloadFailed(id, error)
                     hooks.downloadFailed(id)
                 }
-                pumpQueue()
+                pumpQueue(sessionEnded = true)
             }
         }
 
@@ -425,8 +429,12 @@ class DownloadManager(
                 ui.hideProgress(id)
                 if (toDelete.remove(id)) {
                     deleteAfterStopped(id, it)
+                } else if (pausedByQueue.remove(id)) {
+                    // Its queue was started again before the pause came through.
+                    val queueId = store.getById(id)?.queueId
+                    if (queueId != null && isQueueOpen(queueId)) queueToResume(id, manual = false)
                 }
-                pumpQueue()
+                pumpQueue(sessionEnded = true)
             }
         }
 
@@ -756,6 +764,12 @@ class DownloadManager(
     }
 
     override fun stopDownload(id: Long) {
+        // A pause by hand, or by the download's own schedule, wins over its queue starting again.
+        pausedByQueue.remove(id)
+        stopSession(id)
+    }
+
+    private fun stopSession(id: Long) {
         // Also cancels a Change folder move; the part file stays where it was. Once the move is
         // finalizing it can no longer be undone, so the stop is refused and it finishes.
         val finalizing = synchronized(store) {
@@ -783,14 +797,14 @@ class DownloadManager(
     }
 
     override fun resumeDownload(id: Long) {
-        if (queueToResume(id)) pumpQueue()
+        if (queueToResume(id, manual = true)) pumpQueue()
     }
 
     /**
      * Adds [id] to the end of the queue to resume, shown as waiting; the caller pumps the queue. False when
      * it is running, being moved, already queued or gone.
      */
-    private fun queueToResume(id: Long): Boolean {
+    private fun queueToResume(id: Long, manual: Boolean): Boolean {
         activeSessions[id]?.let {
             Logger.info("Attempt made to resume already running download: $id")
             return false
@@ -802,11 +816,18 @@ class DownloadManager(
         }
         val rec = store.getById(id) ?: return false
         synchronized(queue) {
-            if (queue.any { q -> q.id == id }) return false
+            if (activeSessions.containsKey(id)) return false
+            val at = queue.indexOfFirst { it.id == id }
+            if (at >= 0) {
+                // Waiting already; by hand it stops waiting for its named queue.
+                if (!manual || !isHeld(queue[at])) return false
+                queue[at] = queue[at].copy(manual = true)
+                return true
+            }
             rec.status = RecordStatus.READY
             store.update(rec)
             ui.downloadUpdated(id)
-            queue.add(QueueItem(id, true))
+            queue.add(QueueItem(id, true, manual))
         }
         return true
     }
@@ -849,11 +870,138 @@ class DownloadManager(
         // Stopped ones join at the end first; the move then brings every wanted one to the front.
         var resumed = false
         for (id in wanted) {
-            if (store.getById(id)?.status?.isStopped == true && queueToResume(id)) resumed = true
+            if (store.getById(id)?.status?.isStopped == true && queueToResume(id, manual = true)) resumed = true
+        }
+        synchronized(queue) {
+            // One held back by its named queue is started by hand here.
+            for (i in queue.indices) {
+                val item = queue[i]
+                if (item.id in wanted && !item.manual) {
+                    if (isHeld(item)) resumed = true
+                    queue[i] = item.copy(manual = true)
+                }
+            }
         }
         moveQueued(wanted, QueueMove.TOP)
         // Only when something joined: pumping an empty queue would report every download done.
         if (resumed) pumpQueue()
+    }
+
+    // ---- named queues --------------------------------------------------------
+
+    /** Sessions a named queue is pausing. Stopping takes a while, so the queue may run again before it is reported. */
+    private val pausedByQueue: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
+    /** Downloads whose latest run the user started by hand, whatever their named queue says. */
+    private val startedByHand: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+
+    private fun isQueueOpen(queueId: String): Boolean = queueGate?.mayStart(queueId, 0) != false
+
+    private fun pauseForQueue(id: Long) {
+        pausedByQueue.add(id)
+        stopSession(id)
+    }
+
+    /**
+     * Resumes a download whose expired link was refreshed by itself: its queue still decides, unless the user
+     * had started this run by hand. In a queue stopped meanwhile it stays as it is and resumes with the queue.
+     */
+    fun resumeRefreshed(id: Long) {
+        val queueId = store.getById(id)?.queueId
+        val byHand = id in startedByHand
+        if (!byHand && queueId != null && !isQueueOpen(queueId)) {
+            // By the time its queue runs the fresh link may have expired as well: allow another refresh then.
+            linkRefresher.forget(id)
+            return
+        }
+        if (queueToResume(id, manual = byHand)) pumpIfWaiting()
+    }
+
+    /** The named queue that downloads added on this thread join ([addTo]). */
+    private val addingTo = ThreadLocal<String?>()
+
+    /**
+     * Runs [add], which adds downloads, so that they join the named queue [queueId] (null: the main one) before
+     * they could start: started first and moved after, one would run outside its queue's limit, and pausing it
+     * could look like the last download ending.
+     */
+    fun <T> addTo(queueId: String?, add: () -> T): T {
+        addingTo.set(queueId)
+        try {
+            return add()
+        } finally {
+            addingTo.remove()
+        }
+    }
+
+    /** How many of [queueId]'s downloads are running. */
+    private fun runningIn(queueId: String): Int = activeSessions.keys.count { store.getById(it)?.queueId == queueId }
+
+    /** True when [item] waits for its named queue rather than for a free slot. Queue lock held. */
+    private fun isHeld(item: QueueItem): Boolean {
+        val gate = queueGate ?: return false
+        if (item.manual) return false
+        val queueId = store.getById(item.id)?.queueId ?: return false
+        return !gate.mayStart(queueId, runningIn(queueId))
+    }
+
+    /** The first waiting download that nothing but a free slot holds back. Queue lock held. */
+    private fun nextStartable(): QueueItem? = queue.firstOrNull { !isHeld(it) }
+
+    /**
+     * Moves [ids] to the named queue [queueId], or to the main one for null. A named queue controls its
+     * downloads: while it is stopped a running one is paused to wait for it, while it runs a paused one
+     * joins it. One already running in a queue that is full keeps running. Finished ones only change their label.
+     */
+    fun setQueue(ids: Collection<Long>, queueId: String?) {
+        val moved = ids.toHashSet()
+        for (id in moved) {
+            val rec = store.getById(id) ?: continue
+            rec.queueId = queueId
+            store.update(rec)
+            ui.downloadUpdated(id)
+        }
+        startedByHand.removeAll(moved)
+        if (queueId == null) return pumpIfWaiting()
+        synchronized(queue) {
+            for (i in queue.indices) if (queue[i].id in moved) queue[i] = queue[i].copy(manual = false)
+        }
+        val open = isQueueOpen(queueId)
+        for (id in moved) {
+            if (!open && activeSessions.containsKey(id)) pauseForQueue(id)
+            else if (open && store.getById(id)?.status?.isStopped == true) queueToResume(id, manual = false)
+        }
+        pumpIfWaiting()
+    }
+
+    /** Queues every stopped download of [queueId], oldest first; the gate must already let the queue run. */
+    fun startQueue(queueId: String) {
+        store.filter { it.queueId == queueId && it.status.isStopped }.sortedBy { it.date }
+            .forEach { queueToResume(it.id, manual = false) }
+        pumpIfWaiting()
+    }
+
+    /** Pauses [queueId]'s running downloads; the waiting ones stay, held by the gate the caller has closed. */
+    fun stopQueue(queueId: String) {
+        synchronized(queue) {
+            for (i in queue.indices) {
+                if (store.getById(queue[i].id)?.queueId == queueId) queue[i] = queue[i].copy(manual = false)
+            }
+        }
+        startedByHand.removeIf { store.getById(it)?.queueId == queueId }
+        activeSessions.keys.filter { store.getById(it)?.queueId == queueId }.forEach { pauseForQueue(it) }
+    }
+
+    /** Whether [queueId] still has a download that is running or waiting. */
+    fun isQueueBusy(queueId: String): Boolean = store.filter {
+        it.queueId == queueId && it.status != RecordStatus.FINISHED && !it.status.isStopped
+    }.isNotEmpty()
+
+    /** Pumping an empty queue would report every download done ([PlatformHooks.allDownloadsDone]). */
+    fun pumpIfWaiting() {
+        synchronized(queue) {
+            if (nextStartable() != null) pumpQueue() else queueChanged()
+        }
     }
 
     override fun queuePosition(id: Long): Int = queuePositions[id] ?: 0
@@ -969,6 +1117,8 @@ class DownloadManager(
         val id = item.id
         // Starting again clears any earlier cancel, so a republish is not stopped before it begins.
         moveCancelled.remove(id)
+        pausedByQueue.remove(id)
+        if (item.manual) startedByHand.add(id) else startedByHand.remove(id)
         return try {
             val rec = store.getById(id) ?: return false
             rec.speedLimit?.let { ownLimits[id] = it } ?: ownLimits.remove(id)
@@ -1005,6 +1155,12 @@ class DownloadManager(
 
     /** Adds a new download to the end of the queue and starts as many queued downloads as allowed. */
     private fun enqueue(id: Long, resume: Boolean) {
+        addingTo.get()?.let { queueId ->
+            store.getById(id)?.let {
+                it.queueId = queueId
+                store.update(it)
+            }
+        }
         synchronized(queue) { queue.add(QueueItem(id, resume)) }
         pumpQueue()
     }
@@ -1488,7 +1644,7 @@ class DownloadManager(
             rec.failedFiles = 0
             store.update(rec)
             ui.downloadUpdated(id)
-            queue.add(QueueItem(id, true))
+            queue.add(QueueItem(id, true, manual = true))
         }
         pumpQueue()
     }
@@ -1972,7 +2128,7 @@ class DownloadManager(
             }
             Logger.info("XDM", "Download $id: fresh link from its source, resuming")
             updateDownloadLink(id, url, task.headers, task.cookie)
-            resumeDownload(id)
+            resumeRefreshed(id)
         }, "link-refresh-$id").apply { isDaemon = true }.start()
         return true
     }
@@ -2019,17 +2175,19 @@ class DownloadManager(
      * Lock order is queue -> store; callers must not hold the store lock.
      */
     /** True while a download is running or waiting in the queue. Takes the queue lock only. */
-    fun hasPendingDownloads(): Boolean = synchronized(queue) { queue.isNotEmpty() || activeSessions.isNotEmpty() }
+    fun hasPendingDownloads(): Boolean = synchronized(queue) { nextStartable() != null || activeSessions.isNotEmpty() }
 
-    private fun pumpQueue() {
+    /** [sessionEnded]: a download just stopped, so with only held-back ones left, everything that could run is done. */
+    private fun pumpQueue(sessionEnded: Boolean = false) {
         synchronized(queue) {
-            while (activeSessions.size < config.maxParallelDownloads && queue.isNotEmpty()) {
-                val item = queue.removeFirst()
+            while (activeSessions.size < config.maxParallelDownloads) {
+                val item = nextStartable() ?: break
+                queue.remove(item)
                 if (!launch(item)) markNotStarted(item.id)
             }
             queueChanged()
             syncKeepAwake()
-            if (queue.isEmpty() && activeSessions.isEmpty()) {
+            if (activeSessions.isEmpty() && (queue.isEmpty() || sessionEnded && nextStartable() == null)) {
                 Logger.info("No pending download")
                 hooks.allDownloadsDone()
             }

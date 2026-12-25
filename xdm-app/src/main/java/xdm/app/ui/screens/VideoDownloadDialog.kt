@@ -6,6 +6,7 @@ import com.formdev.flatlaf.FlatClientProperties
 import xdm.app.AppContext
 import xdm.app.I8N.text
 import xdm.app.ui.components.DestinationPicker
+import xdm.app.ui.components.QueueChooser
 import xdm.app.ui.screens.settings.count
 import xdm.app.ui.screens.settings.segmentsSpinner
 import xdm.app.utils.RemixIcon
@@ -137,6 +138,7 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
     private val txtFileName = JTextField().apply { columns = 10 }
     private val picker = DestinationPicker(this, capture = true)
     private val spnSegments = segmentsSpinner()
+    private val queueChooser = QueueChooser()
 
     /** Segments beside Back, shown with the results. */
     private val segmentsBox = JPanel().apply {
@@ -147,6 +149,7 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
         add(JLabel(text("ND_SEGMENTS")))
         add(Box.createRigidArea(scaledSize(8, 0)))
         add(spnSegments.apply { maximumSize = preferredSize })
+        add(queueChooser)
     }
     private val btnBack = JButton(text("CS_BACK"))
     private val btnDownload = JButton(text("ND_DOWNLOAD"))
@@ -757,7 +760,7 @@ class VideoDownloadDialog(private val near: Window?) : JFrame() {
     }
 
     private fun start(task: YtDlpTask) {
-        YtDlpTasks.start(task)
+        queueChooser.addTo { YtDlpTasks.start(task) }
         dispose()
     }
 

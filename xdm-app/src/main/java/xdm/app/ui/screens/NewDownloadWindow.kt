@@ -7,6 +7,7 @@ import xdm.app.I8N.text
 import xdm.app.ui.components.AppMenuHandler
 import xdm.app.ui.components.CategoryStyle
 import xdm.app.ui.components.DestinationPicker
+import xdm.app.ui.components.QueueChooser
 import xdm.app.ui.components.MessageBox
 import xdm.app.ui.components.StorageStatusLabel
 import xdm.app.ui.components.TempFolderCards
@@ -50,6 +51,7 @@ class NewDownloadWindow : JDialog(null as Window?) {
     private lateinit var btnLater: JButton
     private lateinit var lblIgnore: JLabel
     private lateinit var spnSegments: JSpinner
+    private val queueChooser = QueueChooser()
     private lateinit var picker: DestinationPicker
     private lateinit var lblFileInfo: JLabel
     private lateinit var originalFileName: String
@@ -204,6 +206,7 @@ class NewDownloadWindow : JDialog(null as Window?) {
 
         spnSegments = segmentsSpinner().apply { count = AppContext.config.maxSegments }
         panel.add(spnSegments)
+        panel.add(queueChooser)
 
         panel.add(Box.createHorizontalGlue())
         val rigidArea1 = Box.createRigidArea(scaledSize(10, 20))
@@ -301,7 +304,7 @@ class NewDownloadWindow : JDialog(null as Window?) {
     /** Registers the download, started right away when [now] is set and left paused otherwise. */
     private fun addDownload(now: Boolean) {
         if (!confirmNotDuplicate()) return
-        if (createDownload(now) != null) dispose()
+        if (queueChooser.addTo { createDownload(now) } != null) dispose()
     }
 
     /**
@@ -404,6 +407,8 @@ class NewDownloadWindow : JDialog(null as Window?) {
      * on to [scheduleDownload], no leaves the download paused until it is started by hand.
      */
     private fun downloadLater() {
+        // Its queue decides when it runs, so there is no time to ask for.
+        if (queueChooser.selectedId != null) return addDownload(now = true)
         if (!confirmNotDuplicate()) return
         when (
             JOptionPane.showConfirmDialog(
@@ -472,8 +477,7 @@ class NewDownloadWindow : JDialog(null as Window?) {
             sourceCookie = taskInfo?.sourceCookie?.takeIf { taskInfo?.url == url },
         )
 
-        AppContext.downloader.startHttpDownload(task, now)
-        return task.id
+        return AppContext.downloader.startHttpDownload(task, now)
     }
 
     /** Packing first is what makes the window insets known, so the content is never clipped. */

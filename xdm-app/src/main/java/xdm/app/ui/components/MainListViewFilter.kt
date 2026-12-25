@@ -8,7 +8,9 @@ import javax.swing.RowFilter
 class MainListViewFilter(
     var filterState: FilterState,
     var filterCategory: DownloadCategory?,
-    var searchText: String
+    var searchText: String,
+    /** Only the downloads of this named queue; null for all. */
+    var filterQueue: String? = null,
 ) :
     RowFilter<MainListViewModel, Int>() {
     override fun include(entry: Entry<out MainListViewModel, out Int>): Boolean {
@@ -19,6 +21,7 @@ class MainListViewFilter(
         if (searchText.isNotBlank() && !rec.fileName.contains(searchText, ignoreCase = true)) {
             return false
         }
+        if (filterQueue != null && rec.queueId != filterQueue) return false
         return when (filterState) {
             FilterState.Incomplete -> {
                 if (rec.status == RecordStatus.FINISHED) {
