@@ -4,10 +4,12 @@ import xdm.app.AppConfig
 import xdm.app.AppContext
 import xdm.app.I8N
 import xdm.app.ListSelectionMode
+import xdm.app.OS
 import xdm.app.ui.components.MessageBox
 import xdm.app.utils.RemixIcon
 import xdm.app.utils.SoundPlayer
 import xdm.app.utils.chooseFile
+import xdm.app.utils.detectOS
 import xdm.app.utils.mac.MacNotifications
 import xdm.app.utils.offerMacNotificationSettings
 import xdm.app.utils.openFolderExternal
@@ -33,6 +35,7 @@ class GeneralPanel : SettingsPanel() {
     private val tglShowDwnPrg = SettingsToggle()
     private val tglStartAutoDwn = SettingsToggle()
     private val tglOverwrite = SettingsToggle()
+    private val tglWatchClipboard = SettingsToggle()
 
     private val optOnComplete = SettingsOptionGroup(
         listOf(
@@ -99,9 +102,14 @@ class GeneralPanel : SettingsPanel() {
         add(
             settingsSection(
                 I8N.text("SETTINGS_SEC_BEHAVIOR"),
-                settingsRow(I8N.text("SHOW_DWN_PRG"), I8N.text("SHOW_DWN_PRG_SUB"), tglShowDwnPrg),
-                settingsRow(I8N.text("LBL_START_AUTO"), I8N.text("LBL_START_AUTO_SUB"), tglStartAutoDwn),
-                settingsRow(I8N.text("LBL_OVERWRITE_EXISTING"), I8N.text("LBL_OVERWRITE_EXISTING_SUB"), tglOverwrite),
+                *listOfNotNull(
+                    settingsRow(I8N.text("SHOW_DWN_PRG"), I8N.text("SHOW_DWN_PRG_SUB"), tglShowDwnPrg),
+                    settingsRow(I8N.text("LBL_START_AUTO"), I8N.text("LBL_START_AUTO_SUB"), tglStartAutoDwn),
+                    settingsRow(I8N.text("LBL_OVERWRITE_EXISTING"), I8N.text("LBL_OVERWRITE_EXISTING_SUB"), tglOverwrite),
+                    if (detectOS() == OS.Windows) {
+                        settingsRow(I8N.text("WATCH_CLIPBOARD"), I8N.text("WATCH_CLIPBOARD_SUB"), tglWatchClipboard)
+                    } else null,
+                ).toTypedArray()
             )
         )
         add(settingsGap())
@@ -142,6 +150,7 @@ class GeneralPanel : SettingsPanel() {
         tglShowDwnPrg.isSelected = config.showDownloadProgressWindow
         tglStartAutoDwn.isSelected = config.startDownloadAutomatically
         tglOverwrite.isSelected = config.overwriteExistingFiles
+        tglWatchClipboard.isSelected = config.watchClipboard
         optOnComplete.selected = config.downloadCompleteNotification
         tglPlaySound.isSelected = config.playSound
         completeSound.path = config.completeSoundFile
@@ -158,6 +167,7 @@ class GeneralPanel : SettingsPanel() {
         config.showDownloadProgressWindow = tglShowDwnPrg.isSelected
         config.startDownloadAutomatically = tglStartAutoDwn.isSelected
         config.overwriteExistingFiles = tglOverwrite.isSelected
+        config.watchClipboard = tglWatchClipboard.isSelected
         config.downloadCompleteNotification = optOnComplete.selected
         config.playSound = tglPlaySound.isSelected && optOnComplete.selected != DownloadCompleteNotification.NONE
         config.completeSoundFile = completeSound.path
