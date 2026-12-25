@@ -820,3 +820,7 @@ VD_SUB_RUN_ONE=Saving the %s subtitle…
 VD_SUB_RUN_N=Saving subtitles… %d of %d videos
 VD_SUB_RUN_READING=%d videos still being read
 VD_SUB_ONE_FAILED=Couldn't save the %s subtitle. Retry, or try again later.
+
+# Download links from the clipboard (Windows)
+WATCH_CLIPBOARD=Watch the clipboard for download links
+WATCH_CLIPBOARD_SUB=Copy a link to a file in any program and XDM offers to download it.

@@ -25,6 +25,7 @@ import xdm.app.utils.TextContextMenu
 import xdm.app.utils.WorkingSetTrim
 import xdm.app.utils.createTray
 import xdm.app.utils.detectOS
+import xdm.app.utils.linkTask
 import xdm.app.utils.logoImage
 import xdm.app.utils.mac.MacNotifications
 import xdm.app.utils.mainWindowOnScreen
@@ -136,6 +137,9 @@ interface IAppInstance {
     /** Opens Add torrent with [source] (a magnet link or a .torrent path) filled in; the OS handed it to XDM. */
     fun openTorrent(source: String)
 
+    /** Asks whether to download [url], a link the user copied. */
+    fun offerLink(url: String)
+
     /** The XDM extension in [browser] is older than this XDM expects: asks the user to update it. */
     fun showExtensionUpdate(browser: Browser)
 
@@ -194,6 +198,14 @@ class AppInstance : IAppInstance {
 
     override fun openTorrent(source: String) {
         runOnUIThread { AppMenuHandler.showTorrentDialog(mainWindowOnScreen(), source) }
+    }
+
+    override fun offerLink(url: String) {
+        val task = linkTask(url)
+        // Not addDownload: with "Refresh link" open, that would take this for the refreshed link.
+        if (TorrentLinkFetcher.wants(task)) TorrentLinkFetcher.fetch(task) { file ->
+            if (file != null) openTorrent(file.absolutePath) else showNewDownloadWindowInternal(task)
+        } else runOnUIThread { showNewDownloadWindowInternal(task) }
     }
 
     /**

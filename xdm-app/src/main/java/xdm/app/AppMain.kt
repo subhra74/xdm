@@ -11,6 +11,7 @@ import xdm.app.headless.HeadlessCli
 import xdm.app.ui.components.WaylandComboBoxUI
 import xdm.app.utils.AppDirs
 import xdm.app.utils.AssistiveTech
+import xdm.app.utils.ClipboardWatcher
 import xdm.app.utils.SystemTheme
 import xdm.app.utils.ConscryptTls
 import xdm.app.utils.GcScheduler
@@ -111,6 +112,7 @@ object AppMain {
         }.init(args, configDir, tempDir)
 
         AppContext.scheduler.start()
+        ClipboardWatcher.start()
         // --no-gc: none of XDM's explicit GCs, the periodic ones nor xdm-core's after a client closes.
         if (args.contains("--no-gc")) Gc.install {} else GcScheduler.start()
     }

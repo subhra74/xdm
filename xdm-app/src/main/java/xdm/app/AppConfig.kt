@@ -164,6 +164,8 @@ interface IAppConfig : EngineConfig {
     var listSelectionMode: ListSelectionMode
     /** Play a sound when a download finishes or fails; ignored while [downloadCompleteNotification] is NONE. */
     var playSound: Boolean
+    /** Offer to download a file link when one is copied (xdm.app.utils.ClipboardWatcher). Windows only; off by default. */
+    var watchClipboard: Boolean
     /** A user-chosen WAV played when a download finishes; blank means the built-in one. */
     var completeSoundFile: String
     /** A user-chosen WAV played when a download fails; blank means the built-in one. */
@@ -275,6 +277,7 @@ private const val F_SAVE_SUBTITLES_AS_SRT = 57
 private const val F_SAVE_STREAMS_AS_MP4 = 82
 private const val F_SCHEDULE_DEFAULTS = 83
 private const val F_SHOW_AUTOSTART_NOTICE = 84
+private const val F_WATCH_CLIPBOARD = 85
 private const val F_FORCE_IPV4 = 58
 private const val F_COMMAND_RULES = 59
 private const val F_TORRENT_SEED_AFTER_FINISH = 60
@@ -296,7 +299,7 @@ private const val F_TORRENT_TRACKER_LIST = 78
 private const val F_TORRENT_PEX = 79
 private const val F_USE_FFMPEG_MUXER = 80
 private const val F_PROGRESS_MORE = 81
-// 63-66 video download (yt-dlp), 67-79 torrent settings, 80 ffmpeg muxing, 81-84 later additions; the next new field takes 85.
+// 63-66 video download (yt-dlp), 67-79 torrent settings, 80 ffmpeg muxing, 81-85 later additions; the next new field takes 86.
 private const val F_YTDLP_PATH = 63
 private const val F_FFMPEG_PATH = 64
 private const val F_DENO_PATH = 65
@@ -396,6 +399,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
     override var maxParallelDownloads: Int = 3
     override var downloadCompleteNotification: DownloadCompleteNotification = DownloadCompleteNotification.DIALOG
     override var playSound: Boolean = false
+    override var watchClipboard: Boolean = false
     override var completeSoundFile: String = ""
     override var failedSoundFile: String = ""
     override var showDownloadCompleteWindow: Boolean
@@ -604,6 +608,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
         w.bool(F_NATIVE_WAYLAND, nativeWayland)
         w.int(F_LIST_SELECTION_MODE, listSelectionMode.id)
         w.bool(F_PLAY_SOUND, playSound)
+        w.bool(F_WATCH_CLIPBOARD, watchClipboard)
         w.string(F_SOUND_COMPLETE_FILE, completeSoundFile)
         w.string(F_SOUND_FAILED_FILE, failedSoundFile)
         w.bool(F_SWING_FILE_CHOOSER, swingFileChooser)
@@ -721,6 +726,7 @@ class AppConfig(private val configDir: String) : IAppConfig {
                 F_LIST_SELECTION_MODE -> ListSelectionMode.entries.toTypedArray().byStableId(r.int())
                     ?.let { listSelectionMode = it }
                 F_PLAY_SOUND -> playSound = r.bool()
+                F_WATCH_CLIPBOARD -> watchClipboard = r.bool()
                 F_SOUND_COMPLETE_FILE -> completeSoundFile = r.string()
                 F_SOUND_FAILED_FILE -> failedSoundFile = r.string()
                 F_SWING_FILE_CHOOSER -> swingFileChooser = r.bool()
