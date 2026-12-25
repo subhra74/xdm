@@ -110,6 +110,7 @@ object AppMain {
             scheduler = DownloadScheduler(appDB, configDir)
         }.init(args, configDir, tempDir)
 
+        NamedQueues.init()
         AppContext.scheduler.start()
         // --no-gc: none of XDM's explicit GCs, the periodic ones nor xdm-core's after a client closes.
         if (args.contains("--no-gc")) Gc.install {} else GcScheduler.start()

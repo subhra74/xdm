@@ -820,3 +820,21 @@ VD_SUB_RUN_ONE=Saving the %s subtitle…
 VD_SUB_RUN_N=Saving subtitles… %d of %d videos
 VD_SUB_RUN_READING=%d videos still being read
 VD_SUB_ONE_FAILED=Couldn't save the %s subtitle. Retry, or try again later.
+
+# Named queues
+QUEUE=Queue
+QUEUES=Queues
+QUEUE_ALL=All queues
+QUEUE_MAIN=Main queue
+QUEUE_NEW=New queue…
+QUEUE_NEW_TITLE=New queue
+QUEUE_EDIT_TITLE=Edit queue
+QUEUE_START=Start queue
+QUEUE_STOP=Stop queue
+QUEUE_DELETE=Delete queue
+QUEUE_DELETE_MSG=Delete the queue "%s"? Its downloads stay in the list, paused.
+QUEUE_MAX=Downloads at once
+QUEUE_START_AT=Start at
+QUEUE_STOP_AT=Stop at
+QUEUE_DAYS=On these days
+QUEUE_NAME_TAKEN=There is already a queue with this name.

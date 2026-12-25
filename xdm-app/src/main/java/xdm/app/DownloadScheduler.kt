@@ -84,6 +84,7 @@ class DownloadScheduler(private val appDB: AppDB, private val configDir: String)
                     break
                 }
                 if (running) tick()
+                if (running) runCatching { NamedQueues.tick() }.onFailure { Logger.error("Queue schedule failed", it) }
             }
         }.also {
             it.isDaemon = true
@@ -149,8 +150,7 @@ class DownloadScheduler(private val appDB: AppDB, private val configDir: String)
                     if (record != null &&
                         (record.status == RecordStatus.DOWNLOADING
                                 || record.status == RecordStatus.ASSEMBLING
-                                || record.status == RecordStatus.MOVING
-                                || record.status == RecordStatus.READY)
+                                || record.status == RecordStatus.MOVING)
                     ) {
                         Logger.info("Scheduler: download ${entry.downloadId} already running, skipping")
                     } else {

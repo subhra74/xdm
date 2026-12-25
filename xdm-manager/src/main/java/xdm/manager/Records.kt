@@ -80,9 +80,20 @@ data class DbRecord(
      * which still caps every torrent together. Persisted.
      */
     var speedLimit: Int? = null,
+    /** The named queue the download belongs to; null is the main queue, which always runs. Persisted. */
+    var queueId: String? = null,
 )
 
-data class QueueItem(val id: Long, val resume: Boolean)
+/** [manual]: started by hand, so it does not wait for its named queue to be started. */
+data class QueueItem(val id: Long, val resume: Boolean, val manual: Boolean = false)
+
+/**
+ * Whether a waiting download of the named queue [queueId] may start while [running] of that
+ * queue's downloads are running. Called with the queue lock held, so it must not call back into the manager.
+ */
+fun interface QueueGate {
+    fun mayStart(queueId: String, running: Int): Boolean
+}
 
 /** File counts of a running batch, shown in its progress window. */
 data class BatchFileCounts(val done: Int, val failed: Int, val total: Int)

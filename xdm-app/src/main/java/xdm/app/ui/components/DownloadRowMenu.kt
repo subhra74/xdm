@@ -2,6 +2,7 @@ package xdm.app.ui.components
 
 import xdm.app.AppContext
 import xdm.app.I8N.text
+import xdm.app.NamedQueues
 import xdm.core.downloaders.DownloadType
 import xdm.manager.DbRecord
 import xdm.manager.QueueMove
@@ -45,7 +46,9 @@ class DownloadRowMenu(private val withPrimaryActions: Boolean) {
             if (ent.canResume) menu.item("MENU_RESUME") { AppMenuHandler.resumeDownload(ent) }
             menu.addSeparator()
         }
-        if (queueItems(menu, listOf(ent))) menu.addSeparator()
+        val queueOrder = queueItems(menu, listOf(ent))
+        val queue = queueSubmenu(listOf(ent), window)?.also { menu.add(it) }
+        if (queueOrder || queue != null) menu.addSeparator()
         val torrent = ent.downloadType == DownloadType.Torrent
         if (torrent && ent.status == RecordStatus.FINISHED) {
             if (ent.seeding) menu.item("TORRENT_STOP_SEEDING") { AppContext.downloader.stopSeeding(ent.id) }
@@ -98,6 +101,7 @@ class DownloadRowMenu(private val withPrimaryActions: Boolean) {
         }
         if (menu.componentCount > 0 && entries.any { it.queuePosition > 0 || it.status.isStopped }) menu.addSeparator()
         queueItems(menu, entries)
+        queueSubmenu(entries) { SwingUtilities.getWindowAncestor(invoker) }?.let { menu.add(it) }
         if (menu.componentCount > 0) menu.addSeparator()
         menu.item("TOOL_DELETE") {
             AppMenuHandler.deleteSelectedDownloads(entries, SwingUtilities.getWindowAncestor(invoker))
@@ -117,6 +121,8 @@ class DownloadRowMenu(private val withPrimaryActions: Boolean) {
         val length = dm.queueLength()
         // Nothing to gain when the waiting ones already lead the queue and none is stopped.
         val alreadyNext = positions.sorted() == (1..positions.size).toList()
+                // First in line, but held back by its stopped queue.
+                && entries.none { NamedQueues.byId(it.queueId) != null }
         if (entries.any { it.status.isStopped } || (positions.isNotEmpty() && !alreadyNext)) {
             menu.item("CTX_DOWNLOAD_NEXT") { dm.downloadNext(ids) }
         }

@@ -1,5 +1,6 @@
 package xdm.app.ui.components
 
+import xdm.app.NamedQueue
 import xdm.core.util.StableId
 import xdm.manager.DownloadCategory
 import javax.swing.Icon
@@ -19,6 +20,15 @@ sealed interface FilterItem {
     /** A category row in the sidebar; a null [category] is the "All types" row. */
     data class Category(
         val category: DownloadCategory?,
+        override val text: String,
+        override val icon: Icon,
+        override val selectedIcon: Icon
+    ) :
+        FilterItem
+
+    /** A queue row in the sidebar; a null [queue] is the "All queues" row. */
+    data class Queue(
+        val queue: NamedQueue?,
         override val text: String,
         override val icon: Icon,
         override val selectedIcon: Icon

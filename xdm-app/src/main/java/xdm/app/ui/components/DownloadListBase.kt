@@ -248,6 +248,11 @@ abstract class DownloadListBase(final override val filter: MainListViewFilter) :
         model.fireTableDataChanged()
     }
 
+    override fun filterQueueChanged(queueId: String?) {
+        filter.filterQueue = queueId
+        model.fireTableDataChanged()
+    }
+
     override fun searchTextChanged(text: String) {
         filter.searchText = text
         model.fireTableDataChanged()

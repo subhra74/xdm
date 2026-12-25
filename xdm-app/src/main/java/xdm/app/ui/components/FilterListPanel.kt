@@ -3,6 +3,7 @@ package xdm.app.ui.components
 
 import xdm.app.AppContext
 import xdm.app.I8N.text
+import xdm.app.NamedQueues
 import xdm.app.displayName
 import xdm.app.utils.RemixIcon
 import xdm.app.utils.ScaledEmptyBorder
@@ -36,7 +37,8 @@ import javax.swing.border.MatteBorder
  */
 class FilterListPanel(
     val stateChanged: (FilterState) -> Unit,
-    val categoryChanged: (DownloadCategory?) -> Unit
+    val categoryChanged: (DownloadCategory?) -> Unit,
+    val queueChanged: (String?) -> Unit = {}
 ) :
     JPanel() {
     private val jsp: JScrollPane
@@ -44,6 +46,11 @@ class FilterListPanel(
     private val catFilterModel = DefaultListModel<FilterItem>()
     private val catFilterList: JList<FilterItem>
     private val stateFilterList: JList<FilterItem>
+    private val queueModel = DefaultListModel<FilterItem>()
+    private val queueList: JList<FilterItem>
+
+    /** Unfinished downloads by queue id; null is all of them. */
+    private var queueCounts = emptyMap<String?, Int>()
 
     private var stateCounts = emptyMap<FilterState, Int>()
 
@@ -86,10 +93,17 @@ class FilterListPanel(
 
         fillCategories()
         catFilterList = sidebarList(catFilterModel)
+        queueList = sidebarList(queueModel)
+        // Before the first fill, so no change is missed; the schedule starts and stops queues on its own thread.
+        NamedQueues.addListener { SwingUtilities.invokeLater { reloadQueues() } }
+        fillQueues()
 
         val box = FilterBox().apply {
             add(sectionLabel(text("CAT_SECTION_LIBRARY")))
             add(stateFilterList)
+            add(Box.createVerticalStrut(14.px))
+            add(queueHeader())
+            add(queueList)
             add(Box.createVerticalStrut(14.px))
             add(sectionLabel(text("CAT_SECTION_TYPES")))
             add(catFilterList)
@@ -136,6 +150,23 @@ class FilterListPanel(
             }
         }
 
+        queueList.selectedIndex = 0
+        queueList.addListSelectionListener {
+            (queueList.selectedValue as? FilterItem.Queue)?.let { queueChanged(it.queue?.id) }
+        }
+        queueList.addMouseListener(object : MouseAdapter() {
+            override fun mousePressed(e: MouseEvent) = popup(e)
+            override fun mouseReleased(e: MouseEvent) = popup(e)
+
+            private fun popup(e: MouseEvent) {
+                if (!e.isPopupTrigger) return
+                val index = queueList.locationToIndex(e.point)
+                if (index == -1 || !queueList.getCellBounds(index, index).contains(e.point)) return
+                val queue = (queueModel[index] as FilterItem.Queue).queue ?: return
+                queueList.selectedIndex = index
+                queueMenu(queue) { SwingUtilities.getWindowAncestor(root) }.show(queueList, e.x, e.y)
+            }
+        })
         // Categories change from Settings and from a download dialog's + button; follow the config
         // rather than either caller. The listener may fire on any thread, and fires for every config
         // change, so only rebuild when the category list itself differs. The main window lives as
@@ -174,6 +205,9 @@ class FilterListPanel(
             counts[cat.id] = records.count { it.categoryId == cat.id }
         }
         categoryCounts = counts
+        val unfinished = records.filter { it.status != RecordStatus.FINISHED }
+        queueCounts = NamedQueues.all.associate { q -> q.id to unfinished.count { it.queueId == q.id } } + (null to unfinished.size)
+        queueList.repaint()
         stateFilterList.repaint()
         catFilterList.repaint()
     }
@@ -181,6 +215,49 @@ class FilterListPanel(
     private fun countOf(item: FilterItem): Int? = when (item) {
         is FilterItem.State -> stateCounts[item.state]
         is FilterItem.Category -> categoryCounts[item.category?.id]
+        is FilterItem.Queue -> queueCounts[item.queue?.id]
+    }
+
+    /** "Queues" with a + button; the rows below it only show once there is a named queue. */
+    private fun queueHeader(): JComponent = JPanel(BorderLayout()).apply {
+        isOpaque = false
+        alignmentX = 0f
+        add(sectionLabel(text("QUEUES")).apply { border = ScaledEmptyBorder(0, 18, 0, 10) }, BorderLayout.CENTER)
+        add(JButton(createIcon(RemixIcon.ADD_LINE, 14, AppTheme.sidebarIcon)).apply {
+            name = "QUEUE_NEW"
+            putClientProperty("JButton.buttonType", "toolBarButton")
+            toolTipText = text("QUEUE_NEW_TITLE")
+            accessibleContext.accessibleName = text("QUEUE_NEW_TITLE")
+            addActionListener { QueueDialog(SwingUtilities.getWindowAncestor(root), null).showDialog() }
+        }, BorderLayout.EAST)
+        border = ScaledEmptyBorder(0, 0, 4, 12)
+        maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
+    }
+
+    /** A running queue shows the play glyph in the accent colour, a stopped one the pause glyph. */
+    private fun fillQueues() {
+        queueModel.clear()
+        val dot = CategoryDotIcon(AppTheme.tileHue(null))
+        queueModel.addElement(FilterItem.Queue(null, text("QUEUE_ALL"), dot, dot))
+        for (queue in NamedQueues.all) {
+            val icon = if (NamedQueues.isRunning(queue.id)) makeIcon(RemixIcon.PLAY_CIRCLE_LINE, true)
+            else makeIcon(RemixIcon.PAUSE_CIRCLE_LINE, false)
+            queueModel.addElement(FilterItem.Queue(queue, queue.name, icon, icon))
+        }
+        queueList.isVisible = NamedQueues.all.isNotEmpty()
+    }
+
+    /** As [reloadCategories]: keeps the selected queue while it exists. */
+    private fun reloadQueues() {
+        val selectedId = (queueList.selectedValue as? FilterItem.Queue)?.queue?.id
+        fillQueues()
+        queueList.putClientProperty(FilterListRenderer.HOVER_INDEX, -1)
+        queueList.selectedIndex = (0 until queueModel.size())
+            .firstOrNull { (queueModel[it] as FilterItem.Queue).queue?.id == selectedId } ?: 0
+        recount()
+        // The rows name their queue, so they are redrawn too.
+        queueChanged((queueList.selectedValue as FilterItem.Queue).queue?.id)
+        root.revalidate()
     }
 
     private fun fillCategories() {

@@ -41,6 +41,7 @@ interface DownloadListView {
     fun addRowsChangedListener(listener: () -> Unit)
     fun filterStateChanged(state: FilterState)
     fun filterCategoryChanged(category: DownloadCategory?)
+    fun filterQueueChanged(queueId: String?)
     fun searchTextChanged(text: String)
     fun sort(sortKey: SortKey, ascending: Boolean)
     fun clear()

@@ -156,7 +156,8 @@ class AppWindow(image: Image, startHidden: Boolean = false) : JFrame(), ActionLi
     private fun initWindow() {
         filterPanel = FilterListPanel(
             stateChanged = { listView.filterStateChanged(it) },
-            categoryChanged = { listView.filterCategoryChanged(it) }
+            categoryChanged = { listView.filterCategoryChanged(it) },
+            queueChanged = { listView.filterQueueChanged(it) }
         )
         toolbar = AppToolBar(
             { listView.searchTextChanged(it) },
@@ -222,7 +223,7 @@ class AppWindow(image: Image, startHidden: Boolean = false) : JFrame(), ActionLi
         }
         if (wanted.isInstance(listView)) return
         val old = listView.filter
-        listView = createListView(MainListViewFilter(old.filterState, old.filterCategory, old.searchText))
+        listView = createListView(MainListViewFilter(old.filterState, old.filterCategory, old.searchText, old.filterQueue))
         wireListView()
         toolbar.setMultiSelectView(false)
         listContainer.removeAll()

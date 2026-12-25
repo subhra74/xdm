@@ -94,6 +94,8 @@ class ShutdownCountdownWindow private constructor(private val seconds: Int) : JD
     }
 
     private fun tick() {
+        // Something started meanwhile, by a schedule for one: it must not be cut off.
+        if (AppContext.downloader.hasPendingDownloads()) return cancel()
         remaining--
         if (remaining <= 0) shutDown() else updateMessage()
     }

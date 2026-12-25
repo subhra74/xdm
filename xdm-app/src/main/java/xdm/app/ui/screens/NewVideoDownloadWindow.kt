@@ -7,6 +7,7 @@ import xdm.app.I8N.text
 import xdm.app.VideoDownloadDefaults
 import xdm.app.ui.components.CategoryStyle
 import xdm.app.ui.components.DestinationPicker
+import xdm.app.ui.components.QueueChooser
 import xdm.app.ui.components.MessageBox
 import xdm.app.ui.components.StorageStatusLabel
 import xdm.app.ui.components.TempFolderCards
@@ -52,6 +53,7 @@ class NewVideoDownloadWindow : JDialog(null as Window?) {
     private lateinit var picker: DestinationPicker
     private lateinit var lblFileInfo: JLabel
     private lateinit var spnSegments: JSpinner
+    private val queueChooser = QueueChooser()
     private lateinit var lblSubtitles: JLabel
     private lateinit var cmbSubtitles: JComboBox<SubtitleChoice>
     private lateinit var chkSaveAsSrt: JCheckBox
@@ -242,6 +244,7 @@ class NewVideoDownloadWindow : JDialog(null as Window?) {
 
         spnSegments = segmentsSpinner().apply { count = AppContext.config.maxSegments }
         panel.add(spnSegments)
+        panel.add(queueChooser)
 
         panel.add(Box.createHorizontalGlue())
         val rigidArea1 = Box.createRigidArea(scaledSize(10, 20))
@@ -301,10 +304,12 @@ class NewVideoDownloadWindow : JDialog(null as Window?) {
                 AppContext.config.saveStreamsAsMp4 = asMp4
                 AppContext.config.save()
             }
-            AppContext.downloader.addVideoDownload(
-                videoId, name, picker.selectedCategory?.id, picker.targetFolder, spnSegments.count,
-                (cmbSubtitles.selectedItem as? SubtitleChoice)?.track, convertToSrt, keepOriginalFormat = !asMp4,
-            )
+            queueChooser.addTo {
+                AppContext.downloader.addVideoDownload(
+                    videoId, name, picker.selectedCategory?.id, picker.targetFolder, spnSegments.count,
+                    (cmbSubtitles.selectedItem as? SubtitleChoice)?.track, convertToSrt, keepOriginalFormat = !asMp4,
+                )
+            }
         } finally {
             dispose()
         }
