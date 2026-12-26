@@ -5,6 +5,7 @@ import xdm.app.I8N.text
 import xdm.app.preview.Previews
 import xdm.app.ui.components.FileDrag
 import xdm.app.ui.components.MessageBox
+import xdm.app.utils.DesktopApp
 import xdm.app.utils.RemixIcon
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.SingleWindows
@@ -35,10 +36,12 @@ import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
 import javax.swing.Timer
 import javax.swing.UIManager
+import kotlin.concurrent.thread
 
 /**
- * Hands a running download to the user's own player: a playlist file to drag onto it, and its link and path to
- * copy. XDM starts no player itself: the system's default one for a playlist often can't play the link.
+ * Hands a running download to the user's own player: a button that opens it in VLC, a playlist file to drag onto
+ * another player, and its link and path to copy. The system's default player is never started: the one it has for
+ * a playlist often can't play the link.
  *
  * Not modal, and one per download ([SingleWindows]). It closes when the preview ends, since its link is dead
  * then; closing it leaves the preview running, for the player already has the link.
@@ -65,6 +68,7 @@ class PreviewDialog private constructor(
                 add(note(text("PREVIEW_IN_ORDER_NOTE"), muted = true))
             }
         }
+        val btnVlc = vlcButton()
         val btnClose = JButton(text("LBL_CLOSE")).apply { addActionListener { dispose() } }
         val buttons = JPanel().apply {
             layout = BoxLayout(this, BoxLayout.X_AXIS)
@@ -75,11 +79,13 @@ class PreviewDialog private constructor(
             add(Box.createRigidArea(scaledSize(20, 0)))
             add(Box.createHorizontalGlue())
             add(btnClose)
+            add(Box.createRigidArea(scaledSize(10, 0)))
+            add(btnVlc)
         }
         contentPane.layout = BorderLayout()
         contentPane.add(content, BorderLayout.CENTER)
         contentPane.add(buttons, BorderLayout.SOUTH)
-        rootPane.defaultButton = btnClose
+        rootPane.defaultButton = btnVlc
         pack()
         isResizable = false
         setLocationRelativeTo(owner)
@@ -116,6 +122,24 @@ class PreviewDialog private constructor(
         }
         FileDrag.install({ listOf(playlist).filter { it.isFile } }, tile)
         return tile
+    }
+
+    /** Opens the link in VLC, or says that it isn't installed. */
+    private fun vlcButton() = JButton(text("PREVIEW_OPEN_VLC")).apply {
+        name = "PREVIEW_OPEN_VLC"
+        addActionListener {
+            isEnabled = false
+            // Starting it may wait on a helper process (macOS `open`), so keep it off the EDT.
+            thread(isDaemon = true, name = "vlc-launch") {
+                val opened = DesktopApp.VLC.open(link)
+                SwingUtilities.invokeLater {
+                    isEnabled = true
+                    if (!opened && this@PreviewDialog.isDisplayable) {
+                        MessageBox.show(this@PreviewDialog, text("PREVIEW_TITLE"), text("PREVIEW_NO_VLC"))
+                    }
+                }
+            }
+        }
     }
 
     private fun copyButton(key: String, value: () -> String) = JButton(

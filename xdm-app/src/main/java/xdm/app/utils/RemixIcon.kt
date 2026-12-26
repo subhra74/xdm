@@ -46,6 +46,7 @@ enum class RemixIcon(val codepoint: Int) {
     EDGE_NEW_FILL(0xf31c),
     EDIT_LINE(0xec86),
     ERROR_WARNING_FILL(0xeca0),
+    EYE_LINE(0xecb5),
     FILE_COPY_LINE(0xecd5),
     FILE_FILL(0xece0),
     FILE_LINE(0xeceb),

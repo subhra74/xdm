@@ -7,8 +7,10 @@ import xdm.app.ui.components.AppMenuHandler
 import xdm.app.ui.components.CircularProgress
 import xdm.app.ui.components.SegmentPanel
 import xdm.app.ui.components.moreButton
+import xdm.app.utils.RemixIcon
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.WEBSITE_URL
+import xdm.app.utils.createIcon
 import xdm.app.utils.padColumns
 import xdm.app.utils.gbAdd
 import xdm.app.utils.openInDefaultBrowser
@@ -114,7 +116,6 @@ class ProgressWindow(val id: Long) : JFrame() {
         // It may have been disabled while finalizing, and Close must always work.
         btnPauseResume.isEnabled = true
         btnCancel.isVisible = false
-        btnPreview.isVisible = false
         // Long messages need more lines than the progress layout has room for: grow, never shrink.
         validate()
         val needed = preferredSize.height
@@ -129,7 +130,6 @@ class ProgressWindow(val id: Long) : JFrame() {
      */
     fun showMoving(phase: MovePhase, prg: Int) {
         val status = moveText(phase, prg)
-        btnPreview.isVisible = false
         lblStat.text = text("STAT_PUBLISHING")
         title = "[ $prg% ] $status"
         lblStat1.text = status
@@ -158,7 +158,6 @@ class ProgressWindow(val id: Long) : JFrame() {
         val assembling = record?.status == RecordStatus.ASSEMBLING
         // Every connection is waiting on a busy server: say when the next attempt is due.
         val retryAt = record?.retryAt?.takeIf { it > System.currentTimeMillis() && !assembling }
-        showPreviewButton(record != null && Previews.offeredFor(record))
         lblStat.text = files?.let { batchFilesText(it) } ?: text(if (assembling) "STAT_ASSEMBLING" else "DWN_TITLE")
         lblFileName.text = fileName
         title = "[ $prg% ] $fileName"
@@ -209,7 +208,6 @@ class ProgressWindow(val id: Long) : JFrame() {
     /** The download has really paused (its paused event): Resume is ready. */
     fun showPaused() {
         runState = RunState.PAUSED
-        btnPreview.isVisible = false
         lblStat.text = text("STAT_PAUSED")
         lblStat1.text = text("STAT_PAUSED")
         lblStat3.text = "Speed ---"
@@ -252,11 +250,6 @@ class ProgressWindow(val id: Long) : JFrame() {
         minimumSize = Dimension(10.px, 40.px)
     }
     private val btnPauseResume = JButton(text("MENU_PAUSE")).apply { addActionListener { pauseOrResume() } }
-    /** Shown while there is something to preview ([Previews.offeredFor]). */
-    private val btnPreview = JButton(text("CTX_PREVIEW")).apply {
-        isVisible = false
-        addActionListener { record()?.let { PreviewDialog.show(this@ProgressWindow, id, it.fileName) } }
-    }
     private val btnCancel = JButton(text("ND_CANCEL")).apply { addActionListener { cancelDownload() } }
     val prg = CircularProgress().apply {
         value = 0
@@ -297,12 +290,10 @@ class ProgressWindow(val id: Long) : JFrame() {
         iconImages = windowIconImages
         size = scaledSize(400, BASE_HEIGHT)
 
-        val btnOptions = moreButton(this, id, { tableHolder.isVisible }, ::addInOrderItem) { setMore(it, remember = true) }
+        val btnOptions = moreButton(this, id, { tableHolder.isVisible }, ::addMenuItems) { setMore(it, remember = true) }
         val b1 = Box.createHorizontalBox().apply {
             border = ScaledEmptyBorder(10, 15, 10, 15)
             add(btnOptions)
-            add(Box.createRigidArea(scaledSize(10, 10)))
-            add(btnPreview)
             add(Box.createHorizontalGlue())
             add(btnCancel)
             add(Box.createRigidArea(scaledSize(10, 10)))
@@ -436,23 +427,31 @@ class ProgressWindow(val id: Long) : JFrame() {
         if (remember) AppContext.config.progressMore = on
     }
 
-    /** Widens the window when the button row, with this one more button, is too long for it in some languages. */
-    private fun showPreviewButton(on: Boolean) {
-        if (btnPreview.isVisible == on) return
-        btnPreview.isVisible = on
-        val missing = if (on) btnPreview.parent.preferredSize.width - contentPane.width else 0
-        if (missing > 0 && contentPane.width > 0) setSize(width + missing, height)
-        validate()
-    }
-
-    /** The More menu's "Download in order", for a media file downloaded over HTTP. */
-    private fun addInOrderItem(menu: JPopupMenu) {
-        val record = record() ?: return
-        if (record.downloadType != DownloadType.Http || !Previews.isMedia(record.fileName)) return
-        val task = AppContext.taskInfoDB.getHttpTask(id) ?: return
-        menu.add(JCheckBoxMenuItem(text("ND_IN_ORDER"), task.downloadInOrder).apply {
-            toolTipText = text("ND_IN_ORDER_TIP")
-            addActionListener { AppContext.downloader.setDownloadInOrder(id, isSelected) }
+    /**
+     * This window's own items of the More menu: "Download in order" for a media file downloaded over HTTP,
+     * "Preview" while there is something to preview ([Previews.offeredFor]), and "Hide window", which leaves
+     * the download running.
+     */
+    internal fun addMenuItems(menu: JPopupMenu) {
+        val record = record()
+        if (record != null && record.downloadType == DownloadType.Http && Previews.isMedia(record.fileName)) {
+            AppContext.taskInfoDB.getHttpTask(id)?.let { task ->
+                menu.add(JCheckBoxMenuItem(text("ND_IN_ORDER"), task.downloadInOrder).apply {
+                    toolTipText = text("ND_IN_ORDER_TIP")
+                    addActionListener { AppContext.downloader.setDownloadInOrder(id, isSelected) }
+                })
+            }
+        }
+        if (record != null && Previews.offeredFor(record)) {
+            menu.add(JMenuItem(text("CTX_PREVIEW"), createIcon(RemixIcon.EYE_LINE, 16, null)).apply {
+                name = "CTX_PREVIEW"
+                addActionListener { PreviewDialog.show(this@ProgressWindow, id, record.fileName) }
+            })
+        }
+        menu.addSeparator()
+        menu.add(JMenuItem(text("PROGRESS_HIDE_WINDOW")).apply {
+            name = "PROGRESS_HIDE_WINDOW"
+            addActionListener { hideWindow() }
         })
     }
 
