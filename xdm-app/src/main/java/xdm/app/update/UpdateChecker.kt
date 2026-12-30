@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromJsonElement
 import xdm.app.AppContext
+import xdm.app.ytdlp.ReleaseAsset
 import xdm.core.network.http.impl.HttpClientImpl
 import xdm.core.util.Logger
 import java.io.InputStream
@@ -16,7 +17,7 @@ import java.io.InputStream
  * - [currentVersion]  the version this build identifies itself as.
  * - [updateCheckUrl]  endpoint that returns release info: the GitHub releases list (which, unlike
  *                     `/releases/latest`, includes pre-releases) or a single release object.
- * - [downloadUrl]     page opened when the user clicks the update button.
+ * - [downloadUrl]     page offered when an in-app update is unavailable.
  */
 @Serializable
 data class AppVersionConfig(
@@ -25,29 +26,38 @@ data class AppVersionConfig(
     val downloadUrl: String
 )
 
-/**
- * Subset of a GitHub release we care about: the version and whether it is a pre-release. The release
- * page itself is never opened - updates go through [AppVersionConfig.downloadUrl], our website.
- */
+/** GitHub release fields used to compare versions and find the matching installer. */
 @Serializable
 internal data class GithubRelease(
     val tag_name: String = "",
     val name: String = "",
     val prerelease: Boolean = false,
-    val draft: Boolean = false
+    val draft: Boolean = false,
+    val assets: JsonElement? = null,
+)
+
+@Serializable
+private data class GithubInstallerAsset(
+    val name: String,
+    val browser_download_url: String,
+    val size: Long,
+    val digest: String? = null,
 )
 
 /** A release version found by the check; [isPreRelease] is GitHub's flag or a `-suffix` on the tag. */
-internal data class ReleaseVersion(val version: String, val isPreRelease: Boolean)
+internal data class ReleaseVersion(val version: String, val isPreRelease: Boolean, val assets: List<ReleaseAsset>)
 
-/**
- * Result handed to the UI when a newer release is found; [downloadUrl] is always our website, also
- * for a pre-release.
- */
-data class UpdateInfo(val latestVersion: String, val downloadUrl: String, val isPreRelease: Boolean)
+/** A newer release, with the official downloads page and an optional in-app installer. */
+data class UpdateInfo(
+    val latestVersion: String,
+    val downloadUrl: String,
+    val isPreRelease: Boolean,
+    val installer: ReleaseAsset? = null,
+)
 
 object UpdateChecker {
 
+    private const val OFFICIAL_RELEASES_URL = "https://api.github.com/repos/subhra74/xdm/releases"
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Loads the bundled [AppVersionConfig], or null if it is missing/invalid. */
@@ -85,7 +95,8 @@ object UpdateChecker {
 
     private fun check(): UpdateInfo? {
         val config = loadConfig() ?: return null
-        val body = fetchReleases(config.updateCheckUrl) ?: return null
+        val officialFeed = config.updateCheckUrl.substringBefore('?') == OFFICIAL_RELEASES_URL
+        val body = fetchReleases(config.updateCheckUrl, officialFeed) ?: return null
         val latest = newestRelease(body) ?: return null
         return if (compareVersions(latest.version, config.currentVersion) > 0) {
             Logger.info("UPDATE", "Newer version available: ${latest.version}" +
@@ -93,7 +104,10 @@ object UpdateChecker {
             UpdateInfo(
                 latestVersion = latest.version.trim().removePrefix("v").removePrefix("V"),
                 downloadUrl = config.downloadUrl,
-                isPreRelease = latest.isPreRelease
+                isPreRelease = latest.isPreRelease,
+                installer = if (officialFeed && !latest.isPreRelease) {
+                    AppUpdater.currentFormat()?.let { AppUpdater.selectInstaller(latest, it) }
+                } else null,
             )
         } else {
             Logger.info("UPDATE", "Already up to date (current ${config.currentVersion}, latest ${latest.version})")
@@ -114,7 +128,16 @@ object UpdateChecker {
             .mapNotNull { release ->
                 val tag = release.tag_name.ifBlank { release.name }.trim()
                 if (tag.isEmpty()) null
-                else ReleaseVersion(tag, release.prerelease || splitVersion(tag).second.isNotEmpty())
+                else {
+                    val assets = (release.assets as? JsonArray).orEmpty().mapNotNull {
+                        runCatching { json.decodeFromJsonElement<GithubInstallerAsset>(it) }.getOrNull()
+                    }.map {
+                        ReleaseAsset(it.name, it.browser_download_url, it.size, it.digest
+                            ?.takeIf { digest -> digest.startsWith("sha256:") }?.removePrefix("sha256:"))
+                    }
+                    ReleaseVersion(tag, release.prerelease || splitVersion(tag).second.isNotEmpty(),
+                        if (tag == release.tag_name) assets else emptyList())
+                }
             }
             .maxWithOrNull { a, b -> compareVersions(a.version, b.version) }
     }
@@ -123,7 +146,7 @@ object UpdateChecker {
      * Through OkHttp and the shared TLS context like every download, and through the configured proxy.
      * Never trust-all and never a login prompt: it is a background fetch the user did not start.
      */
-    private fun fetchReleases(url: String): String? {
+    private fun fetchReleases(url: String, officialFeed: Boolean): String? {
         val config = AppContext.config
         val client = HttpClientImpl(
             1, config.toProxy(), readTimeoutSeconds = 10,
@@ -138,6 +161,9 @@ object UpdateChecker {
             return client.getResponse(url, headers, null, null).getOrThrow().use { response ->
                 if (response.statusCode !in 200..299) {
                     Logger.info("UPDATE", "Update check HTTP ${response.statusCode}")
+                    null
+                } else if (officialFeed && (response.isRedirected || response.finalUrl != url)) {
+                    Logger.info("UPDATE", "Unexpected redirect of the official update feed")
                     null
                 } else {
                     response.inputStream.readBytes().decodeToString()
