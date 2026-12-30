@@ -20,6 +20,7 @@ import xdm.app.ui.components.ModernListView
 import xdm.app.ui.components.UpdatePanel
 import xdm.app.update.UpdateChecker
 import xdm.app.utils.Browser
+import xdm.app.utils.LinkDrop
 import xdm.app.utils.ScaledEmptyBorder
 import xdm.app.utils.WindowGeometry
 import xdm.app.utils.applyMacOSWindowCustomizations
@@ -192,6 +193,7 @@ class AppWindow(image: Image, startHidden: Boolean = false) : JFrame(), ActionLi
             add(autoStartPanel)
             add(updatePanel)
         }, BorderLayout.SOUTH)
+        LinkDrop.install(rootPane)
         // Picks up a change made in the settings or in Task Manager while XDM was in the background.
         addWindowListener(object : WindowAdapter() {
             override fun windowActivated(e: WindowEvent) = autoStartPanel.refresh()
@@ -227,6 +229,7 @@ class AppWindow(image: Image, startHidden: Boolean = false) : JFrame(), ActionLi
         toolbar.setMultiSelectView(false)
         listContainer.removeAll()
         listContainer.add(listView.component)
+        LinkDrop.install(listView.component)
         listContainer.revalidate()
         listContainer.repaint()
         filterPanel.scheduleRecount()
