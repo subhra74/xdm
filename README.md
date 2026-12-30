@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/subhra74/xdm/releases"><img src="https://img.shields.io/github/downloads/subhra74/xdm/total.svg?style=flat-square&label=downloads" alt="Total downloads"/></a>
   <a href="https://github.com/subhra74/xdm/releases/latest"><img src="https://img.shields.io/github/v/release/subhra74/xdm?style=flat-square" alt="Latest release"/></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue?style=flat-square" alt="Platforms"/>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-blue?style=flat-square" alt="Platforms"/>
   <img src="https://img.shields.io/badge/status-active%20development-brightgreen?style=flat-square" alt="Active development"/>
 </p>
 
@@ -39,6 +39,12 @@
 
 <p align="center">
   <a href="https://xtremedownloadmanager.com/#downloads"><img src="docs/assets/download-button.svg" width="360" alt="Download XDM"/></a>
+</p>
+
+<p align="center">
+  <a href="https://play.google.com/store/apps/details?id=com.xtremedownloadmanager.android&amp;referrer=utm_source%3Dgithub%26utm_medium%3Dreadme%26utm_campaign%3Dandroid"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" width="220" alt="Get it on Google Play"/></a>
+  <br/>
+  <sub>Android source code coming soon</sub>
 </p>
 
 <p align="center">
@@ -147,6 +153,7 @@ XDM 9 is a ground-up rewrite. Highlights:
 | 🌐 **Proxies & auth** | HTTP and SOCKS proxies, and server/proxy authentication. |
 | 🛡️ **Antivirus scan** | Optionally scan finished downloads with your antivirus. |
 | 🖥️ **Cross-platform** | Native-feeling app on Windows, macOS and Linux, with light and dark themes. |
+| 🤖 **XDM for Android** | Fast, resumable downloads, video saving and a private browser with ad blocking, on your phone. [Get it on Google Play](https://play.google.com/store/apps/details?id=com.xtremedownloadmanager.android&referrer=utm_source%3Dgithub%26utm_medium%3Dreadme%26utm_campaign%3Dandroid). |
 
 ## 🧩 Browser integration
 
@@ -269,7 +276,8 @@ XDM is a general-purpose download manager intended for lawful use only.
   contributors are not responsible or liable for how users use the software, or for any loss or damage arising from
   its use.
 - XDM is not affiliated with, endorsed by, or sponsored by YouTube, Google, or any other website or service it may be
-  used with. All trademarks belong to their respective owners.
+  used with. Google Play and the Google Play logo are trademarks of Google LLC.
+  All trademarks belong to their respective owners.
 
 ---
 
