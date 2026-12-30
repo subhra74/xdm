@@ -54,6 +54,13 @@ object AppMain {
             ConscryptTls.install()
             exitProcess(HeadlessCli.run(args))
         }
+        try {
+            GuiDownloadCli.parse(args)
+        } catch (e: GuiDownloadUsageException) {
+            System.err.println("xdm-app: ${e.message}")
+            System.err.println("Usage: xdm-app --gui-download <url> [--file-name <name>] [--output-dir <folder>]")
+            exitProcess(2)
+        }
 
         val configDir = AppDirs.root.path
         val tempDir = "$configDir${File.separatorChar}tmp"
