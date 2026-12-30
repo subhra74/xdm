@@ -79,6 +79,14 @@ private class LocalFolder(private val dir: File) : StorageFolder {
         -1
     }
 
+    override fun setLastModified(name: String, millis: Long): Boolean = try {
+        f(name).setLastModified(millis)
+    } catch (e: IllegalArgumentException) {
+        false // a time before 1970
+    } catch (e: SecurityException) {
+        false
+    }
+
     override fun force(name: String) = MoveOps.force(f(name))
 
     override fun sync() = FileUtils.syncDirectory(dir)

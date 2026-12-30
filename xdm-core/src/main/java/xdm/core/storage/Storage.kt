@@ -108,6 +108,12 @@ interface StorageFolder {
      */
     fun fillsGaps(): Boolean = false
 
+    /**
+     * Sets the modified time of the file [name] to [millis] (since the epoch). False when it could not be
+     * set, also where the storage has no way to do it (SAF); never throws.
+     */
+    fun setLastModified(name: String, millis: Long): Boolean = false
+
     /** Flushes the file [name]'s data to stable storage. */
     fun force(name: String) {
         open(name, create = false).use { it.force() }

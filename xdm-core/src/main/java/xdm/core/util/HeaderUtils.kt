@@ -64,6 +64,21 @@ fun getModifiedDate(headers: Map<String, List<String>>?): Long? {
     return null
 }
 
+/**
+ * An HTTP date (a Last-Modified value) as epoch milliseconds. Null when it is not a date, or not after
+ * 1970: servers that don't know a file's time send the epoch itself. Any thread.
+ */
+fun httpDateMillis(value: String?): Long? {
+    if (value == null) return null
+    // Its own format each time: SimpleDateFormat is not thread safe, and batch items finish side by side.
+    val format = SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z", Locale.US)
+    return try {
+        format.parse(value.trim())?.time?.takeIf { it > 0 }
+    } catch (e: java.text.ParseException) {
+        null
+    }
+}
+
 fun getRetryDelay(retryAfter: String?, defaultDelay: Long = 5): Long {
     if (retryAfter != null) {
         try {

@@ -189,6 +189,7 @@ abstract class StreamingE2EBase {
 class E2EConfig(
     override var maxSegments: Int,
     override var maxRetries: Int = 3,
+    override val getServerTime: Boolean = false,
 ) : CoreConfig {
     override var speedLimit: Int = 0
     override var speedLimiterEnabled: Boolean = false

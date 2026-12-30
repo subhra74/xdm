@@ -16,6 +16,7 @@ import xdm.core.storage.prepareForWriting
 import xdm.core.util.DownloadClock
 import xdm.core.util.Logger
 import xdm.core.util.CoreUtils
+import xdm.core.util.httpDateMillis
 import java.net.Proxy
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -388,6 +389,7 @@ class HttpDownloaderTask : ChunkController {
                         }
 
                         is CommitResult.Success -> {
+                            applyServerTime(res)
                             Logger.info("Time taken ${(now - time) / 1000.0f} sec")
                             context.downloadHost.onDownloadSuccess(
                                 DownloadStatusInfo.FinalInfo(
@@ -969,6 +971,19 @@ class HttpDownloaderTask : ChunkController {
         context.downloadHost.onDownloadProgress(prgInfo)
     }
 
+    /**
+     * With [CoreConfig.getServerTime], gives the published file the server's Last-Modified time (saved with
+     * the state, so also after a resume). Best effort: a file that keeps its own time is still a success.
+     */
+    private fun applyServerTime(published: CommitResult.Success) {
+        if (!config.getServerTime) return
+        val modified = httpDateMillis(context.validator) ?: return
+        val folder = context.downloadHost.storage.folder(published.outputDir)
+        if (!folder.setLastModified(published.fileName, modified)) {
+            Logger.info("XDM", "Couldn't set the server's time on ${published.fileName}")
+        }
+    }
+
     private fun finishDownload() {
         if (!context.piecesMakeUpFile()) {
             // Saved as finished, but the part file is gone or does not match: a disk error, never published.
@@ -993,6 +1008,7 @@ class HttpDownloaderTask : ChunkController {
                 }
 
                 is CommitResult.Success -> {
+                    applyServerTime(res)
                     saveState()
                     context.downloadHost.onDownloadSuccess(
                         DownloadStatusInfo.FinalInfo(

@@ -108,4 +108,16 @@ class OriginMarkerTest {
         assertEquals("x", file.readText(), "file contents untouched")
         assertEquals(listOf("a.exe"), dir.list()!!.toList(), "no separate file created")
     }
+
+    /** Writing the stream sets the file's own time on NTFS; a file given the server's time must keep it. */
+    @Test
+    @EnabledOnOs(OS.WINDOWS)
+    fun windows_keepsTheModifiedTime() {
+        val file = File(dir, "a.exe").apply { writeText("x") }
+        assertTrue(file.setLastModified(1_704_067_200_000L), "could not set the time")
+
+        assertTrue(OriginMarker.mark(file, DownloadSource("https://h/f", null)), "mark reported failure")
+
+        assertEquals(1_704_067_200_000L, file.lastModified())
+    }
 }

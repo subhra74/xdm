@@ -38,6 +38,13 @@ class BatchFile(
     @Volatile
     var merging: Boolean = false
 
+    /**
+     * The Last-Modified time of the latest response, if any. Not saved: a file only completes after a
+     * response in the same session.
+     */
+    @Volatile
+    var serverModified: Long? = null
+
     val merged: Boolean get() = video != null
 
     /** The tracks this item downloads: itself for a plain item, video and audio for a merged one. */

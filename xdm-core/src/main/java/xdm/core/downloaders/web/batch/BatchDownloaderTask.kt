@@ -4,6 +4,7 @@
 
 package xdm.core.downloaders.web.batch
 
+import xdm.core.util.httpDateMillis
 import xdm.core.util.isOutOfSpace
 import xdm.core.media.muxer.impl.SegmentProbe
 import xdm.core.CoreConfig
@@ -425,6 +426,7 @@ class BatchDownloaderTask(
     }
 
     override fun onConnected(file: BatchFile, response: HttpResponse) {
+        file.serverModified = httpDateMillis(response.getHeader("Last-Modified"))
         val part = folder.file(batchPartName(file.index))
         if (!part.exists) runCatching { part.open(create = true).close() }
         if (file.finalName != null) return
@@ -471,6 +473,10 @@ class BatchDownloaderTask(
                 try {
                     folder.rename(part, name, replace = false)
                     file.finalName = name
+                    // A merged item has no time of its own: it is put together here from two files.
+                    if (config.getServerTime) file.serverModified?.let {
+                        if (!folder.setLastModified(name, it)) Logger.info("XDM", "Couldn't set the server's time on $name")
+                    }
                     dirty.set(true)
                     return null
                 } catch (e: TargetExistsException) {

@@ -69,9 +69,9 @@ class TestBatchDownload {
         BatchItem(url = server.url(path), fileName = name, cookieGroup = -1, knownSize = null, nameFromPage = nameFromPage)
 
     /** Runs [task] to the end and returns the host that saw it. */
-    private fun run(task: BatchDownloadTaskInfo): StreamingTestHost {
+    private fun run(task: BatchDownloadTaskInfo, serverTime: Boolean = false): StreamingTestHost {
         val host = StreamingTestHost(configDir.absolutePath, root.absolutePath, root.absolutePath)
-        BatchDownloaderTask(task, HttpClientImpl(8), host, configDir.absolutePath, E2EConfig(4, maxRetries = 1)).start()
+        BatchDownloaderTask(task, HttpClientImpl(8), host, configDir.absolutePath, E2EConfig(4, maxRetries = 1, getServerTime = serverTime)).start()
         assertTrue(host.latch.await(60, TimeUnit.SECONDS), "batch did not finish")
         return host
     }
@@ -93,6 +93,27 @@ class TestBatchDownload {
         }
         assertEquals(20, folder.list()!!.size, "only the 20 files, no part files left: ${folder.list()!!.toList()}")
         assertEquals(payloads.sumOf { it.size.toLong() }, success.fileSize, "size is the sum of the files")
+    }
+
+    @Test
+    fun filesGetTheServersTimeOnlyWhenAsked() {
+        server.register("/a", Endpoint(data(5_000, 1), lastModified = "Mon, 01 Jan 2024 00:00:00 GMT"))
+        server.register("/b", Endpoint(data(5_000, 2), lastModified = "Tue, 02 Jan 2024 00:00:00 GMT"))
+        server.register("/none", Endpoint(data(5_000, 3)))
+        val items = listOf(item("/a", "a.bin"), item("/b", "b.bin"), item("/none", "none.bin"))
+        val before = System.currentTimeMillis() - 60_000
+
+        val on = task(31, items)
+        assertEquals(0, notNull(run(on, serverTime = true).success, "setting on").failedFiles, "nothing failed")
+        val folder = File(on.batchFolder)
+        assertEquals(1_704_067_200_000L, File(folder, "a.bin").lastModified(), "a has its own server time")
+        assertEquals(1_704_153_600_000L, File(folder, "b.bin").lastModified(), "b has its own server time")
+        assertTrue(File(folder, "none.bin").lastModified() > before, "no Last-Modified: the download time stays")
+        folder.deleteRecursively()
+
+        val off = task(32, items)
+        run(off)
+        assertTrue(File(off.batchFolder, "a.bin").lastModified() > before, "setting off: the download time stays")
     }
 
     @Test
