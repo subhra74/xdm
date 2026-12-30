@@ -117,12 +117,11 @@ class DownloadScheduler(private val appDB: AppDB, private val configDir: String)
     fun getEntryFor(downloadId: Long): ScheduleEntry? =
         entries.find { it.downloadId == downloadId }
 
-    private fun tick() {
-        val cal = Calendar.getInstance()
+    internal fun tick(nowMillis: Long = System.currentTimeMillis()) {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
         val nowHour = cal.get(Calendar.HOUR_OF_DAY)
         val nowMinute = cal.get(Calendar.MINUTE)
         val nowDay = cal.get(Calendar.DAY_OF_WEEK)
-        val nowMillis = System.currentTimeMillis()
         val nowMinuteBucket = nowMillis / 60_000
 
         val toRemove = mutableListOf<ScheduleEntry>()
@@ -154,7 +153,7 @@ class DownloadScheduler(private val appDB: AppDB, private val configDir: String)
                     ) {
                         Logger.info("Scheduler: download ${entry.downloadId} already running, skipping")
                     } else {
-                        triggerScheduledDownload(entry.downloadId)
+                        triggerScheduledDownload(entry)
                     }
                 }
 
@@ -183,11 +182,14 @@ class DownloadScheduler(private val appDB: AppDB, private val configDir: String)
         return previousDay in entry.daysOfWeek
     }
 
-    private fun triggerScheduledDownload(id: Long) {
-        // resumeDownload queues the download and pumps the queue; it guards against a download that
+    private fun triggerScheduledDownload(entry: ScheduleEntry) {
+        val id = entry.downloadId
+        // Both calls below queue the download and pump the queue; they guard against a download that
         // is already active or already queued, so a duplicated tick is harmless.
         Logger.info("Scheduler: starting download id=$id")
-        AppContext.downloader.resumeDownload(id)
+        // A weekly schedule repeats: a file it already downloaded is fetched again, not resumed.
+        if (entry.scheduleType == ScheduleType.WEEKLY) AppContext.downloader.downloadAgain(id)
+        else AppContext.downloader.resumeDownload(id)
     }
 
     private fun stopScheduledDownload(id: Long) {

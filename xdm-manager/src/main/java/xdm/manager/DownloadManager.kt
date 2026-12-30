@@ -88,6 +88,11 @@ enum class ChangeFolderResult { DONE, CANCELLED, NO_SPACE, FAILED }
 interface IDownloadManager {
     fun stopDownload(id: Long)
     fun resumeDownload(id: Long)
+    /**
+     * Starts [id] for a repeating schedule: an HTTP file that was already downloaded is fetched again from
+     * the start, into the same entry and folder; anything else is resumed like [resumeDownload].
+     */
+    fun downloadAgain(id: Long)
     fun deleteDownload(id: Long, fromDisk: Boolean)
     fun deleteDownloads(ids: Collection<Long>, fromDisk: Boolean)
     /** Returns the download's id: [task]'s, or a fresh one when that is already taken. */
@@ -521,6 +526,7 @@ class DownloadManager(
                 DownloadType.Http -> taskInfoDB.getHttpTask(id)?.let { t ->
                     val name = if (t.convertToSrt) convertToSrt(id, t.fileName, part) else t.fileName
                     return publishInFolder(name, part) { finalName, _ ->
+                        if (finalName != t.fileName) t.requestedFileName = t.fileName
                         t.fileName = finalName
                         taskInfoDB.saveHttpTask(t)
                     }
@@ -794,6 +800,67 @@ class DownloadManager(
 
     override fun resumeDownload(id: Long) {
         if (queueToResume(id)) pumpQueue()
+    }
+
+    override fun downloadAgain(id: Long) {
+        val task = repeatableTask(id) ?: return resumeDownload(id)
+        if (task.sourceUrl == null) return startAgain(id, null)
+        // The link is where the source link led last time: it may have expired, or name that day's file.
+        Thread({
+            val url = runCatching { linkRefresher.resolve(task, size = null, validator = null) }
+                .onFailure { Logger.error("XDM", "Download $id: asking its source link failed", it) }
+                .getOrNull()
+            startAgain(id, url)
+        }, "download-again-$id").apply { isDaemon = true }.start()
+    }
+
+    /** Drops what [id] saved of its last run and queues it from the start, on [freshUrl] if there is one. */
+    private fun startAgain(id: Long, freshUrl: String?) {
+        synchronized(queue) {
+            // Checked again: it may have been started, moved or deleted while the source link was asked.
+            val task = repeatableTask(id) ?: return
+            Logger.info("XDM", "Download $id is complete, downloading it again")
+            AtomicIO.delete("$id.state", configDir)
+            taskInfoDB.saveHttpTask(
+                task.copy(
+                    url = freshUrl ?: task.url,
+                    fileName = task.requestedFileName ?: task.fileName,
+                    requestedFileName = null,
+                )
+            )
+            synchronized(store) {
+                store.getById(id)?.let {
+                    it.fileName = task.requestedFileName ?: task.fileName
+                    it.size = 0
+                    it.downloaded = 0
+                    it.progress = 0
+                }
+            }
+            queueToResume(id)
+        }
+        if (freshUrl != null) duplicates.updateUrl(id, freshUrl)
+        // The last run's refresh does not count against this one.
+        linkRefresher.forget(id)
+        pumpQueue()
+    }
+
+    /**
+     * The task info of [id] when it is an idle HTTP download whose file was already published, so there is
+     * nothing left to resume; null otherwise. Besides finished downloads, that is a stopped one with every
+     * byte saved as downloaded but no part file: resuming it can only fail. A missing folder (a
+     * disconnected drive) may still hold the part file, so it does not count.
+     */
+    private fun repeatableTask(id: Long): HttpDownloadTaskInfo? {
+        if (activeSessions.containsKey(id) || id in moving) return null
+        val rec = store.getById(id)?.takeIf { it.downloadType == DownloadType.Http } ?: return null
+        if (rec.status != RecordStatus.FINISHED && !rec.status.isStopped) return null
+        val task = taskInfoDB.getHttpTask(id)?.takeIf { !it.savedFromText } ?: return null
+        if (rec.status == RecordStatus.FINISHED) return task
+        val folder = storage.folder(task.targetFolder)
+        if (!folder.exists() || folder.isFile(partFileName(id))) return null
+        val state = AtomicIO.readTransacted("$id.state", configDir) { fs -> readContext(fs, downloadHost, "", "") }
+            .getOrNull() ?: return null
+        return task.takeIf { state.completed.get() }
     }
 
     /**

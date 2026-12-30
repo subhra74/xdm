@@ -38,6 +38,7 @@ private const val HTTP_SOURCE_URL = 22
 private const val HTTP_SOURCE_COOKIE = 23
 private const val HTTP_SAVED_FROM_TEXT = 24
 private const val HTTP_IN_ORDER = 25
+private const val HTTP_REQUESTED_FILE_NAME = 26
 
 private const val HLS_AUDIO_URL = 20
 private const val HLS_AUDIO_ONLY = 21
@@ -315,6 +316,7 @@ class TaskInfoDB(private val configDir: String) {
             var sourceCookie: String? = null
             var savedFromText = false
             var downloadInOrder = false
+            var requestedFileName: String? = null
             while (true) {
                 val no = r.next()
                 if (no == -1) break
@@ -326,6 +328,7 @@ class TaskInfoDB(private val configDir: String) {
                     HTTP_SOURCE_COOKIE -> sourceCookie = r.string()
                     HTTP_SAVED_FROM_TEXT -> savedFromText = r.bool()
                     HTTP_IN_ORDER -> downloadInOrder = r.bool()
+                    HTTP_REQUESTED_FILE_NAME -> requestedFileName = r.string()
                     else -> r.skip()
                 }
             }
@@ -349,6 +352,7 @@ class TaskInfoDB(private val configDir: String) {
                 sourceCookie = sourceCookie,
                 savedFromText = savedFromText,
                 downloadInOrder = downloadInOrder,
+                requestedFileName = requestedFileName,
             )
         }
         return null
@@ -467,6 +471,7 @@ class TaskInfoDB(private val configDir: String) {
                 task.sourceCookie?.let { string(HTTP_SOURCE_COOKIE, it) }
                 if (task.savedFromText) bool(HTTP_SAVED_FROM_TEXT, true)
                 if (task.downloadInOrder) bool(HTTP_IN_ORDER, true)
+                task.requestedFileName?.let { string(HTTP_REQUESTED_FILE_NAME, it) }
             }
         }.onFailure { Logger.error("XDM", "Error saving task info ${task.id}", it) }.isSuccess
 

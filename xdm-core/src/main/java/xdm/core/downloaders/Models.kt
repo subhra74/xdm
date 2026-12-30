@@ -107,6 +107,11 @@ data class HttpDownloadTaskInfo(
      * media file can be watched while it downloads.
      */
     var downloadInOrder: Boolean = false,
+    /**
+     * The name asked for, when the file was published under another one ([fileName], as `name_1.ext`)
+     * because it was taken. Downloading it again starts from this name; null when they are the same.
+     */
+    var requestedFileName: String? = null,
 )
 
 /**
