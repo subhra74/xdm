@@ -47,6 +47,7 @@ class TorrentDownloaderTask(
     private var flushed = false
     private var lastWanted = -1L
     private var lastName: String? = null
+    private var lastChecking = false
 
     override fun start() = run()
     override fun resume() = run()
@@ -166,15 +167,20 @@ class TorrentDownloaderTask(
 
     private fun progress(s: TorrentStatus) {
         if (synchronized(this) { phase } != Phase.RUNNING) return
-        if (s.hasMetadata && (s.totalWanted != lastWanted || s.name != lastName)) {
+        // Reported again when a check ends: only then is it known how much is already on disk.
+        if (s.hasMetadata && (s.totalWanted != lastWanted || s.name != lastName || s.checking != lastChecking)) {
             lastWanted = s.totalWanted
             lastName = s.name
+            lastChecking = s.checking
             if (s.name.isNotEmpty() && s.name != task.name) {
                 task.name = s.name
                 taskInfoDB.saveTorrentTask(task)
             }
             host.onDownloadInit(
-                DownloadStatusInfo.InitInfo(id, task.magnet ?: "", false, s.totalWanted, null, null),
+                DownloadStatusInfo.InitInfo(
+                    id, task.magnet ?: "", false, s.totalWanted, null, null,
+                    downloaded = if (s.checking) null else s.totalWantedDone,
+                ),
                 DownloadType.Torrent,
             )
         }

@@ -178,8 +178,9 @@ interface UiSink {
     fun downloadFailed(id: Long, error: DownloadError)
 
     /**
-     * Advisory: the volume a starting download writes to looks too small. [isTempFolder] says whether that
-     * is the temp folder (HLS/DASH segments) or the download's own folder (HTTP).
+     * Advisory: the volume a starting download writes to looks too small for the [needed] bytes still to be
+     * downloaded. [isTempFolder] says whether that is the temp folder (HLS/DASH segments) or the download's
+     * own folder (HTTP, torrents).
      */
     fun spaceWarning(folder: String, needed: Long, free: Long, isTempFolder: Boolean)
 
