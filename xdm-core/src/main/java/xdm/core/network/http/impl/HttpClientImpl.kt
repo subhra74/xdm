@@ -37,7 +37,7 @@ class HttpClientImpl @JvmOverloads constructor(
     proxyPassword: String = "",
     /** Asks the user when a proxy (407) or, with [serverAuth], a server (401) wants credentials. */
     private val auth: HttpAuth? = null,
-    /** Answer a server's 401 Basic challenge; off for background fetches the user did not start. */
+    /** Answer a server's 401 challenge; off for background fetches the user did not start. */
     serverAuth: Boolean = false,
     /** Resolves host names; tests pass a fixed address list. */
     dns: Dns = Dns.SYSTEM,
@@ -47,8 +47,10 @@ class HttpClientImpl @JvmOverloads constructor(
     /** Set when the user cancels a credentials prompt: this client stops asking. */
     private val authCancelled = AtomicBoolean(false)
 
-    /** Set once the proxy has asked for NTLM: tunnels then skip OkHttp's preemptive Basic header. */
-    private val proxyWantsNtlm = AtomicBoolean(false)
+    /** The proxy's last challenge was answered with Basic: only then do tunnels send it before being asked. */
+    private val proxyTakesBasic = AtomicBoolean(false)
+
+    private val digestNonces = DigestNonceCounter()
 
     /**
      * Calls whose response is still open. OkHttp's dispatcher stops tracking a synchronous call once
@@ -76,6 +78,8 @@ class HttpClientImpl @JvmOverloads constructor(
             .dns(dns)
             .fastFallback(true)
             .protocols(listOf(Protocol.HTTP_1_1))
+            .addNetworkInterceptor(ProxyLoginStaysOutside)
+            .addNetworkInterceptor(DigestHeaders(digestNonces))
             .addNetworkInterceptor(HostFirst)
             .connectTimeout(30, TimeUnit.SECONDS).readTimeout(readTimeoutSeconds.toLong(), TimeUnit.SECONDS).retryOnConnectionFailure(false)
             .apply { if (certTrust != null) ownTrust(this, certTrust) else sharedTls(this) }
@@ -101,7 +105,8 @@ class HttpClientImpl @JvmOverloads constructor(
      * first with the credentials from the config, then, each time the proxy refuses what was sent,
      * with what the user enters through [auth]. Without [auth] the configured pair is offered once.
      *
-     * Basic and NTLM are implemented (see [ntlmStep]); Digest and Kerberos are not. SOCKS
+     * NTLM (see [ntlmStep]), Digest (see [digestStep]) and Basic are answered, in that order of preference;
+     * Kerberos is not. Basic only goes to a proxy that offers it, as it shows the password. SOCKS
      * authentication does not come through here at all: the JDK socket layer asks the default
      * authenticator itself.
      */
@@ -114,28 +119,35 @@ class HttpClientImpl @JvmOverloads constructor(
 
         builder.proxyAuthenticator { _, response ->
             val preemptive = response.header("Proxy-Authenticate").equals(PREEMPTIVE_CHALLENGE, ignoreCase = true)
-            // An NTLM proxy answers a preemptive Basic header with a 407 anyway; do not hand it the password.
-            if (preemptive && proxyWantsNtlm.get()) return@proxyAuthenticator null
+            // Nobody has asked yet; the CONNECT goes out without a login and the proxy says what it takes.
+            if (preemptive && !proxyTakesBasic.get()) return@proxyAuthenticator null
             ntlmChallenge(response, "Proxy-Authenticate")?.let { challenge ->
-                proxyWantsNtlm.set(true)
+                proxyTakesBasic.set(false)
                 return@proxyAuthenticator ntlmStep(response, challenge, "Proxy-Authorization") { sent ->
                     credentials(sent, scope.withNtlm())
                 }
             }
+            digestChallenge(response)?.let { challenge ->
+                proxyTakesBasic.set(false)
+                return@proxyAuthenticator digestStep(response, challenge, scope) { sent -> credentials(sent, scope) }
+            }
+            if (!preemptive && basicChallenge(response) == null) return@proxyAuthenticator null
+            proxyTakesBasic.set(true)
             val sent = decodeBasic(response.request.header("Proxy-Authorization"))
             val next = credentials(sent, scope)
             // [HttpAuth] hands back the refused pair only if the user typed it again, so that is a
             // retry, not a loop; without it, the configured pair is only ever offered once.
             if (next == null) return@proxyAuthenticator null
             Logger.info("XDM", "Authenticating to proxy ${scope.host}:${scope.port} as ${next.user}")
-            response.request.newBuilder().header("Proxy-Authorization", encodeBasic(next)).build()
+            response.request.newBuilder().tag(ProxyDigest::class.java, null)
+                .header("Proxy-Authorization", encodeBasic(next)).build()
         }
     }
 
     /**
      * Answers a server's 401 with credentials from [auth], asking the user again each time the server
-     * refuses them: NTLM (or Negotiate, answered with NTLM) when offered, else Basic. A challenge
-     * offering neither (Bearer, Digest) cannot be met with a user name and password, so the 401 stands.
+     * refuses them: NTLM (or Negotiate, answered with NTLM) when offered, else Digest, else Basic. A
+     * challenge offering none of them (Bearer) cannot be met with a user name and password, so the 401 stands.
      */
     private fun serverAuthentication(builder: OkHttpClient.Builder, auth: HttpAuth) {
         builder.authenticator { _, response ->
@@ -146,14 +158,54 @@ class HttpClientImpl @JvmOverloads constructor(
                     auth.onChallenge(scope, sent, authCancelled)
                 }
             }
-            val basic = response.challenges().firstOrNull { it.scheme.equals("Basic", ignoreCase = true) }
-                ?: return@authenticator null
+            digestChallenge(response)?.let { challenge ->
+                val scope = AuthScope(proxy = false, host = url.host, port = url.port, realm = challenge.realm)
+                return@authenticator digestStep(response, challenge, scope) { sent -> auth.onChallenge(scope, sent, authCancelled) }
+            }
+            val basic = basicChallenge(response) ?: return@authenticator null
             val scope = AuthScope(proxy = false, host = url.host, port = url.port, realm = basic.realm)
             val sent = decodeBasic(response.request.header("Authorization"))
             val next = auth.onChallenge(scope, sent, authCancelled) ?: return@authenticator null
             Logger.info("XDM", "Authenticating to ${url.host} as ${next.user}")
-            response.request.newBuilder().header("Authorization", encodeBasic(next)).build()
+            response.request.newBuilder().tag(ServerDigest::class.java, null)
+                .header("Authorization", encodeBasic(next)).build()
         }
+    }
+
+    /**
+     * The request to answer a Digest [challenge] with, or null to let the 401 / 407 stand. It only carries what
+     * to answer with, as a tag: [DigestHeaders] writes the header each time the request goes out, since it is
+     * only good for one path and one use. A CONNECT does not pass there, so it gets its header here.
+     *
+     * A challenge marked stale refused the nonce, not the credentials, which are sent again a few times
+     * without asking. The tag outlives a redirect, so an attempt counts only for the [scope] it was made for.
+     */
+    private fun digestStep(
+        response: Response,
+        challenge: DigestChallenge,
+        scope: AuthScope,
+        credentials: (sent: BasicCredentials?) -> BasicCredentials?,
+    ): Request? {
+        val request = response.request
+        val tagged = if (scope.proxy) request.tag(ProxyDigest::class.java)?.attempt else request.tag(ServerDigest::class.java)?.attempt
+        val attempt = tagged?.takeIf { it.scope == scope }
+        val next = if (attempt != null && challenge.stale) {
+            if (attempt.staleRetries >= DIGEST_STALE_RETRIES) return null
+            DigestAttempt(challenge, attempt.credentials, scope, attempt.staleRetries + 1)
+        } else {
+            val login = credentials(attempt?.credentials) ?: return null
+            Logger.info("XDM", "Digest authentication to ${if (scope.proxy) "proxy " else ""}${scope.host} as ${login.user}")
+            DigestAttempt(challenge, login, scope, 0)
+        }
+        if (!Digest.canSend(next.credentials.user)) return null
+        val builder = request.newBuilder()
+        if (scope.proxy) builder.tag(ProxyDigest::class.java, ProxyDigest(next)) else builder.tag(ServerDigest::class.java, ServerDigest(next))
+        if (request.method == "CONNECT") {
+            val host = request.url.host
+            val target = (if (':' in host) "[$host]" else host) + ":" + request.url.port
+            builder.headers(request.headers.withLogin("Proxy-Authorization", next.header("CONNECT", target, digestNonces)))
+        }
+        return builder.build()
     }
 
     /**
@@ -175,7 +227,11 @@ class HttpClientImpl @JvmOverloads constructor(
         // The proxy's and the server's handshakes are tracked apart: a request can carry both, and
         // mistaking one for the other would answer a server with the proxy's credentials.
         val proxy = header == "Proxy-Authorization"
-        val attempt = if (proxy) response.request.tag(ProxyNtlm::class.java)?.attempt else response.request.tag(ServerNtlm::class.java)?.attempt
+        val url = response.request.url
+        // Tags outlive a redirect: a handshake with another host says nothing about this one, and
+        // restarting it here would hand this host the other one's login.
+        val attempt = if (proxy) response.request.tag(ProxyNtlm::class.java)?.attempt
+        else response.request.tag(ServerNtlm::class.java)?.takeIf { it.host == url.host && it.port == url.port }?.attempt
         val type2 = challenge.token?.let { Ntlm.parseType2(it) }
         if (type2 != null && attempt != null && !attempt.sentType3) {
             val (domain, user) = Ntlm.splitUser(attempt.credentials.user)
@@ -197,7 +253,7 @@ class HttpClientImpl @JvmOverloads constructor(
             .header(header, scheme + " " + message.toByteString().base64())
             .apply {
                 if (header == "Proxy-Authorization") tag(ProxyNtlm::class.java, ProxyNtlm(attempt))
-                else tag(ServerNtlm::class.java, ServerNtlm(attempt))
+                else tag(ServerNtlm::class.java, ServerNtlm(attempt, response.request.url.host, response.request.url.port))
             }
             .build()
 
@@ -320,6 +376,9 @@ class HttpClientImpl @JvmOverloads constructor(
 
         /** Handshakes restarted with the same credentials before a bare NTLM challenge counts as a refusal. */
         const val NTLM_RESTARTS = 1
+
+        /** Times in a row the same credentials are sent again because the server found the nonce too old. */
+        const val DIGEST_STALE_RETRIES = 2
     }
 }
 
@@ -328,7 +387,49 @@ private class NtlmAttempt(val credentials: BasicCredentials, val sentType3: Bool
 
 /** Request tags: the proxy's handshake and the server's, kept apart. */
 private class ProxyNtlm(val attempt: NtlmAttempt)
-private class ServerNtlm(val attempt: NtlmAttempt)
+private class ServerNtlm(val attempt: NtlmAttempt, val host: String, val port: Int)
+
+/** What a request answers a Digest [challenge] with. */
+private class DigestAttempt(
+    val challenge: DigestChallenge, val credentials: BasicCredentials, val scope: AuthScope, val staleRetries: Int,
+) {
+    fun header(method: String, uri: String, nonces: DigestNonceCounter) =
+        Digest.authorization(challenge, credentials, method, uri, nonces.next(challenge.nonce))
+}
+
+/** Request tags: the answer for the proxy and the one for the server, kept apart. */
+private class ProxyDigest(val attempt: DigestAttempt)
+private class ServerDigest(val attempt: DigestAttempt)
+
+/**
+ * Writes the Digest headers of a request tagged by the authenticators, on every send: a redirect changes the
+ * path, and a request sent again for the other party's challenge may not repeat a nonce count. The server's
+ * goes only to the host it was made for; the proxy's not into the tunnel of an HTTPS request.
+ */
+private class DigestHeaders(private val nonces: DigestNonceCounter) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val url = request.url
+        val proxy = request.tag(ProxyDigest::class.java)?.attempt?.takeIf { !request.isHttps }
+        val server = request.tag(ServerDigest::class.java)?.attempt?.takeIf { it.scope.host == url.host && it.scope.port == url.port }
+        if (proxy == null && server == null) return chain.proceed(request)
+        val uri = url.encodedPath + (url.encodedQuery?.let { "?$it" } ?: "")
+        var headers = request.headers
+        if (proxy != null) headers = headers.withLogin("Proxy-Authorization", proxy.header(request.method, uri, nonces))
+        if (server != null) headers = headers.withLogin("Authorization", server.header(request.method, uri, nonces))
+        return chain.proceed(request.newBuilder().headers(headers).build())
+    }
+}
+
+/** These headers with [name] set to [value], which may hold a non-ASCII user name. */
+private fun Headers.withLogin(name: String, value: String): Headers = newBuilder().removeAll(name).addUnsafeNonAscii(name, value).build()
+
+/** The Digest challenge in [response] that can be answered, if any. */
+private fun digestChallenge(response: Response): DigestChallenge? =
+    Digest.choose(response.challenges().filter { it.scheme.equals("Digest", ignoreCase = true) }.map { it.authParams })
+
+private fun basicChallenge(response: Response): Challenge? =
+    response.challenges().firstOrNull { it.scheme.equals("Basic", ignoreCase = true) }
 
 /** An `NTLM` or `Negotiate` challenge, with its token (a Type2) or null for a bare one. */
 private class NtlmChallenge(val scheme: String, val token: ByteArray?)
@@ -358,6 +459,19 @@ private fun decodeBasic(header: String?): BasicCredentials? {
     val colon = decoded.indexOf(':')
     if (colon < 0) return null
     return BasicCredentials(decoded.substring(0, colon), decoded.substring(colon + 1))
+}
+
+/**
+ * Keeps the proxy's login out of HTTPS requests, which go through the proxy's tunnel to the server: OkHttp
+ * copies `Proxy-Authorization` along when a plain HTTP request is redirected to HTTPS. The CONNECT that
+ * opens the tunnel does not come through here and keeps its own.
+ */
+internal object ProxyLoginStaysOutside : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        if (!request.isHttps || request.header("Proxy-Authorization") == null) return chain.proceed(request)
+        return chain.proceed(request.newBuilder().removeHeader("Proxy-Authorization").build())
+    }
 }
 
 /**

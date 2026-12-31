@@ -13,7 +13,7 @@ private val URL_PATTERN by lazy { Regex("https?://([^/:]*)/?") }
 /**
  * True when a refusal means the link itself stopped working (an expired signature, token or
  * session) rather than a server error: 403 Forbidden, 410 Gone, or a 401 whose challenge is not
- * Basic, NTLM or Negotiate. Those are a login the user can answer (see `HttpAuth`), so not an expiry.
+ * Basic, Digest, NTLM or Negotiate. Those are a login the user can answer (see `HttpAuth`), so not an expiry.
  */
 fun isLinkExpiredStatus(code: Int, wwwAuthenticate: String?): Boolean = when (code) {
     // 419: session/page expired; 440: login timed out; 498: invalid or expired token.
@@ -22,7 +22,7 @@ fun isLinkExpiredStatus(code: Int, wwwAuthenticate: String?): Boolean = when (co
     else -> false
 }
 
-private val LOGIN_SCHEMES = listOf("basic", "ntlm", "negotiate")
+private val LOGIN_SCHEMES = listOf("basic", "digest", "ntlm", "negotiate")
 
 fun getHeaders(key: String, headers: Map<String, List<String>>?): List<String>? {
     val keyName = headers?.keys?.find { StringUtils.equalsIgnoreCase(it, key) }

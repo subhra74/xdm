@@ -7,7 +7,7 @@ package xdm.core.network.http
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** A user name and password for HTTP Basic or NTLM authentication, to a server or to the proxy. */
+/** A user name and password for HTTP Basic, Digest or NTLM authentication, to a server or to the proxy. */
 data class BasicCredentials(val user: String, val password: String)
 
 /** Who is asking: the proxy, or one protection space (host, port, realm) of a server. */

@@ -373,7 +373,6 @@ class TestNtlmAuth {
         assertEquals(listOf("CORP\\alice"), proxy.verified, "CONNECT should be NTLM-authenticated")
         assertEquals(0, prompt.asked.size, "configured credentials should not prompt")
 
-        // OkHttp's preemptive tunnel call may carry the Settings pair as Basic once; NTLM follows.
-        assertTrue(proxy.basicHeaders.get() <= 1, "Basic should be offered at most once")
+        assertEquals(0, proxy.basicHeaders.get(), "password sent as Basic to a proxy that never offered it")
     }
 }

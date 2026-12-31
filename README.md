@@ -135,7 +135,7 @@ XDM 9 is a ground-up rewrite. Highlights:
   properties.
 - **Safer downloads:** finished files are marked as coming from the internet (Mark-of-the-Web on Windows,
   quarantine on macOS), so SmartScreen and Gatekeeper still check them. You can turn this off in settings.
-- **NTLM authentication:** works with Windows/IIS servers and corporate proxies that require NTLM.
+- **NTLM and Digest authentication:** works with Windows/IIS servers, and with servers and corporate proxies that require NTLM or Digest.
 
 ## ✨ Features
 
