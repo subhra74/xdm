@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="tab_bar_height">56dp</dimen>
+    <dimen name="clip_bar_bottom">64dp</dimen>
+    <dimen name="tab_bar_text_size">12sp</dimen>
+    <bool name="hide_bars_on_scroll">false</bool>
+</resources>

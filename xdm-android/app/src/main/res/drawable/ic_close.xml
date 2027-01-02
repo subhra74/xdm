@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remix Icon "close-fill" (Apache-2.0), converted from the desktop's remixicon.ttf. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="?android:attr/textColorSecondary"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12 10.58 16.94 5.64 18.36 7.06 13.42 12 18.36 16.94 16.94 18.36 12 13.42 7.06 18.36 5.64 16.94 10.58 12 5.64 7.06 7.06 5.64Z" />
+</vector>

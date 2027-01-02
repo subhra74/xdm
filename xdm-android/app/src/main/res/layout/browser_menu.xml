@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/menu_width"
+    android:layout_height="wrap_content"
+    android:background="@drawable/popup_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingTop="4dp"
+        android:paddingBottom="4dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
+
+            <ImageButton
+                android:id="@+id/menu_forward"
+                style="@style/Xdm.ToolbarButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:contentDescription="@string/action_forward"
+                android:src="@drawable/ic_forward" />
+
+            <ImageButton
+                android:id="@+id/menu_bookmark"
+                style="@style/Xdm.ToolbarButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:contentDescription="@string/menu_bookmark"
+                android:src="@drawable/ic_star" />
+
+            <ImageButton
+                android:id="@+id/menu_reload"
+                style="@style/Xdm.ToolbarButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:contentDescription="@string/action_reload"
+                android:src="@drawable/ic_refresh" />
+
+            <ImageButton
+                android:id="@+id/menu_downloads"
+                style="@style/Xdm.ToolbarButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:contentDescription="@string/menu_downloads"
+                android:src="@drawable/ic_download" />
+
+            <ImageButton
+                android:id="@+id/menu_page_info"
+                style="@style/Xdm.ToolbarButton"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:contentDescription="@string/menu_page_info"
+                android:src="@drawable/ic_info" />
+        </LinearLayout>
+
+        <View style="@style/Xdm.Divider" />
+
+        <TextView
+            android:id="@+id/menu_new_tab"
+            style="@style/Xdm.MenuRow"
+            android:drawableStart="@drawable/ic_add"
+            android:text="@string/menu_new_tab" />
+
+        <TextView
+            android:id="@+id/menu_new_incognito_tab"
+            style="@style/Xdm.MenuRow"
+            android:drawableStart="@drawable/ic_incognito"
+            android:text="@string/menu_new_incognito_tab" />
+
+        <TextView
+            android:id="@+id/menu_library"
+            style="@style/Xdm.MenuRow"
+            android:drawableStart="@drawable/ic_bookmarks"
+            android:text="@string/menu_library" />
+
+        <TextView
+            android:id="@+id/menu_find"
+            style="@style/Xdm.MenuRow"
+            android:drawableStart="@drawable/ic_search"
+            android:text="@string/menu_find" />
+
+        <TextView
+            android:id="@+id/menu_desktop_site"
+            style="@style/Xdm.MenuRow"
+            android:drawableStart="@drawable/ic_desktop"
+            android:drawableEnd="@drawable/ic_check_off"
+            android:text="@string/menu_desktop_site" />
+
+        <TextView
+            android:id="@+id/menu_adblock"
+            style="@style/Xdm.MenuRow.Wrapping"
+            android:drawableStart="@drawable/ic_shield"
+            android:drawableEnd="@drawable/ic_check_on"
+            android:text="@string/adblock_on_site" />
+
+        <TextView
+            android:id="@+id/menu_share"
+            style="@style/Xdm.MenuRow"
+            android:drawableStart="@drawable/ic_share"
+            android:text="@string/menu_share" />
+
+        <TextView
+            android:id="@+id/menu_settings"
+            style="@style/Xdm.MenuRow"
+            android:drawableStart="@drawable/ic_settings"
+            android:text="@string/settings" />
+    </LinearLayout>
+</ScrollView>

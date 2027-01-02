@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The icon circle of an action row in a sheet (such as Another folder): outlined, not filled. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <stroke android:width="1dp" android:color="@color/text_hint" />
+</shape>

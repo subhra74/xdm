@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Defaults are the compact sizes for small phones (Android Go class, about 320x570 dp).
+         values-w360dp and values-h640dp hold the roomier sizes; Android picks by the current
+         width and height, so rotation switches them too. -->
+    <dimen name="toolbar_height">50dp</dimen>
+    <dimen name="address_height">36dp</dimen>
+    <dimen name="url_text_size">15sp</dimen>
+    <dimen name="tab_bar_height">50dp</dimen>
+    <dimen name="tab_bar_text_size">11sp</dimen>
+    <dimen name="menu_row_height">44dp</dimen>
+    <dimen name="menu_width">232dp</dimen>
+    <dimen name="fab_size">48dp</dimen>
+    <dimen name="toolbar_button">40dp</dimen>
+    <dimen name="popup_margin">6dp</dimen>
+    <integer name="home_columns">3</integer>
+    <!-- Cards per row in the tab switcher. -->
+    <integer name="tab_columns">2</integer>
+    <!-- Under 360 dp wide: badges show only their icon and reload moves into the menu. -->
+    <bool name="compact_toolbar">true</bool>
+    <!-- Under 640 dp tall (and in landscape on phones): bars slide away while scrolling. -->
+    <bool name="hide_bars_on_scroll">true</bool>
+    <!-- The copied-link bar sits this far above the bottom: the tab bar's height and a gap. -->
+    <dimen name="clip_bar_bottom">58dp</dimen>
+    <!-- Space between the format badge and the size/duration text in the video picker. -->
+    <dimen name="video_info_gap">8dp</dimen>
+</resources>

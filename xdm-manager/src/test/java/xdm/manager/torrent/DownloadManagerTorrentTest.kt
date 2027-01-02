@@ -371,6 +371,54 @@ class DownloadManagerTorrentTest {
     }
 
     @Test
+    fun `a write error after FINISHED fails the download instead of finishing it without its files`() {
+        val id = startRunning(33)
+        engine.flushHeld = true // the files are still being written
+        engine.status(key, 100, 100, finished = true)
+        engine.emit(TorrentEvent(TorrentEventType.FINISHED, key))
+        waitFor("flush asked") { engine.calls.contains("flush $key") }
+        engine.emit(TorrentEvent(TorrentEventType.ERROR, key, code = 5, message = "Input/output error"))
+        waitFor("failed") { status(id) == RecordStatus.ERROR }
+        assertEquals(listOf(id to DownloadError.OutputWriteError), ui.failed, "a write error, not success")
+        assertTrue(hooks.finished.isEmpty(), "not reported finished")
+        waitFor("removed") { key !in engine.inSession }
+    }
+
+    @Test
+    fun `a save folder the platform refuses fails the download as a write error`() {
+        engine.refuseFolders = true
+        val id = assertNotNull(dm.startTorrentDownload(task(30), key.toByteArray()))
+        waitFor("failed") { status(id) == RecordStatus.ERROR }
+        assertEquals(listOf(id to DownloadError.OutputWriteError), ui.failed, "write error, not internal")
+        assertTrue(key !in engine.inSession, "never in the session")
+    }
+
+    @Test
+    fun `a refused file call fails when the folder has no other way`() {
+        val id = startRunning(31)
+        engine.emit(TorrentEvent(TorrentEventType.ERROR, key, code = 13, message = "Permission denied"))
+        waitFor("failed") { status(id) == RecordStatus.ERROR }
+        assertEquals(listOf(id to DownloadError.OutputWriteError), ui.failed, "write error reported")
+        assertEquals(listOf(File(dir, "dl").absolutePath), hooks.refused, "the platform was asked once")
+        assertEquals(1, engine.added.size, "not added again")
+    }
+
+    @Test
+    fun `a refused file call adds the torrent again once when the folder can go another way`() {
+        hooks.refusedHandled = true
+        val id = startRunning(32)
+        engine.emit(TorrentEvent(TorrentEventType.ERROR, key, code = 13, message = "Permission denied"))
+        waitFor("added again") { engine.added.size == 2 && key in engine.inSession }
+        assertTrue(ui.failed.isEmpty(), "not reported as failed")
+        assertEquals(File(dir, "dl").absolutePath, engine.added[1].savePath, "same folder")
+        // A second refusal in the same run is not retried again.
+        engine.emit(TorrentEvent(TorrentEventType.ERROR, key, code = 1, message = "Operation not permitted"))
+        waitFor("failed") { status(id) == RecordStatus.ERROR }
+        assertEquals(listOf(id to DownloadError.OutputWriteError), ui.failed, "then a write error")
+        assertEquals(1, hooks.refused.size, "the platform was asked once per run")
+    }
+
+    @Test
     fun `a magnet is added from its link until the metadata arrives, then from the saved metadata`() {
         val magnet = "magnet:?xt=urn:btih:$key&dn=x"
         val id = assertNotNull(dm.startTorrentDownload(task(17).copy(magnet = magnet), null))
@@ -485,6 +533,16 @@ class DownloadManagerTorrentTest {
         override fun downloadFailed(id: Long) {}
         override fun allDownloadsDone() {}
         override fun downloadDeleted(id: Long) {}
+
+        /** What the platform answers for a refused folder; the folders it was asked about. */
+        @Volatile var refusedHandled = false
+        val refused = CopyOnWriteArrayList<String>()
+
+        override fun prepareTorrentFolder(path: String, refused: Boolean): Boolean {
+            if (!refused) return true
+            this.refused.add(path)
+            return refusedHandled
+        }
     }
 
     private class TestConfig(override var tempFolder: String) : EngineConfig {

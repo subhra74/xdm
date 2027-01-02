@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/window_background"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:background="@color/window_background"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="8dp">
+
+        <ImageButton
+            android:id="@+id/library_back"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_back"
+            android:src="@drawable/ic_back" />
+
+        <EditText
+            android:id="@+id/library_search"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/address_height"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/address_bg"
+            android:drawableStart="@drawable/ic_search"
+            android:drawablePadding="8dp"
+            android:hint="@string/library_search"
+            android:imeOptions="actionSearch|flagNoExtractUi"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/url_text_size" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="@color/window_background"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/library_tab_bookmarks"
+            style="@style/Xdm.TabButton"
+            android:paddingTop="0dp"
+            android:text="@string/library_bookmarks"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/library_tab_history"
+            style="@style/Xdm.TabButton"
+            android:paddingTop="0dp"
+            android:text="@string/library_history"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <ListView
+            android:id="@+id/library_list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:divider="@null" />
+
+        <TextView
+            android:id="@+id/library_empty"
+            style="@style/Xdm.Placeholder"
+            android:paddingStart="32dp"
+            android:paddingEnd="32dp"
+            android:textSize="14sp"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/library_clear"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/menu_row_height"
+        android:background="@color/window_background"
+        android:gravity="center"
+        android:text="@string/clear_history"
+        android:textColor="@color/accent"
+        android:textSize="14sp" />
+</LinearLayout>

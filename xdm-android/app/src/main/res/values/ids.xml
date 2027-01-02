@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Accessibility action on the floating video button: what dropping it on the X does. -->
+    <item name="action_video_to_address_bar" type="id" />
+</resources>

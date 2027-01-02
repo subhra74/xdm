@@ -1,0 +1,26 @@
+# Versions shared with the Maven build must match the poms (xdm-core, xdm-capture, xdm-manager, xdm-app):
+# kotlin, kotlinx-serialization, okhttp, junit, conscrypt.
+[versions]
+agp = "9.5.0"
+kotlin = "2.3.21"
+serialization = "1.10.0"
+okhttp = "5.5.1"
+junit = "5.11.4"
+webkit = "1.18.0"
+conscrypt = "2.7.0"
+
+[libraries]
+androidx-webkit = { module = "androidx.webkit:webkit", version.ref = "webkit" }
+kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
+# The plain artifact, not okhttp-jvm: Gradle resolves OkHttp's Android build from it.
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+# Desktop TLS provider; only TestSharedTls uses it, so test scope only (never in the APK).
+conscrypt-openjdk-uber = { module = "org.conscrypt:conscrypt-openjdk-uber", version.ref = "conscrypt" }
+kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5", version.ref = "kotlin" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }

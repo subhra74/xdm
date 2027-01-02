@@ -1,0 +1,577 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">XDM</string>
+    <string name="tab_browser">Browser</string>
+    <string name="tab_downloads">Downloading</string>
+    <string name="tab_files">Finished</string>
+    <string name="placeholder_downloads">No downloads in progress</string>
+    <string name="placeholder_files">No finished downloads</string>
+
+    <!-- Address bar -->
+    <string name="address_hint">Search or type a URL</string>
+    <string name="find_hint">Find in page</string>
+    <string name="action_reload">Reload</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_tabs">Tabs</string>
+    <string name="action_menu">More options</string>
+    <string name="action_previous">Previous match</string>
+    <string name="action_next">Next match</string>
+    <string name="action_close">Close</string>
+    <string name="find_count">%1$d/%2$d</string>
+    <string name="suggest_search">Search %1$s for \"%2$s\"</string>
+    <string name="suggest_open">Open %1$s</string>
+    <string name="suggest_fill">Edit this suggestion</string>
+    <string name="security_secure">Secure connection</string>
+    <string name="security_insecure">Not secure</string>
+
+    <!-- New tab page -->
+    <string name="home_title" translatable="false">XDM</string>
+    <string name="home_incognito_title">Private tab</string>
+    <string name="home_shortcuts_empty">Pages you bookmark from the menu appear here.</string>
+    <string name="home_incognito_body">Pages you open in private tabs aren\'t kept in history, and their cookies and site data are deleted when you close the last private tab.</string>
+    <string name="home_incognito_limited">This device\'s WebView can\'t keep private tabs fully separate: cookies are shared with normal tabs while private tabs are open.</string>
+
+    <!-- Tab drop-down -->
+    <string name="action_back">Back</string>
+    <string name="action_forward">Forward</string>
+    <string name="action_home">Home</string>
+    <string name="action_new_tab">New tab</string>
+    <string name="action_incognito">Incognito</string>
+    <string name="action_close_tab">Close tab</string>
+    <string name="action_close_all_tabs">Close all tabs</string>
+    <plurals name="tab_count">
+        <item quantity="one">%d tab</item>
+        <item quantity="other">%d tabs</item>
+    </plurals>
+    <string name="tab_untitled">New tab</string>
+    <string name="tab_private">Private</string>
+
+    <!-- Overflow menu -->
+    <string name="menu_new_tab">New tab</string>
+    <string name="menu_new_incognito_tab">New incognito tab</string>
+    <string name="menu_find">Find in page</string>
+    <string name="menu_desktop_site">Desktop site</string>
+    <string name="menu_share">Share</string>
+    <string name="menu_downloads">Downloads</string>
+    <string name="menu_page_info">Page info</string>
+
+    <!-- Page info -->
+    <string name="page_info_secure">The connection to this site is encrypted.</string>
+    <string name="page_info_insecure">The connection to this site isn\'t encrypted. Don\'t enter passwords or payment details.</string>
+    <string name="page_info_certificate">Certificate issued to %1$s by %2$s</string>
+
+    <!-- Long press on a link or image -->
+    <string name="link_open_new_tab">Open in new tab</string>
+    <string name="link_open_incognito">Open in incognito tab</string>
+    <string name="link_copy">Copy link</string>
+    <string name="link_share">Share link</string>
+    <string name="image_open_new_tab">Open image in new tab</string>
+    <string name="image_copy">Copy image link</string>
+    <string name="copied">Copied</string>
+
+    <!-- Ad blocker -->
+    <plurals name="adblock_blocked_count">
+        <item quantity="one">%d request blocked on this page</item>
+        <item quantity="other">%d requests blocked on this page</item>
+    </plurals>
+    <string name="adblock_on_site">Ad blocking on this site</string>
+    <string name="adblock_lists">Filter lists</string>
+    <string name="adblock_update_now">Update now</string>
+    <string name="adblock_lists_hint">Lists of ads and trackers to block. Built-in lists update with the app; lists you add update every day.</string>
+    <string name="adblock_kind_network">Block requests</string>
+    <string name="adblock_kind_network_hint">Stop ads and trackers from loading</string>
+    <string name="adblock_kind_hiding">Tidy pages</string>
+    <string name="adblock_kind_hiding_hint">Hide empty ad spaces on sites the lists know</string>
+    <string name="adblock_kind_scriptlets">Site fixes</string>
+    <string name="adblock_kind_scriptlets_hint">Small scripts that get past ad-block walls and stuck video ads on sites the lists know</string>
+    <string name="adblock_strict">Strict blocking</string>
+    <string name="adblock_strict_hint">Block ads harder. Some sites may notice the ad blocker or stop working; turn ad blocking off for those sites.</string>
+    <string name="adblock_list_built_in">Built in</string>
+    <string name="adblock_list_not_downloaded">Not downloaded yet</string>
+    <string name="adblock_list_downloads_when_on">Downloads when switched on</string>
+    <string name="adblock_list_updated">Updated %1$s</string>
+    <string name="adblock_remove_list">Remove list</string>
+    <string name="adblock_remove_list_title">Remove this filter list?</string>
+    <string name="adblock_add_list">Add list</string>
+    <string name="adblock_add_list_hint">https://example.com/filters.txt</string>
+    <string name="adblock_add_list_invalid">Enter an http or https address</string>
+    <string name="adblock_updating">Updating filter lists…</string>
+    <string name="adblock_updated">Updated %1$d of %2$d filter lists</string>
+    <string name="adblock_update_failed">Couldn\'t update the filter lists. Check your connection and try again.</string>
+    <string name="adblock_page_blocked_title">Page blocked</string>
+    <string name="adblock_page_blocked_body">XDM\'s ad blocker stopped this page because a filter list marks it as an ad or tracking page.</string>
+    <string name="adblock_page_continue">Open it anyway</string>
+    <string name="action_done">Done</string>
+
+    <!-- Popups and redirects held because the user didn't tap for them -->
+    <plurals name="held_count">
+        <item quantity="one">%d popup waiting</item>
+        <item quantity="other">%d popups waiting</item>
+    </plurals>
+    <string name="held_title">Held on %1$s</string>
+    <string name="held_popup">Popup without a tap</string>
+    <string name="held_popup_tapped">New window from your tap</string>
+    <string name="held_sponsored">Sponsored link</string>
+    <string name="held_not_tapped_link">Not the link you tapped</string>
+    <string name="held_script_click">Click the page made itself</string>
+    <string name="held_redirect">Redirect without a tap</string>
+    <string name="held_tab_under">Redirect after a blocked popup</string>
+    <string name="held_app">Link to an app without a tap</string>
+    <string name="held_open">Open</string>
+    <!-- The chip over the address after something was held -->
+    <string name="held_chip_popup">Popup blocked</string>
+    <string name="held_chip_redirect">Redirect blocked</string>
+    <string name="held_chip_app">App link blocked</string>
+    <plurals name="held_chip_popups">
+        <item quantity="one">%d popup blocked</item>
+        <item quantity="other">%d popups blocked</item>
+    </plurals>
+    <plurals name="held_chip_items">
+        <item quantity="one">%d item blocked</item>
+        <item quantity="other">%d items blocked</item>
+    </plurals>
+    <string name="held_block">Block</string>
+    <string name="held_always_allow">Always allow popups on this site</string>
+    <string name="held_always_block">Always block on this site</string>
+    <string name="dialog_stop">Stop dialogs from this page</string>
+
+    <!-- Bookmarks and history -->
+    <string name="menu_bookmark">Bookmark</string>
+    <string name="menu_bookmarked">Remove bookmark</string>
+    <string name="menu_library">Bookmarks and history</string>
+    <string name="library_bookmarks">Bookmarks</string>
+    <string name="library_history">History</string>
+    <string name="library_search">Search</string>
+    <string name="library_empty_bookmarks">Pages you bookmark from the menu appear here.</string>
+    <string name="library_empty_history">Pages you visit appear here. Private tabs aren\'t recorded.</string>
+    <string name="library_remove">Remove</string>
+    <string name="clear_history">Clear history</string>
+    <string name="clear_last_hour">Last hour</string>
+    <string name="clear_last_day">Last 24 hours</string>
+    <string name="clear_last_week">Last 7 days</string>
+    <string name="clear_all_time">All time</string>
+    <string name="bookmark_added">Bookmarked</string>
+    <string name="bookmark_removed">Bookmark removed</string>
+    <string name="shortcut_remove">Remove %1$s from bookmarks?</string>
+
+    <!-- Site settings in page info -->
+    <string name="site_settings">Settings for this site</string>
+    <string name="site_javascript">JavaScript</string>
+    <string name="site_popups">Popups and redirects</string>
+    <string name="popups_ask">Ask</string>
+    <string name="popups_allow">Allow</string>
+    <string name="popups_block">Block</string>
+
+    <!-- Captured videos: the floating button and its picker -->
+    <plurals name="video_button_description">
+        <item quantity="one">Download video, %d found</item>
+        <item quantity="other">Download video, %d found</item>
+    </plurals>
+    <plurals name="video_picker_title">
+        <item quantity="one">%d video found</item>
+        <item quantity="other">%d videos found</item>
+    </plurals>
+    <string name="video_picker_clear">Clear list</string>
+    <string name="video_picker_previews">Video previews</string>
+    <string name="video_picker_download">Download</string>
+    <plurals name="video_badge_description">
+        <item quantity="one">Show the video button, %d video found</item>
+        <item quantity="other">Show the video button, %d videos found</item>
+    </plurals>
+    <string name="video_close_target">Drop here to move the video button into the address bar</string>
+    <string name="cert_error_title">Connection not secure</string>
+    <string name="cert_error_untrusted">The site\'s certificate isn\'t from an authority this phone trusts.</string>
+    <string name="cert_error_expired">The site\'s certificate has expired.</string>
+    <string name="cert_error_not_yet_valid">The site\'s certificate isn\'t valid yet. Check the phone\'s date and time.</string>
+    <string name="cert_error_date">The site\'s certificate has an invalid date. Check the phone\'s date and time.</string>
+    <string name="cert_error_wrong_host">The site\'s certificate is for a different site.</string>
+    <string name="cert_error_invalid">The site\'s certificate isn\'t valid.</string>
+    <string name="cert_error_issuer">Issued by %1$s</string>
+    <string name="cert_error_risk">Someone may be trying to read or change what you send and receive. Go on only if you trust this network and site.</string>
+    <string name="cert_error_proceed">Proceed anyway</string>
+    <string name="cert_error_back">Go back</string>
+    <string name="page_crashed">The page stopped working and was reloaded</string>
+    <string name="no_app_for_link">No app can open this link</string>
+
+    <!-- Downloads -->
+    <string name="channel_progress">Downloads in progress</string>
+    <string name="channel_done">Finished downloads</string>
+    <string name="channel_problems">Download problems</string>
+    <plurals name="notify_downloading">
+        <item quantity="one">Downloading %d file</item>
+        <item quantity="other">Downloading %d files</item>
+    </plurals>
+    <string name="notify_waiting">Waiting to start</string>
+    <string name="notify_completed">Download complete. Tap to open.</string>
+    <string name="notify_paused_title">Downloads paused</string>
+    <string name="notify_paused_body">Android paused downloads after running a long time in the background. Tap to continue.</string>
+    <string name="error_needs_permission">XDM needs storage access to save here. Tap to allow it.</string>
+    <string name="error_needs_grant">XDM can\'t write to this folder. Tap to choose it in the system picker and allow access.</string>
+    <string name="error_disk">Could not write the file. The storage may be full or removed.</string>
+    <string name="error_network">Network error. Retry when you\'re online.</string>
+    <string name="error_link_expired">The link expired. Open the page again to get a fresh one.</string>
+    <string name="error_output">Could not save the finished file in its folder.</string>
+    <string name="error_tls">Secure connection failed: the site\'s certificate isn\'t trusted.</string>
+    <string name="error_generic">Download failed.</string>
+    <string name="new_download">New download</string>
+    <string name="storage_settings">Storage</string>
+    <string name="status_queued">Queued</string>
+    <string name="status_downloading">Downloading</string>
+    <string name="status_finished">Finished</string>
+    <string name="status_paused">Paused</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_assembling">Joining %1$d%%</string>
+    <string name="status_allocating">Preparing file %1$d%%</string>    <string name="status_moving">Moving %1$d%%</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_retry_trust_cert">Trust and retry</string>
+    <string name="space_warning">%1$s may be too full: the file needs %2$s, %3$s is free</string>
+    <string name="action_delete">Remove from list</string>
+    <string name="action_delete_file">Delete file</string>
+    <string name="action_open">Open</string>
+    <string name="action_share">Share</string>
+    <string name="action_download">Download</string>
+    <string name="action_allow_folder">Allow access to folder</string>
+    <string name="file_missing">The file is no longer there</string>
+    <string name="no_app_for_file">No app can open this file</string>
+    <string name="new_download_url">Address (URL)</string>
+    <string name="new_download_name">File name</string>
+    <string name="new_download_invalid">Enter a web address starting with http or https</string>
+    <string name="save_in">Save downloads in</string>
+    <string name="save_in_volume">%1$s: Download/XDM</string>
+    <string name="save_in_other">Another folder…</string>
+    <string name="save_in_current">Now: %1$s</string>
+    <string name="segments_on_phone">Keep temporary files of streaming videos on phone storage</string>
+    <string name="segments_on_phone_hint">Off: they stay on the storage the video is saved to, so phone space isn\'t needed.</string>
+    <string name="sort_by_type">Sort into folders by type</string>
+    <string name="folder_pick_hint">Tap \"Use this folder\" so XDM can keep writing here.</string>
+    <string name="folder_not_usable">XDM can\'t write to that folder</string>
+    <string name="folder_banner">XDM can\'t save in “%1$s”. Tap to fix.</string>
+    <string name="folder_banner_permission">XDM needs storage access to save downloads. Tap to allow it.</string>
+    <string name="folder_wrong_title">Not the folder XDM needs</string>
+    <string name="folder_wrong_body">You allowed “%1$s”, but downloads here save in “%2$s”. Choose “%2$s” or a folder that contains it.</string>
+    <string name="folder_choose_again">Choose again</string>
+    <string name="storage_needed_title">Storage access needed</string>
+    <string name="storage_needed_body">XDM needs storage access to save downloads.</string>
+    <string name="storage_needed_settings">Storage access is off for XDM. Turn on Storage in XDM\'s settings to save downloads.</string>
+    <string name="storage_allow">Allow</string>
+    <string name="storage_open_settings">Open settings</string>
+    <string name="destination_needs_storage">XDM will ask for storage access to save here.</string>
+    <!-- New download and video download sheets -->
+    <string name="field_address">Address</string>
+    <string name="field_file">File</string>
+    <string name="field_category">Category</string>
+    <string name="field_save_to">Save to</string>
+    <string name="field_segments">Segments</string>
+    <string name="field_size">Size</string>
+    <string name="field_subtitles">Subtitles</string>
+    <string name="category_none">None</string>
+    <string name="category_documents">Documents</string>
+    <string name="category_compressed">Compressed</string>
+    <string name="category_music">Music</string>
+    <string name="category_video">Video</string>
+    <string name="category_programs">Programs</string>
+    <string name="save_to_category">Folder for %1$s</string>
+    <string name="save_to_base">Download folder</string>
+    <string name="save_to_recent">Recent</string>
+    <string name="free_space">%1$s free on this storage</string>
+    <string name="free_space_low">Not enough space: %1$s free, the file needs %2$s</string>
+    <string name="segments_less">Fewer segments</string>
+    <string name="segments_more">More segments</string>
+    <string name="action_later">Later</string>
+    <string name="download_added">%1$s added to Downloads</string>
+    <string name="video_download">Download video</string>
+    <string name="video_gone">This video is no longer available. Play it again on the page.</string>
+    <string name="file_name_missing">Enter a file name</string>
+    <string name="subtitles_none">None</string>
+    <string name="subtitle_badge">Subtitle</string>
+    <string name="save_as_srt">Save as SRT (plays in more players)</string>
+    <string name="subtitle_forced">%1$s (forced)</string>
+
+    <!-- Progress sheet -->
+    <string name="progress_downloading">Downloading %1$d%%</string>
+    <string name="progress_starting">Starting…</string>
+    <string name="progress_complete">Download complete</string>
+    <string name="progress_downloaded">Downloaded</string>
+    <string name="action_open_file">Open file</string>
+    <string name="action_open_folder">Open folder</string>
+    <string name="progress_speed">Speed</string>
+    <string name="progress_time_left">Time left</string>
+    <string name="progress_speed_value">%1$s/s</string>
+    <string name="action_hide">Hide</string>
+    <string name="action_show_in_downloads">Show in Downloads</string>
+
+    <!-- Download and file lists -->
+    <string name="filter_all">All</string>
+    <string name="filter_downloading">Active</string>
+    <string name="filter_queued">Queued</string>
+    <string name="filter_paused">Paused</string>
+    <string name="filter_failed">Failed</string>
+    <string name="placeholder_filter">Nothing here</string>
+    <string name="placeholder_search_downloads">No downloads match \"%1$s\"</string>
+    <string name="placeholder_search_files">No files match \"%1$s\"</string>
+    <string name="action_search">Search</string>
+    <string name="action_clear_search">Clear search</string>
+    <string name="search_downloads">Search downloads</string>
+    <string name="search_files">Search files</string>
+    <string name="action_sort">Sort</string>
+    <string name="sort_title">Sort by</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="sort_oldest">Oldest first</string>
+    <string name="sort_name_az">Name (A to Z)</string>
+    <string name="sort_name_za">Name (Z to A)</string>
+    <string name="sort_largest">Largest first</string>
+    <string name="sort_smallest">Smallest first</string>
+    <string name="action_pause_all">Pause all</string>
+    <string name="action_resume_all">Resume all</string>
+    <string name="action_delete_download">Delete</string>
+    <string name="delete_download_title">Delete %1$s?</string>
+    <string name="delete_download_body">The part downloaded so far is deleted too.</string>
+    <string name="selection_count">%1$d selected</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_end_selection">Done</string>
+    <plurals name="delete_selected_title">
+        <item quantity="one">Delete %1$d item?</item>
+        <item quantity="other">Delete %1$d items?</item>
+    </plurals>
+    <string name="delete_selected_body">Unfinished parts are deleted with them.</string>
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="settings_downloads">Downloads</string>
+    <string name="settings_browser">Browser</string>
+    <string name="cert_exceptions">Certificate exceptions</string>
+    <string name="cert_exceptions_none">None</string>
+    <string name="cert_exceptions_count">%1$d sites</string>
+    <string name="cert_exceptions_empty">No certificate exceptions. When a site\'s certificate isn\'t trusted and you proceed anyway, in the browser or for a download, it\'s listed here.</string>
+    <string name="cert_exception_detail">SHA-256 %1$s · accepted %2$s</string>
+    <string name="cert_exception_remove">Remove exception</string>
+    <string name="cert_exception_remove_title">Remove this exception?</string>
+    <string name="cert_exception_remove_body">XDM will stop trusting this certificate for %1$s. The browser and downloads will ask again.</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_background">Running in the background</string>
+    <string name="settings_about">About</string>
+    <string name="setting_parallel">Downloads at the same time</string>
+    <string name="setting_segments">Segments per download</string>
+    <string name="setting_segments_hint">More segments can be faster; some servers allow only a few.</string>
+    <string name="setting_speed_limit">Speed limit</string>
+    <string name="setting_speed_off">No limit</string>
+    <string name="setting_speed_kb">%1$d KB/s</string>
+    <string name="setting_speed_mb">%1$d MB/s</string>
+    <string name="setting_wifi_only">Download on Wi-Fi only</string>
+    <string name="setting_wifi_only_hint">Downloads pause on mobile data and continue on Wi-Fi.</string>
+    <string name="setting_notify_complete">Notify when a download finishes</string>
+    <string name="setting_storage">Storage</string>
+    <string name="setting_block_ads">Block ads</string>
+    <string name="setting_block_ads_hint">Uses the filter lists below. Each site can be switched off from the shield.</string>
+    <string name="setting_subtitles">Find subtitles with videos</string>
+    <string name="setting_clipboard">Offer copied links</string>
+    <string name="setting_clipboard_hint">When XDM opens with a web link copied, offer to download it, or to open it if it is a page.</string>
+    <string name="setting_search_engine">Search engine</string>
+    <string name="setting_new_tab_page">New tab page</string>
+    <string name="new_tab_search">Search engine\'s page</string>
+    <string name="new_tab_start">XDM start page (search box and bookmarks)</string>
+    <string name="setting_theme">Theme</string>
+    <string name="theme_system">System default</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="setting_browser_icon">XDM Browser icon</string>
+    <string name="setting_browser_icon_hint">A second icon on the home screen that opens the browser.</string>
+    <string name="browser_launcher_name">XDM Browser</string>
+    <string name="setting_keep_running">Keep XDM running</string>
+    <string name="keep_running_on">XDM is allowed to run in the background</string>
+    <string name="keep_running_off">Battery optimisation may stop downloads in the background</string>
+    <string name="keep_running_body">Android\'s battery optimisation can stop XDM while the screen is off, and long downloads then pause.</string>
+    <string name="battery_step_background">Tap the words \"Allow background usage\"</string>
+    <string name="battery_step_background_note">Not the switch: it is already on</string>
+    <string name="battery_step_unrestricted">Choose \"Unrestricted\"</string>
+    <string name="battery_step_all_apps">Switch the list to \"All apps\" and tap XDM</string>
+    <string name="battery_step_dont_optimise">Choose \"Don\'t optimise\"</string>
+    <string name="keep_running_open">Open battery settings</string>
+    <string name="keep_running_brand">Tips for %1$s phones</string>
+    <string name="keep_running_prompt_title">Keep downloads running?</string>
+    <string name="action_not_now">Not now</string>
+    <string name="startup_checks_title">Keep downloads working</string>
+    <string name="startup_checks_body">XDM needs these to keep downloading with the screen off and to show progress.</string>
+    <string name="startup_notifications_title">Turn on notifications</string>
+    <string name="startup_notifications_hint">Shows progress and finished downloads</string>
+    <string name="startup_battery_title">Turn off battery optimisation</string>
+    <string name="about_xdm">About XDM</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_website">Website</string>
+    <string name="about_source">Source code</string>
+    <string name="about_licenses">Open-source licences</string>
+    <string name="about_licenses_body">XDM is free software under the GNU GPL version 3 or later.\n\nIt uses OkHttp and Okio (Apache 2.0), Kotlin and kotlinx.serialization (Apache 2.0), AndroidX WebKit (Apache 2.0), and Remix Icon and Material icons (Apache 2.0).\n\nThe ad blocker uses HaGeZi DNS Blocklists, uBlock Origin filters and scriptlets, AdGuard filters and scriptlets (GPL 3.0), EasyList (GPL 3.0 or CC BY-SA 3.0), Mozilla webcompat shims (MPL 2.0) and StevenBlack hosts (MIT).</string>
+    <string name="waiting_for_wifi">Waiting for Wi-Fi: %1$s</string>
+    <plurals name="tab_downloads_count">
+        <item quantity="one">Downloading, %1$d active</item>
+        <item quantity="other">Downloading, %1$d active</item>
+    </plurals>
+    <plurals name="tab_files_count">
+        <item quantity="one">Finished, %1$d new</item>
+        <item quantity="other">Finished, %1$d new</item>
+    </plurals>
+    <string name="clip_offer">Download copied link?</string>
+    <string name="clip_offer_page">Open copied page?</string>
+    <string name="page_link_opened">That link is a web page: opened in the browser</string>
+    <!-- Refresh link -->
+    <string name="refresh_link">Refresh link</string>
+    <string name="refresh_link_body">The address of %1$s may have expired. Give it a new one; what is already downloaded is kept.</string>
+    <string name="refresh_open_page">Open the page it came from</string>
+    <string name="refresh_enter_address">Enter the new address</string>
+    <string name="refresh_cookie">Cookie (optional)</string>
+    <string name="refresh_apply">Use this address</string>
+    <string name="refresh_waiting">Refreshing the link for %1$s</string>
+    <string name="refresh_waiting_hint">Start the download or pick the video again on this page.</string>
+    <string name="refresh_done">Link refreshed</string>
+    <string name="refresh_not_a_file">This is a stream, so it can\'t replace the address of an ordinary download.</string>
+    <!-- Row actions -->
+    <string name="action_rename">Rename</string>
+    <string name="action_move">Move to</string>
+    <string name="action_change_folder">Change folder</string>
+    <string name="action_properties">Properties</string>
+    <string name="rename_invalid">Enter a file name</string>
+    <string name="rename_taken">There is already a file called %1$s there</string>
+    <string name="rename_failed">Couldn\'t rename the file: %1$s</string>
+    <string name="moving_file">Moving %1$s…</string>
+    <string name="moved_file">Moved %1$s to %2$s</string>
+    <string name="move_failed">Couldn\'t move %1$s. %2$s</string>
+    <string name="change_folder_not_now">Pause the download first</string>
+    <string name="change_folder_part_missing">The downloaded part is not where it was (a card removed?). Put it back, or restart the download.</string>
+    <string name="change_folder_no_space">Not enough space in that folder</string>
+    <string name="prop_file">File</string>
+    <string name="prop_address">Address</string>
+    <string name="prop_page">Page</string>
+    <string name="prop_folder">Folder</string>
+    <string name="prop_added">Added</string>
+    <string name="prop_type">Type</string>
+    <string name="prop_type_batch">Batch</string>
+    <string name="prop_status">Status</string>
+    <!-- The label in the Share and text-selection menus of other apps. -->
+    <string name="add_to_xdm">Download with XDM</string>
+    <string name="stream_download">Stream download</string>
+    <string name="stream_loading">Loading %1$s…</string>
+    <string name="stream_nothing">Nothing to download in it</string>
+    <string name="stream_load_failed">Couldn\'t load the stream: %1$s</string>
+    <string name="stream_quality">Quality</string>
+    <string name="stream_audio">Audio</string>
+    <!-- Starting a download on mobile data with "Download on Wi-Fi only" on -->
+    <string name="mobile_data_title">You\'re on mobile data</string>
+    <string name="mobile_data_body">\"Download on Wi-Fi only\" is on. Download now anyway, or wait and start on Wi-Fi?</string>
+    <string name="mobile_data_wait">Wait for Wi-Fi</string>
+    <string name="mobile_data_now">Download now</string>
+    <string name="mobile_data_waiting">It will start on Wi-Fi</string>
+    <string name="setting_ask_shared">Ask before downloading shared links</string>
+    <string name="setting_ask_shared_hint">Off: a file link shared from another app starts at once in its usual folder.</string>
+    <string name="shared_link_started">Downloading %1$s</string>
+    <string name="dup_title">Duplicate download</string>
+    <string name="dup_same">This file is already in your download list:</string>
+    <string name="dup_likely">A download that looks like the same file is already in your list:</string>
+    <string name="dup_ask">Do you want to download it again?</string>
+    <string name="dup_download_again">Download again</string>
+
+    <!-- Torrents: Add torrent (TorrentDownloadDialog) and Torrent details (TorrentDetailsSheet), as on the desktop. -->
+    <string name="torrent_add_title">Add torrent</string>
+    <string name="torrent_source">Magnet link or .torrent link</string>
+    <string name="torrent_field_source">Torrent</string>
+    <string name="torrent_field_name">Name</string>
+    <string name="torrent_not_recognised">Not a magnet link or a .torrent link</string>
+    <string name="torrent_not_a_torrent">This is not a .torrent file</string>
+    <string name="torrent_link_fetching">Getting the .torrent file…</string>
+    <string name="torrent_link_failed">Could not get a .torrent file from this link</string>
+    <string name="torrent_getting_metadata">Getting the file list from peers… (%1$d DHT nodes)</string>
+    <string name="torrent_metadata_failed">No file list yet: Download adds every file</string>
+    <string name="torrent_dup_running">This torrent is already downloading.</string>
+    <string name="torrent_dup_paused">This torrent is in your list, paused.</string>
+    <string name="torrent_dup_finished">This torrent is already downloaded.</string>
+    <string name="torrent_dup_missing">This torrent was downloaded, but its files are gone. Download adds it again.</string>
+    <string name="torrent_show">Show</string>
+    <string name="torrent_resume">Resume</string>
+    <string name="torrent_files_count">%1$d of %2$d files, %3$s</string>
+    <string name="torrent_select_all">All</string>
+    <string name="torrent_select_none">None</string>
+    <string name="torrent_sequential">Download in order</string>
+    <string name="torrent_no_room">Not enough space: %1$s free, %2$s needed. Pick another folder or fewer files.</string>
+    <string name="torrent_already_added">This torrent is already in your list</string>
+    <string name="torrent_unavailable">Torrents are not available in this build</string>
+    <string name="torrent_needs_path">Torrents need a folder on the phone or an SD card</string>
+    <string name="status_torrent_metadata">Getting file list</string>
+    <string name="status_torrent_checking">Checking %1$d%%</string>
+    <string name="status_torrent_peers">%1$d peers</string>
+    <string name="status_torrent_seeding">Seeding</string>
+    <string name="torrent_details">Torrent details</string>
+    <string name="tw_general">General</string>
+    <string name="tw_files">Files</string>
+    <string name="tw_peers">Peers</string>
+    <string name="tw_trackers">Trackers</string>
+    <string name="tw_status">Status</string>
+    <string name="tw_downloaded">Downloaded</string>
+    <string name="tw_uploaded">Uploaded</string>
+    <string name="tw_ratio">Ratio</string>
+    <string name="tw_ratio_value">ratio %1$s</string>
+    <string name="tw_peers_row">Peers</string>
+    <string name="tw_connected">%1$d connected (%2$d seeds)</string>
+    <string name="tw_swarm">%1$d seeds, %2$d peers in the swarm</string>
+    <string name="tw_availability">Availability</string>
+    <string name="tw_pieces">Pieces</string>
+    <string name="tw_hash">Info-hash</string>
+    <string name="tw_save_path">Save path</string>
+    <string name="tw_added">Added</string>
+    <string name="tw_completed">Completed</string>
+    <string name="tw_comment">Comment</string>
+    <string name="tw_created_by">Created by</string>
+    <string name="tw_not_running">Not running: live figures appear when it is resumed.</string>
+    <string name="tw_no_peers">No peers connected</string>
+    <string name="tw_no_trackers">No trackers</string>
+    <string name="tw_trk_not_contacted">Not contacted</string>
+    <string name="tw_trk_working">Working</string>
+    <string name="tw_trk_updating">Updating</string>
+    <string name="tw_trk_error">Error</string>
+    <string name="tw_prio_skip">Skip</string>
+    <string name="tw_prio_low">Low</string>
+    <string name="tw_prio_normal">Normal</string>
+    <string name="tw_prio_high">High</string>
+    <string name="tw_prio_mixed">Mixed</string>
+    <string name="tw_priority">Priority</string>
+    <string name="tw_add_trackers">Add trackers…</string>
+    <string name="action_add">Add</string>
+    <string name="tw_add_trackers_hint">One tracker per line; a blank line starts the next tier.</string>
+    <string name="tw_add_trackers_failed">Trackers can be added only while the torrent runs, and never to a private torrent.</string>
+    <string name="tw_files_missing">The downloaded files are no longer on disk</string>
+
+    <!-- Settings → BitTorrent, as the desktop's Torrent panel (no seeding, no kept session on Android). -->
+    <string name="settings_bittorrent">BitTorrent</string>
+    <string name="setting_bt_port">Listening port</string>
+    <string name="setting_bt_port_random">Random: the port picked the first time a torrent ran</string>
+    <string name="setting_bt_port_fixed">Fixed: %1$d</string>
+    <string name="setting_bt_port_hint">A fixed port from 1024 to 65535; empty for a random one</string>
+    <string name="setting_bt_port_invalid">Enter a port from 1024 to 65535, or leave it empty</string>
+    <string name="setting_bt_port_mapping">Forward the port on the router</string>
+    <string name="setting_bt_port_mapping_hint">UPnP and NAT-PMP, so other peers can connect to you</string>
+    <string name="setting_bt_dht">Find peers through DHT</string>
+    <string name="setting_bt_dht_hint">Needed for magnet links without trackers. Private torrents never use it</string>
+    <string name="setting_bt_lsd">Find peers on the local network</string>
+    <string name="setting_bt_lsd_hint">Local Service Discovery</string>
+    <string name="setting_bt_pex">Find peers through peer exchange</string>
+    <string name="setting_bt_pex_hint">Peers tell each other about more peers (PeX). Applies to torrents added or started from now on</string>
+    <string name="setting_bt_encryption">Encryption</string>
+    <string name="setting_bt_enc_prefer">Prefer encrypted</string>
+    <string name="setting_bt_enc_require">Encrypted only</string>
+    <string name="setting_bt_enc_off">Off</string>
+    <string name="setting_bt_client">Client identity</string>
+    <string name="setting_bt_client_hint">What peers and trackers see. Some private trackers ban clients that report another client: keep libtorrent unless a tracker asks otherwise</string>
+    <string name="setting_bt_add_trackers">Add these trackers to new torrents</string>
+    <string name="setting_bt_add_trackers_hint">Public torrents only: a private torrent keeps only its own tracker</string>
+    <string name="setting_bt_tracker_list">Trackers to add</string>
+    <string name="action_save">Save</string>
+    <string name="setting_bt_tracker_list_hint">One tracker per line; a blank line starts the next tier</string>
+    <string name="setting_bt_trackers_none">None</string>
+    <plurals name="setting_bt_trackers_count">
+        <item quantity="one">%1$d tracker</item>
+        <item quantity="other">%1$d trackers</item>
+    </plurals>
+    <string name="setting_bt_down_limit">Torrent download limit</string>
+    <string name="setting_bt_up_limit">Torrent upload limit</string>
+    <string name="setting_bt_limit_hint">For all torrents together, apart from the download limit above</string>
+</resources>

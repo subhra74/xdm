@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remix Icon "arrow-right-line" (Apache-2.0), converted from the desktop's remixicon.ttf. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:tint="?android:attr/textColorSecondary"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M16.18 11 10.8 5.64 12.22 4.22 20 12 12.22 19.78 10.8 18.36 16.18 13H4V11Z" />
+</vector>

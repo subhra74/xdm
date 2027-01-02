@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ad blocker's filter lists, full screen: back, the title and Update now (lists the user added);
+     then a switch per kind of rule, one row per list (setting_row) and Add list. Filled in by
+     FilterListsScreen. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/window_background"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp">
+
+        <ImageButton
+            android:id="@+id/lists_back"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_back"
+            android:src="@drawable/ic_back"
+            android:tint="@color/text_primary" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:singleLine="true"
+            android:text="@string/adblock_lists"
+            android:textColor="@color/text_primary"
+            android:textSize="20sp" />
+
+        <ImageButton
+            android:id="@+id/lists_update"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/adblock_update_now"
+            android:src="@drawable/ic_refresh"
+            android:tint="@color/text_primary" />
+    </LinearLayout>
+
+    <View style="@style/Xdm.Divider" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingTop="4dp"
+            android:paddingBottom="16dp">
+
+            <LinearLayout
+                android:id="@+id/lists_kinds"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <View
+                style="@style/Xdm.Divider"
+                android:layout_marginTop="4dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingStart="16dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="8dp"
+                android:text="@string/adblock_lists_hint"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:id="@+id/lists_rows"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/lists_add"
+                style="@style/Xdm.MenuRow"
+                android:drawableStart="@drawable/ic_add"
+                android:drawableTint="@color/accent"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/adblock_add_list"
+                android:textColor="@color/accent" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

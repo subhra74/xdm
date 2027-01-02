@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/menu_width"
+    android:layout_height="wrap_content"
+    android:background="@drawable/popup_bg"
+    android:orientation="vertical"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp">
+
+    <TextView
+        android:id="@+id/shield_count"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:drawableStart="@drawable/ic_shield"
+        android:drawablePadding="14dp"
+        android:drawableTint="@color/badge_shield_text"
+        android:gravity="center_vertical"
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="10dp"
+        android:textColor="@color/text_primary"
+        android:textSize="14sp" />
+
+    <View style="@style/Xdm.Divider" />
+
+    <TextView
+        android:id="@+id/shield_site"
+        style="@style/Xdm.MenuRow.Wrapping"
+        android:drawableStart="@drawable/ic_globe"
+        android:drawableEnd="@drawable/ic_check_on"
+        android:text="@string/adblock_on_site" />
+
+    <TextView
+        android:id="@+id/shield_lists"
+        style="@style/Xdm.MenuRow"
+        android:drawableStart="@drawable/ic_settings"
+        android:text="@string/adblock_lists" />
+</LinearLayout>

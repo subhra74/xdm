@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remix Icon "checkbox-multiple-line" (Apache-2.0), converted from the desktop's remixicon.ttf. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M7 7V3Q7 2.58 7.29 2.29Q7.58 2 8 2H21Q21.42 2 21.71 2.29Q22 2.58 22 3V16Q22 16.42 21.71 16.71Q21.42 17 21 17H17V21Q17 21.42 16.71 21.71Q16.42 22 16 22H3Q2.58 22 2.29 21.71Q2 21.42 2 21V8Q2 7.58 2.3 7.29Q2.6 7 3.02 7ZM9 7H16Q16.42 7 16.71 7.29Q17 7.58 17 8V15H20V4H9ZM15 9H4V20H15ZM8.5 18 4.96 14.46 6.38 13.06 8.5 15.18 12.74 10.92 14.16 12.34Z" />
+</vector>

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Floating video button over the page: shown while the current tab has captured videos. Placed
+     by VideoButton (x/y), since the user can drag it. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="top|start"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:visibility="gone">
+
+    <ImageButton
+        android:id="@+id/video_fab"
+        android:layout_width="@dimen/fab_size"
+        android:layout_height="@dimen/fab_size"
+        android:layout_margin="4dp"
+        android:background="@drawable/video_fab_bg"
+        android:elevation="6dp"
+        android:scaleType="center"
+        android:src="@drawable/ic_download"
+        android:tint="@color/fab_icon" />
+
+    <TextView
+        android:id="@+id/video_fab_count"
+        android:layout_width="wrap_content"
+        android:layout_height="18dp"
+        android:layout_gravity="top|end"
+        android:background="@drawable/video_fab_badge_bg"
+        android:elevation="7dp"
+        android:gravity="center"
+        android:importantForAccessibility="no"
+        android:minWidth="18dp"
+        android:paddingStart="5dp"
+        android:paddingEnd="5dp"
+        android:textColor="@color/fab_badge_text"
+        android:textSize="11sp"
+        android:textStyle="bold" />
+</FrameLayout>

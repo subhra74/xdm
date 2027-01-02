@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#FF2F6FDE</color>
+    <color name="accent_tint">#1F2F6FDE</color>
+    <color name="window_background">#FFFFFFFF</color>
+    <color name="field_background">#FFE9EBEF</color>
+    <color name="popup_background">#FFFFFFFF</color>
+    <color name="divider">#1F000000</color>
+    <color name="text_primary">#DE000000</color>
+    <color name="text_secondary">#8A000000</color>
+    <color name="text_hint">#61000000</color>
+    <color name="badge_shield_bg">#FFE3F2E1</color>
+    <color name="badge_shield_text">#FF2E6B2A</color>
+    <color name="badge_popup_bg">#FFFBEBD3</color>
+    <color name="badge_popup_text">#FF85500B</color>
+    <color name="badge_popup_track">#FFEFCB93</color>
+    <!-- Launcher icon: the XDM logo's two blues, each a top-to-bottom gradient. -->
+    <color name="launcher_light_top">#FF5DB3EE</color>
+    <color name="launcher_light">#FF3498DB</color>
+    <color name="launcher_dark">#FF2A80BA</color>
+    <color name="launcher_dark_bottom">#FF1A5A88</color>
+    <!-- Floating video button: the accent with white on it, and a contrasting count badge. -->
+    <!-- Video picker thumbnail stand-in: a dim frame, as in the extension's popup. -->
+    <color name="thumb_from">#FFDFE3E9</color>
+    <color name="thumb_to">#FFC9CED6</color>
+    <color name="fab_icon">#FFFFFFFF</color>
+    <color name="fab_badge_bg">#FFD93025</color>
+    <color name="fab_badge_text">#FFFFFFFF</color>
+    <!-- Failed downloads and low-space warnings. -->
+    <color name="danger">#FFC5221F</color>
+    <!-- The soft accent container behind the selected navigation item and the home page icon. -->
+    <color name="primary_container">#FFD9E3FB</color>
+    <color name="on_primary_container">#FF0B2A5E</color>
+    <color name="sheet_handle">#4D000000</color>
+    <!-- File-type circles in the lists and the shortcut tiles: a pale fill and a dark mark on it. -->
+    <color name="type_video_bg">#FFFBEAF0</color>
+    <color name="type_video_fg">#FF72243E</color>
+    <color name="type_music_bg">#FFE1F5EE</color>
+    <color name="type_music_fg">#FF085041</color>
+    <color name="type_archive_bg">#FFFAEEDA</color>
+    <color name="type_archive_fg">#FF633806</color>
+    <color name="type_document_bg">#FFE6F1FB</color>
+    <color name="type_document_fg">#FF0C447C</color>
+    <color name="type_app_bg">#FFEEEDFE</color>
+    <color name="type_app_fg">#FF3C3489</color>
+    <color name="type_image_bg">#FFFAECE7</color>
+    <color name="type_image_fg">#FF712B13</color>
+    <color name="type_other_bg">#FFF1EFE8</color>
+    <color name="type_other_fg">#FF444441</color>
+    <!-- The outline of an unchecked checkbox (Material: on-surface-variant). -->
+    <color name="checkbox_outline">#FF5F6368</color>
+</resources>

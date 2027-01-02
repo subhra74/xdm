@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A download or file: its type icon, name, segments (each connection's part of the file; unfinished
+     only), status, and one button: pause/resume on a download, more on a file. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/row_selected_bg"
+    android:descendantFocusability="blocksDescendants"
+    android:gravity="center_vertical"
+    android:minHeight="72dp"
+    android:orientation="horizontal"
+    android:paddingStart="16dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="4dp"
+    android:paddingBottom="8dp">
+
+    <!-- The file type's icon in its tinted circle (Tints.forFile); a check on the accent while ticked. -->
+    <ImageView
+        android:id="@+id/row_icon"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginEnd="16dp"
+        android:background="@drawable/row_icon_bg"
+        android:importantForAccessibility="no"
+        android:padding="9dp" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/row_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="middle"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp" />
+
+        <xdm.android.download.SegmentBar
+            android:id="@+id/row_progress"
+            android:layout_width="match_parent"
+            android:layout_height="4dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="4dp" />
+
+        <TextView
+            android:id="@+id/row_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:singleLine="true"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- The row blocks descendant focus so the ListView still gets row taps. -->
+    <ImageButton
+        android:id="@+id/row_action"
+        style="@style/Xdm.RowButton"
+        android:layout_marginStart="4dp" />
+
+    <!-- The dots are a narrow vertical glyph: a full-width box beside the pause button left a wide gap. -->
+    <ImageButton
+        android:id="@+id/row_more"
+        style="@style/Xdm.RowButton"
+        android:layout_width="28dp"
+        android:layout_marginStart="-6dp"
+        android:contentDescription="@string/action_menu"
+        android:src="@drawable/ic_more" />
+</LinearLayout>

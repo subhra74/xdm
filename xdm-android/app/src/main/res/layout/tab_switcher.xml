@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The tab switcher: shown over the whole window (tab bar included) by TabSwitcher. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/field_background"
+    android:clickable="true"
+    android:focusable="true"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:background="@color/window_background"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp">
+
+        <TextView
+            android:id="@+id/tab_list_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-medium"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/close_all_tabs"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:background="?android:attr/selectableItemBackground"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/action_close_all_tabs"
+            android:textColor="@color/accent"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/switcher_done"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:background="?android:attr/selectableItemBackground"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/action_done"
+            android:textColor="@color/accent"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <View style="@style/Xdm.Divider" />
+
+    <GridView
+        android:id="@+id/tab_grid"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:horizontalSpacing="10dp"
+        android:listSelector="@android:color/transparent"
+        android:numColumns="@integer/tab_columns"
+        android:padding="10dp"
+        android:scrollbarStyle="outsideOverlay"
+        android:stretchMode="columnWidth"
+        android:verticalSpacing="10dp" />
+
+    <View style="@style/Xdm.Divider" />
+
+    <!-- At the bottom, where the thumb is. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/window_background"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp">
+
+        <TextView
+            android:id="@+id/action_back"
+            style="@style/Xdm.Action"
+            android:drawableTop="@drawable/ic_back"
+            android:text="@string/action_back" />
+
+        <TextView
+            android:id="@+id/action_home"
+            style="@style/Xdm.Action"
+            android:drawableTop="@drawable/ic_home"
+            android:text="@string/action_home" />
+
+        <TextView
+            android:id="@+id/action_new_tab"
+            style="@style/Xdm.Action"
+            android:drawableTop="@drawable/ic_add"
+            android:text="@string/action_new_tab" />
+
+        <TextView
+            android:id="@+id/action_incognito"
+            style="@style/Xdm.Action"
+            android:drawableTop="@drawable/ic_incognito"
+            android:text="@string/action_incognito" />
+    </LinearLayout>
+</LinearLayout>

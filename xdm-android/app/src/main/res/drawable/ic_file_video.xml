@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Remix Icon "movie-line" (Apache-2.0), converted from the desktop's remixicon.ttf. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M2 4Q2 3.58 2.29 3.29Q2.58 3 3 3H21Q21.42 3 21.71 3.29Q22 3.58 22 4V20Q22 20.42 21.71 20.71Q21.42 21 21 21H3Q2.58 21 2.29 20.71Q2 20.42 2 20ZM4 5V19H20V5ZM10.62 8.42 15.5 11.66Q15.64 11.76 15.67 11.92Q15.7 12.08 15.62 12.22Q15.56 12.28 15.5 12.34L10.62 15.58Q10.48 15.68 10.32 15.65Q10.16 15.62 10.06 15.48Q10 15.38 10 15.26V8.74Q10 8.58 10.12 8.46Q10.24 8.34 10.4 8.34Q10.52 8.34 10.62 8.42Z" />
+</vector>

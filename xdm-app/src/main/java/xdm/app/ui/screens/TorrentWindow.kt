@@ -2,11 +2,11 @@ package xdm.app.ui.screens
 
 import xdm.app.AppContext
 import xdm.app.I8N.text
-import xdm.app.torrent.PeerText
-import xdm.app.torrent.PieceBar
-import xdm.app.torrent.TorrentFiles
+import xdm.manager.torrent.PeerText
+import xdm.manager.torrent.PieceBar
+import xdm.manager.torrent.TorrentFiles
 import xdm.app.torrent.TorrentRowText
-import xdm.app.torrent.TorrentSelection
+import xdm.manager.torrent.TorrentSelection
 import xdm.app.ui.components.AppMenuHandler
 import xdm.app.ui.components.AppTheme
 import xdm.app.ui.components.CircularProgress

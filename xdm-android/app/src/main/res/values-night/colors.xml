@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#FF7AA7F5</color>
+    <color name="accent_tint">#297AA7F5</color>
+    <color name="window_background">#FF121316</color>
+    <color name="field_background">#FF2A2C31</color>
+    <color name="popup_background">#FF26282D</color>
+    <color name="divider">#1FFFFFFF</color>
+    <color name="text_primary">#DEFFFFFF</color>
+    <color name="text_secondary">#8AFFFFFF</color>
+    <color name="text_hint">#61FFFFFF</color>
+    <color name="badge_shield_bg">#FF22351F</color>
+    <color name="badge_shield_text">#FFA9D8A2</color>
+    <color name="badge_popup_bg">#FF3D2D12</color>
+    <color name="badge_popup_text">#FFF2C77E</color>
+    <color name="badge_popup_track">#FF6B5228</color>
+    <color name="thumb_from">#FF353943</color>
+    <color name="thumb_to">#FF2A2D34</color>
+    <color name="fab_icon">#FF0B1A33</color>
+    <color name="fab_badge_bg">#FFF28B82</color>
+    <color name="fab_badge_text">#FF3C0A06</color>
+    <!-- Failed downloads and low-space warnings. -->
+    <color name="danger">#FFF28B82</color>
+    <color name="primary_container">#FF22395F</color>
+    <color name="on_primary_container">#FFD9E3FB</color>
+    <color name="sheet_handle">#4DFFFFFF</color>
+    <color name="type_video_bg">#FF4B1528</color>
+    <color name="type_video_fg">#FFF4C0D1</color>
+    <color name="type_music_bg">#FF04342C</color>
+    <color name="type_music_fg">#FF9FE1CB</color>
+    <color name="type_archive_bg">#FF412402</color>
+    <color name="type_archive_fg">#FFFAC775</color>
+    <color name="type_document_bg">#FF042C53</color>
+    <color name="type_document_fg">#FFB5D4F4</color>
+    <color name="type_app_bg">#FF26215C</color>
+    <color name="type_app_fg">#FFCECBF6</color>
+    <color name="type_image_bg">#FF4A1B0C</color>
+    <color name="type_image_fg">#FFF5C4B3</color>
+    <color name="type_other_bg">#FF2C2C2A</color>
+    <color name="type_other_fg">#FFD3D1C7</color>
+    <!-- The outline of an unchecked checkbox (Material: on-surface-variant). -->
+    <color name="checkbox_outline">#FFBDC1C6</color>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material checkbox, checked: the rounded square filled with the accent and a check mark on it. Its
+     colours are its own, so set it untinted (Checks.kt), never through a row's drawableTint. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/accent"
+        android:pathData="M5,3h14a2,2 0,0 1,2 2v14a2,2 0,0 1,-2 2H5a2,2 0,0 1,-2 -2V5a2,2 0,0 1,2 -2z" />
+    <path
+        android:fillColor="@color/fab_icon"
+        android:pathData="M10,17L5,12l1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z" />
+</vector>

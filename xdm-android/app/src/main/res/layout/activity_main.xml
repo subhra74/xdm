@@ -1,0 +1,233 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <!-- The bottom margin keeps content above the tab bar; BarsController drops it to 0 while the
+         bars are slid away. -->
+    <FrameLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginBottom="@dimen/tab_bar_height">
+
+        <include
+            android:id="@+id/tab_browser_content"
+            layout="@layout/browser_screen" />
+
+        <include
+            android:id="@+id/tab_downloads_content"
+            layout="@layout/download_list" />
+
+        <include
+            android:id="@+id/tab_files_content"
+            layout="@layout/download_list" />
+    </FrameLayout>
+
+    <!-- Refresh link (RefreshLink): waiting for the page to hand over the file, then done with Resume. -->
+    <LinearLayout
+        android:id="@+id/refresh_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="@dimen/clip_bar_bottom"
+        android:background="@drawable/popup_bg"
+        android:elevation="6dp"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                android:id="@+id/refresh_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="middle"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/refresh_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="2"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/refresh_action"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/action_resume"
+            android:textColor="@color/accent"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/refresh_close"
+            style="@style/Xdm.ToolbarButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/action_close"
+            android:src="@drawable/ic_close"
+            android:tint="@color/text_secondary" />
+    </LinearLayout>
+
+    <!-- A copied web link, offered for download (ClipboardOffer); just above the tab bar. -->
+    <LinearLayout
+        android:id="@+id/clip_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginBottom="@dimen/clip_bar_bottom"
+        android:background="@drawable/popup_bg"
+        android:elevation="6dp"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                android:id="@+id/clip_offer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/clip_offer"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/clip_url"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="middle"
+                android:singleLine="true"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/clip_download"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="?android:attr/selectableItemBackground"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/action_download"
+            android:textColor="@color/accent"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/clip_close"
+            style="@style/Xdm.ToolbarButton"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:contentDescription="@string/action_close"
+            android:src="@drawable/ic_close"
+            android:tint="@color/text_secondary" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/tab_bar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/tab_bar_height"
+        android:layout_gravity="bottom"
+        android:background="@drawable/tab_bar_bg"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/tab_browser"
+            style="@style/Xdm.NavItem">
+
+            <ImageView
+                style="@style/Xdm.NavIcon"
+                android:src="@drawable/ic_globe" />
+
+            <TextView
+                android:id="@+id/tab_browser_label"
+                style="@style/Xdm.NavLabel"
+                android:text="@string/tab_browser" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tab_downloads"
+            style="@style/Xdm.NavItem">
+
+            <!-- The icon with a count badge at its top right corner. -->
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content">
+
+                <ImageView
+                    style="@style/Xdm.NavIcon"
+                    android:src="@drawable/ic_download" />
+
+                <TextView
+                    android:id="@+id/tab_downloads_badge"
+                    style="@style/Xdm.NavBadge" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tab_downloads_label"
+                style="@style/Xdm.NavLabel"
+                android:text="@string/tab_downloads" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tab_files"
+            style="@style/Xdm.NavItem">
+
+            <!-- The icon with a count badge at its top right corner. -->
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content">
+
+                <ImageView
+                    style="@style/Xdm.NavIcon"
+                    android:src="@drawable/ic_folder" />
+
+                <TextView
+                    android:id="@+id/tab_files_badge"
+                    style="@style/Xdm.NavBadge" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tab_files_label"
+                style="@style/Xdm.NavLabel"
+                android:text="@string/tab_files" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Downloads and Files tabs: a title bar with search, sort and a menu (swapped for the search bar
+     while searching, and for the selection bar while rows are selected), the filter tabs, the list (with
+     a placeholder when empty) and the floating New download button. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/window_background"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:id="@+id/list_bar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="4dp">
+
+        <TextView
+            android:id="@+id/list_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/text_primary"
+            android:textSize="22sp" />
+
+        <ImageButton
+            android:id="@+id/list_search_open"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_search"
+            android:src="@drawable/ic_search"
+            android:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/list_sort"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_sort"
+            android:src="@drawable/ic_sort"
+            android:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/list_menu"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_menu"
+            android:src="@drawable/ic_more"
+            android:tint="@color/text_primary" />
+    </LinearLayout>
+
+    <!-- Search: back, the field (filters as you type, within the current tab) and clear. -->
+    <LinearLayout
+        android:id="@+id/list_search_bar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="8dp"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/list_search_close"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_back"
+            android:src="@drawable/ic_back"
+            android:tint="@color/text_primary" />
+
+        <FrameLayout
+            android:layout_width="0dp"
+            android:layout_height="@dimen/address_height"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1">
+
+            <EditText
+                android:id="@+id/list_search"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/address_bg"
+                android:drawableStart="@drawable/ic_search"
+                android:drawablePadding="8dp"
+                android:imeOptions="actionSearch|flagNoExtractUi"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:paddingStart="12dp"
+                android:paddingEnd="40dp"
+                android:singleLine="true"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/url_text_size" />
+
+            <ImageButton
+                android:id="@+id/list_search_clear"
+                style="@style/Xdm.FieldButton"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="4dp"
+                android:contentDescription="@string/action_clear_search"
+                android:src="@drawable/ic_close"
+                android:visibility="gone" />
+        </FrameLayout>
+    </LinearLayout>
+
+    <!-- Selection: Done, the count, Select all, and what can be done to all of them. -->
+    <LinearLayout
+        android:id="@+id/list_select_bar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/select_done"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_end_selection"
+            android:src="@drawable/ic_close"
+            android:tint="@color/text_primary" />
+
+        <TextView
+            android:id="@+id/select_count"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:singleLine="true"
+            android:fontFamily="sans-serif-medium"
+            android:textColor="@color/text_primary"
+            android:textSize="18sp" />
+
+        <ImageButton
+            android:id="@+id/select_all"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_select_all"
+            android:src="@drawable/ic_select_all"
+            android:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/select_pause"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_pause"
+            android:src="@drawable/ic_pause"
+            android:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/select_resume"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_resume"
+            android:src="@drawable/ic_play"
+            android:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/select_share"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_share"
+            android:src="@drawable/ic_share"
+            android:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/select_delete"
+            style="@style/Xdm.ToolbarButton"
+            android:contentDescription="@string/action_delete_download"
+            android:src="@drawable/ic_delete"
+            android:tint="@color/text_primary" />
+    </LinearLayout>
+
+    <!-- Status filters (Downloads) or categories (Files), filled in by DownloadListScreen. -->
+    <HorizontalScrollView
+        android:id="@+id/list_tabs_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/list_tabs"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp" />
+    </HorizontalScrollView>
+
+    <View style="@style/Xdm.Divider" />
+
+    <!-- Downloading tab only: the folder new downloads go to can't be written; tapping fixes it. -->
+    <TextView
+        android:id="@+id/list_folder_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/accent_tint"
+        android:foreground="?android:attr/selectableItemBackground"
+        android:paddingStart="16dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="10dp"
+        android:textColor="@color/text_primary"
+        android:textSize="14sp"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- Room at the bottom so the last row can scroll out from under the floating button. -->
+        <ListView
+            android:id="@+id/list"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false"
+            android:divider="@null"
+            android:paddingTop="6dp"
+            android:paddingBottom="88dp" />
+
+        <TextView
+            android:id="@+id/list_empty"
+            style="@style/Xdm.Placeholder" />
+
+        <ImageButton
+            android:id="@+id/list_add"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="16dp"
+            android:background="@drawable/list_fab_bg"
+            android:contentDescription="@string/new_download"
+            android:elevation="6dp"
+            android:scaleType="center"
+            android:src="@drawable/ic_add"
+            android:tint="@color/fab_icon" />
+    </FrameLayout>
+</LinearLayout>

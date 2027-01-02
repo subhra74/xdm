@@ -250,6 +250,23 @@ interface PlatformHooks {
      * build or platform has none, and torrents are then not offered. Called at most once.
      */
     fun loadTorrentLibrary(): Boolean = false
+
+    /**
+     * Makes [path] ready for the torrent library before it touches the folder (add, re-add, move): on Android a
+     * folder this app can write only through a SAF grant is routed there. False when the library can't write
+     * there; the torrent then fails with a write error, and the app may ask for access to the folder.
+     *
+     * [refused]: a file call in [path] was refused at run time (EACCES/EPERM). True means the folder was switched
+     * to a way that may work, and the torrent is added again (once per run). The default has no other way.
+     */
+    fun prepareTorrentFolder(path: String, refused: Boolean = false): Boolean = !refused
+
+    /**
+     * A PEM file of the CAs the torrent library trusts for HTTPS trackers and web seeds, or null for OpenSSL's
+     * own locations (desktop: libtorrent also loads the system's). Android has none OpenSSL can read. Asked when
+     * the session starts.
+     */
+    fun torrentCaFile(): String? = null
 }
 
 /**

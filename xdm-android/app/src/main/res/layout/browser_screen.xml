@@ -1,0 +1,357 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/window_background">
+
+    <!-- The current tab's WebView goes in here (index 0), under the new tab page. The top margin
+         keeps it below the toolbar; BarsController drops it to 0 while the bars are slid away. -->
+    <FrameLayout
+        android:id="@+id/web_area"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="@dimen/toolbar_height">
+
+        <LinearLayout
+            android:id="@+id/home_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/window_background"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="24dp"
+            android:paddingTop="56dp"
+            android:paddingEnd="24dp">
+
+            <ImageView
+                android:id="@+id/home_icon"
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:background="@drawable/home_icon_bg"
+                android:importantForAccessibility="no"
+                android:padding="16dp"
+                android:src="@drawable/ic_globe"
+                android:tint="@color/on_primary_container" />
+
+            <TextView
+                android:id="@+id/home_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:fontFamily="sans-serif-medium"
+                android:text="@string/home_title"
+                android:textColor="@color/text_primary"
+                android:textSize="22sp" />
+
+            <TextView
+                android:id="@+id/home_body"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center"
+                android:lineSpacingMultiplier="1.15"
+                android:maxWidth="360dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <!-- Looks like a search field; a tap puts the cursor in the address bar (BrowserScreen.focusAddressBar). -->
+            <LinearLayout
+                android:id="@+id/home_search"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="24dp"
+                android:background="@drawable/home_search_bg"
+                android:clickable="true"
+                android:contentDescription="@string/address_hint"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="18dp"
+                android:paddingEnd="18dp">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_search"
+                    android:tint="@color/text_secondary" />
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:importantForAccessibility="no"
+                    android:singleLine="true"
+                    android:text="@string/address_hint"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <GridView
+                android:id="@+id/home_shortcuts"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:numColumns="@integer/home_columns"
+                android:stretchMode="columnWidth"
+                android:verticalSpacing="14dp" />
+
+            <TextView
+                android:id="@+id/home_shortcuts_empty"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:gravity="center"
+                android:maxWidth="360dp"
+                android:text="@string/home_shortcuts_empty"
+                android:textColor="@color/text_secondary"
+                android:textSize="14sp"
+                android:visibility="gone" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Address bar suggestions, shown while the address field has focus. -->
+    <ListView
+        android:id="@+id/suggestions"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="@dimen/toolbar_height"
+        android:background="@color/window_background"
+        android:divider="@null"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:background="@color/window_background"
+        android:orientation="vertical">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:id="@+id/nav_row"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingEnd="2dp">
+
+                <LinearLayout
+                    android:id="@+id/address_box"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/address_height"
+                    android:layout_weight="1"
+                    android:background="@drawable/address_bg"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="2dp">
+
+                    <ImageView
+                        android:id="@+id/security"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:src="@drawable/ic_search" />
+
+                    <FrameLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1">
+
+                        <EditText
+                            android:id="@+id/url_input"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@null"
+                            android:fadingEdgeLength="24dp"
+                            android:hint="@string/address_hint"
+                            android:imeOptions="actionGo|flagNoExtractUi"
+                            android:importantForAutofill="no"
+                            android:inputType="textUri"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="4dp"
+                            android:requiresFadingEdge="horizontal"
+                            android:selectAllOnFocus="true"
+                            android:singleLine="true"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/url_text_size" />
+
+                        <!-- At the end of the address for a few seconds after a popup is held, then folds into the badge. -->
+                        <LinearLayout
+                            android:id="@+id/popup_chip"
+                            android:layout_width="wrap_content"
+                            android:layout_height="28dp"
+                            android:layout_gravity="end|center_vertical"
+                            android:layout_marginEnd="2dp"
+                            android:accessibilityLiveRegion="polite"
+                            android:background="@drawable/popup_chip_bg"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="8dp"
+                            android:paddingEnd="3dp"
+                            android:visibility="gone">
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:importantForAccessibility="no"
+                                android:src="@drawable/ic_popup_blocked"
+                                android:tint="@color/badge_popup_text" />
+
+                            <TextView
+                                android:id="@+id/popup_chip_label"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="6dp"
+                                android:singleLine="true"
+                                android:textColor="@color/badge_popup_text"
+                                android:textSize="13sp" />
+
+                            <TextView
+                                android:id="@+id/popup_chip_open"
+                                android:layout_width="wrap_content"
+                                android:layout_height="22dp"
+                                android:layout_marginStart="8dp"
+                                android:background="@drawable/popup_chip_open_bg"
+                                android:gravity="center"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp"
+                                android:text="@string/held_open"
+                                android:textColor="@color/badge_popup_bg"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/video_badge"
+                        style="@style/Xdm.Badge.Video" />
+
+                    <TextView
+                        android:id="@+id/popup_badge"
+                        style="@style/Xdm.Badge.Popup" />
+
+                    <TextView
+                        android:id="@+id/shield_badge"
+                        style="@style/Xdm.Badge.Shield" />
+
+                    <ImageButton
+                        android:id="@+id/clear_button"
+                        style="@style/Xdm.FieldButton"
+                        android:contentDescription="@string/action_clear"
+                        android:src="@drawable/ic_close"
+                        android:visibility="gone" />
+
+                    <ImageButton
+                        android:id="@+id/reload_button"
+                        style="@style/Xdm.FieldButton"
+                        android:contentDescription="@string/action_reload"
+                        android:src="@drawable/ic_refresh" />
+                </LinearLayout>
+
+                <FrameLayout
+                    android:id="@+id/tabs_button"
+                    android:layout_width="@dimen/toolbar_button"
+                    android:layout_height="@dimen/toolbar_button"
+                    android:layout_marginStart="2dp"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="@string/action_tabs">
+
+                    <TextView
+                        android:id="@+id/tab_count"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/tab_count_box"
+                        android:gravity="center"
+                        android:importantForAccessibility="no"
+                        android:includeFontPadding="false"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+                </FrameLayout>
+
+                <ImageButton
+                    android:id="@+id/menu_button"
+                    style="@style/Xdm.ToolbarButton"
+                    android:layout_marginStart="-14dp"
+                    android:contentDescription="@string/action_menu"
+                    android:src="@drawable/ic_more" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/find_row"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="8dp"
+                android:paddingEnd="2dp"
+                android:visibility="gone">
+
+                <EditText
+                    android:id="@+id/find_input"
+                    android:layout_width="0dp"
+                    android:layout_height="@dimen/address_height"
+                    android:layout_weight="1"
+                    android:background="@drawable/address_bg"
+                    android:hint="@string/find_hint"
+                    android:imeOptions="actionSearch|flagNoExtractUi"
+                    android:importantForAutofill="no"
+                    android:inputType="text"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="8dp"
+                    android:singleLine="true"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/url_text_size" />
+
+                <TextView
+                    android:id="@+id/find_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:minWidth="40dp"
+                    android:gravity="center"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <ImageButton
+                    android:id="@+id/find_previous"
+                    style="@style/Xdm.ToolbarButton"
+                    android:contentDescription="@string/action_previous"
+                    android:src="@drawable/ic_up" />
+
+                <ImageButton
+                    android:id="@+id/find_next"
+                    style="@style/Xdm.ToolbarButton"
+                    android:contentDescription="@string/action_next"
+                    android:src="@drawable/ic_down" />
+
+                <ImageButton
+                    android:id="@+id/find_close"
+                    style="@style/Xdm.ToolbarButton"
+                    android:contentDescription="@string/action_close"
+                    android:src="@drawable/ic_close" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <ProgressBar
+            android:id="@+id/progress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent"
+            android:layout_height="2dp"
+            android:max="100"
+            android:maxHeight="2dp"
+            android:minHeight="2dp"
+            android:progressDrawable="@drawable/progress_line"
+            android:visibility="invisible" />
+    </LinearLayout>
+</FrameLayout>

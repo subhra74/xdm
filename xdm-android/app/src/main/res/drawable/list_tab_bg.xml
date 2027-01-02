@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A filter tab above the download and file lists: the selected one has a 3dp accent indicator with
+     rounded top corners, inset from the tab's edges. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?android:attr/colorControlHighlight">
+    <item>
+        <selector>
+            <item android:state_selected="true">
+                <layer-list>
+                    <item android:gravity="bottom" android:height="3dp" android:left="8dp" android:right="8dp">
+                        <shape android:shape="rectangle">
+                            <solid android:color="@color/accent" />
+                            <corners android:topLeftRadius="3dp" android:topRightRadius="3dp" />
+                        </shape>
+                    </item>
+                </layer-list>
+            </item>
+            <item android:drawable="@android:color/transparent" />
+        </selector>
+    </item>
+</ripple>

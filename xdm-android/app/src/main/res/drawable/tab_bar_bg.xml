@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Page colour with a hairline along the top edge, separating the navigation bar from the page. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/divider" />
+    <item android:top="1dp" android:drawable="@color/window_background" />
+</layer-list>

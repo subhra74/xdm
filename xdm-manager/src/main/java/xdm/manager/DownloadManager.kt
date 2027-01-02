@@ -59,6 +59,7 @@ import xdm.manager.torrent.TorrentFlags
 import xdm.manager.torrent.TorrentInfo
 import xdm.manager.torrent.TorrentProxy
 import xdm.manager.torrent.TorrentSeeder
+import xdm.manager.torrent.TorrentLink
 import xdm.manager.torrent.TorrentService
 import xdm.manager.torrent.TorrentSettings
 import xdm.manager.torrent.TorrentStatus
@@ -236,7 +237,9 @@ class DownloadManager(
     /** The BitTorrent session, started when the first torrent runs (or [TorrentService.warmUp]). */
     val torrents = TorrentService(
         configDir,
-        torrentEngineFactory ?: { if (hooks.loadTorrentLibrary()) JniTorrentEngine() else null },
+        torrentEngineFactory ?: {
+            if (hooks.loadTorrentLibrary()) JniTorrentEngine { hooks.prepareTorrentFolder(it) } else null
+        },
         ::torrentSessionSettings,
         keepOpen = { config.torrentKeepSession },
         addFlags = { if (config.torrentPex) 0 else TorrentFlags.DISABLE_PEX },
@@ -1026,13 +1029,18 @@ class DownloadManager(
         }
 
         DownloadType.Torrent -> taskInfoDB.getTorrentTask(id)?.let {
-            TorrentDownloaderTask(it, host, torrents, taskInfoDB, { torrentOwnLimit(id) }) { taskId, key ->
-                // A download deleted while it ran is not seeded.
-                if (config.torrentSeedAfterFinish && taskId !in toDelete) {
-                    seeder.adopt(taskId, key)
-                    true
-                } else false
-            }
+            TorrentDownloaderTask(
+                it, host, torrents, taskInfoDB,
+                downloadLimit = { torrentOwnLimit(id) },
+                onFinished = { taskId, key ->
+                    // A download deleted while it ran is not seeded.
+                    if (config.torrentSeedAfterFinish && taskId !in toDelete) {
+                        seeder.adopt(taskId, key)
+                        true
+                    } else false
+                },
+                folderRefused = { folder -> hooks.prepareTorrentFolder(folder, refused = true) },
+            )
         }
     }
 
@@ -1728,11 +1736,12 @@ class DownloadManager(
             if (config.socksProxy) TorrentProxy.Type.SOCKS5 else TorrentProxy.Type.HTTP,
             config.proxyHost, config.proxyPort, config.proxyUser.takeIf { it.isNotEmpty() }, config.proxyPass,
         ) else null
+        val caFile = runCatching { hooks.torrentCaFile() }.getOrNull()
         // A fixed port from the settings wins over the saved state's; options() sets it.
         return TorrentSettings.session(
             listenPort.takeIf { config.torrentPort <= 0 },
             config.torrentDownloadLimit.coerceAtLeast(0) * 1024, config.torrentUploadLimit.coerceAtLeast(0) * 1024,
-            proxy, torrentOptions(),
+            proxy, if (caFile != null) torrentOptions() + ("xt.ca_file" to caFile) else torrentOptions(),
         )
     }
 
@@ -2066,6 +2075,18 @@ class DownloadManager(
             resumeDownload(id)
         }, "link-refresh-$id").apply { isDaemon = true }.start()
         return true
+    }
+
+    /**
+     * Fetches a link to a .torrent file (the browser's [headers] and [cookie] go with it, so links behind a sign-in
+     * work) with the app's proxy and certificate settings; null when it fails or is not a torrent. Blocking.
+     */
+    fun fetchTorrentLink(url: String, headers: HeaderMap? = null, cookie: String? = null): ByteArray? {
+        val client = HttpClientImpl(
+            1, config.toProxy(), hooks.insecureTrust(), config.readTimeoutSeconds,
+            config.proxyUser, config.proxyPass, auth = hooks.httpAuth, serverAuth = true,
+        )
+        return TorrentLink.fetch(client, url, headers, cookie) { torrents.parse(it) != null }
     }
 
     private fun newHttpClient(id: Long): HttpClientImpl {

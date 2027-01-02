@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/popup_bg"
+    android:orientation="vertical"
+    android:paddingTop="4dp"
+    android:paddingBottom="4dp">
+
+    <TextView
+        android:id="@+id/held_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:paddingStart="14dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="8dp"
+        android:singleLine="true"
+        android:textColor="@color/text_primary"
+        android:textSize="14sp" />
+
+    <View style="@style/Xdm.Divider" />
+
+    <ListView
+        android:id="@+id/held_list"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:divider="@null" />
+
+    <View style="@style/Xdm.Divider" />
+
+    <TextView
+        android:id="@+id/held_always_allow"
+        style="@style/Xdm.MenuRow.Wrapping"
+        android:text="@string/held_always_allow"
+        android:textColor="@color/accent"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/held_always_block"
+        style="@style/Xdm.MenuRow.Wrapping"
+        android:text="@string/held_always_block"
+        android:textColor="@color/accent"
+        android:textSize="13sp" />
+</LinearLayout>

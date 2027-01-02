@@ -29,6 +29,10 @@ class FakeTorrentEngine : TorrentEngine {
     private val events = LinkedBlockingQueue<TorrentEvent>()
     var closed = false
     var savedState: ByteArray? = "state".toByteArray()
+    /** Adds fail as JniTorrentEngine's do when the platform refuses the save folder. */
+    @Volatile var refuseFolders = false
+    /** The flush never answers (the files are still being written). */
+    @Volatile var flushHeld = false
 
     fun emit(event: TorrentEvent) = events.add(event)
 
@@ -58,6 +62,7 @@ class FakeTorrentEngine : TorrentEngine {
             resume != null -> String(resume, Charsets.US_ASCII).removePrefix("resume-")
             else -> throw TorrentEngineException(NativeTorrent.E_INVALID, "nothing to add")
         }
+        if (refuseFolders) throw TorrentEngineException(TorrentEngineException.FOLDER_REFUSED, "No write access to $savePath")
         check(!removing.containsKey(key)) { "$key added while it is still being removed" }
         if (!inSession.add(key)) throw TorrentEngineException(NativeTorrent.E_EXISTS, "already added: $key")
         added.add(Added(key, torrent, resume, savePath, priorities, flags))
@@ -114,7 +119,7 @@ class FakeTorrentEngine : TorrentEngine {
     override fun flush(key: String) {
         known(key)
         calls.add("flush $key")
-        emit(TorrentEvent(TorrentEventType.FLUSHED, key))
+        if (!flushHeld) emit(TorrentEvent(TorrentEventType.FLUSHED, key))
     }
 
     override fun requestResumeAll(flags: Int): Int {

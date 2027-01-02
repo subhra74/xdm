@@ -1,0 +1,246 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Framework themes only (no AppCompat/Material Components). Theme.DeviceDefault.DayNight is
+         API 29+, so the light/dark parent comes from Xdm.Base, which values-night overrides. -->
+    <style name="Xdm.Base" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Xdm" parent="Xdm.Base">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorPrimary">@color/window_background</item>
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@color/window_background</item>
+        <item name="android:navigationBarColor">@color/window_background</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_hint</item>
+    </style>
+
+    <!-- AddDownloadActivity: nothing of its own on screen, only the sheet over the app that sent the link. -->
+    <style name="Theme.Xdm.Transparent">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <style name="Xdm.Placeholder" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="Xdm.TabButton" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+        <item name="android:textColor">@color/tab_text</item>
+        <item name="android:drawableTint">@color/tab_text</item>
+        <item name="android:textSize">@dimen/tab_bar_text_size</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <!-- A navigation bar item: an icon with the selected pill behind it, over its label. Selection reaches
+         both children from the item (ViewGroup.setSelected). -->
+    <style name="Xdm.NavItem" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+    </style>
+
+    <style name="Xdm.NavIcon" parent="">
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">28dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">@drawable/nav_indicator_bg</item>
+        <item name="android:tint">@color/nav_icon</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <!-- A count over a bottom-bar icon (active downloads, new files); hidden at 0. -->
+    <style name="Xdm.NavBadge" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">16dp</item>
+        <item name="android:layout_gravity">top|end</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:minWidth">16dp</item>
+        <item name="android:paddingStart">4dp</item>
+        <item name="android:paddingEnd">4dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:background">@drawable/video_fab_badge_bg</item>
+        <item name="android:textColor">@color/fab_badge_text</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:visibility">gone</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+
+    <style name="Xdm.NavLabel" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">2dp</item>
+        <item name="android:textColor">@color/nav_label</item>
+        <item name="android:textSize">@dimen/tab_bar_text_size</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <style name="Xdm.ToolbarButton" parent="">
+        <item name="android:layout_width">@dimen/toolbar_button</item>
+        <item name="android:layout_height">@dimen/toolbar_button</item>
+        <item name="android:scaleType">center</item>
+        <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
+    </style>
+
+    <!-- Small icon button inside the address field. -->
+    <style name="Xdm.FieldButton" parent="Xdm.ToolbarButton">
+        <item name="android:layout_width">34dp</item>
+        <item name="android:layout_height">34dp</item>
+        <item name="android:padding">7dp</item>
+        <item name="android:scaleType">fitCenter</item>
+    </style>
+
+    <style name="Xdm.MenuRow" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/menu_row_height</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:drawablePadding">14dp</item>
+        <item name="android:drawableTint">@color/text_secondary</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+    </style>
+
+    <!-- A menu row whose label may need two lines (long translations, narrow screens). -->
+    <style name="Xdm.MenuRow.Wrapping">
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">@dimen/menu_row_height</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:singleLine">false</item>
+        <item name="android:maxLines">2</item>
+    </style>
+
+    <!-- Icon over a short label, used in the tab drop-down's action strip. -->
+    <style name="Xdm.Action" parent="">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">6dp</item>
+        <item name="android:drawablePadding">2dp</item>
+        <item name="android:drawableTint">@color/text_primary</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:background">?android:attr/selectableItemBackground</item>
+    </style>
+
+    <style name="Xdm.Badge" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">20dp</item>
+        <item name="android:layout_marginStart">4dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">6dp</item>
+        <item name="android:paddingEnd">6dp</item>
+        <item name="android:drawablePadding">2dp</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="Xdm.Badge.Shield">
+        <item name="android:background">@drawable/badge_shield_bg</item>
+        <item name="android:textColor">@color/badge_shield_text</item>
+        <item name="android:drawableTint">@color/badge_shield_text</item>
+    </style>
+
+    <style name="Xdm.Badge.Popup">
+        <!-- Taller than the others: it carries the countdown ring. -->
+        <item name="android:layout_height">22dp</item>
+        <item name="android:background">@drawable/badge_popup_bg</item>
+        <item name="android:textColor">@color/badge_popup_text</item>
+        <item name="android:drawableTint">@color/badge_popup_text</item>
+    </style>
+
+    <style name="Xdm.Badge.Video">
+        <item name="android:background">@drawable/badge_video_bg</item>
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:drawableTint">@color/accent</item>
+    </style>
+
+    <style name="Xdm.Divider" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0.5dp</item>
+        <item name="android:background">@color/divider</item>
+    </style>
+
+    <style name="Xdm.Popup" parent="@android:style/Widget.PopupWindow">
+        <item name="android:popupAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
+    <!-- An icon button at the end of a download or file row. -->
+    <style name="Xdm.RowButton" parent="Xdm.ToolbarButton">
+        <item name="android:layout_width">40dp</item>
+        <item name="android:layout_height">40dp</item>
+        <item name="android:focusable">false</item>
+        <item name="android:tint">@color/text_secondary</item>
+    </style>
+
+    <!-- A filter tab above the download and file lists. -->
+    <style name="Xdm.ListTab" parent="">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:background">@drawable/list_tab_bg</item>
+        <item name="android:textColor">@color/tab_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <!-- The small caption over a field in a sheet. -->
+    <style name="Xdm.FieldLabel" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">12sp</item>
+    </style>
+
+    <!-- A tappable value in a sheet (category, folder) that opens a choice, outlined like a text field. -->
+    <style name="Xdm.FieldValue" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:background">@drawable/field_outline_clickable</item>
+        <item name="android:drawableEnd">@drawable/ic_down</item>
+        <item name="android:drawableTint">@color/text_secondary</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">middle</item>
+    </style>
+</resources>

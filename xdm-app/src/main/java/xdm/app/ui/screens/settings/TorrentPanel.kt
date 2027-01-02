@@ -2,11 +2,11 @@ package xdm.app.ui.screens.settings
 
 import xdm.app.AppContext
 import xdm.app.I8N
-import xdm.app.torrent.TorrentClients
 import xdm.app.utils.px
 import xdm.app.utils.scaledInsets
 import xdm.app.utils.scaledSize
 import xdm.manager.EngineConfig
+import xdm.manager.torrent.TorrentClients
 import java.awt.Dimension
 import java.awt.Insets
 import javax.swing.Box
