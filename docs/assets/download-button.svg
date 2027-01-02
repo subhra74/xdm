@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="360" height="84" viewBox="0 0 360 84">
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="84" viewBox="0 0 390 84">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#2F80ED"/>
@@ -14,8 +14,8 @@
   </defs>
 
   <g filter="url(#shadow)">
-    <rect x="10" y="6" width="340" height="64" rx="32" fill="url(#bg)"/>
-    <rect x="10" y="6" width="340" height="64" rx="32" fill="url(#shine)"/>
+    <rect x="10" y="6" width="370" height="64" rx="32" fill="url(#bg)"/>
+    <rect x="10" y="6" width="370" height="64" rx="32" fill="url(#shine)"/>
   </g>
 
   <!-- icon badge -->
@@ -28,10 +28,10 @@
 
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" fill="#FFFFFF">
     <text x="78" y="36" font-size="21" font-weight="700" letter-spacing="0.2">Download XDM</text>
-    <text x="78" y="56" font-size="13" fill-opacity="0.85">Windows · macOS · Linux · Free</text>
+    <text x="78" y="56" font-size="11.5" fill-opacity="0.85">Windows · macOS · Linux · Android · Free</text>
   </g>
 
   <!-- arrow chip -->
-  <circle cx="316" cy="38" r="16" fill="#FFFFFF"/>
-  <path d="M311 38h10M317 33.5l4.5 4.5-4.5 4.5" fill="none" stroke="#5A3FF0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="346" cy="38" r="16" fill="#FFFFFF"/>
+  <path d="M341 38h10M347 33.5l4.5 4.5-4.5 4.5" fill="none" stroke="#5A3FF0" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

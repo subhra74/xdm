@@ -38,13 +38,11 @@
 </p>
 
 <p align="center">
-  <a href="https://xtremedownloadmanager.com/#downloads"><img src="docs/assets/download-button.svg" width="360" alt="Download XDM"/></a>
+  <a href="https://xtremedownloadmanager.com/#downloads"><img src="docs/assets/download-button.svg" width="390" alt="Download XDM"/></a>
 </p>
 
 <p align="center">
   <a href="https://play.google.com/store/apps/details?id=com.xtremedownloadmanager.android&amp;referrer=utm_source%3Dgithub%26utm_medium%3Dreadme%26utm_campaign%3Dandroid"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" width="220" alt="Get it on Google Play"/></a>
-  <br/>
-  <sub>Android source code: <a href="xdm-android"><code>xdm-android</code></a></sub>
 </p>
 
 <p align="center">
@@ -81,6 +79,9 @@ Wondering why you'd still want a download manager on a fast connection? Read
 > [!NOTE]
 > As of 2026 XDM is being rebuilt and is in **active development**.
 
+> [!NOTE]
+> **XDM now supports Android**, as a lightweight, native app with a built-in ad-blocking browser. [Get it on Google Play](https://play.google.com/store/apps/details?id=com.xtremedownloadmanager.android&referrer=utm_source%3Dgithub%26utm_medium%3Dreadme%26utm_campaign%3Dandroid) (about a 14 MB download).
+
 > [!CAUTION]
 > **Download XDM only from official sources.** Get the official installers from the
 > [download page](https://xtremedownloadmanager.com/#downloads) on xtremedownloadmanager.com or GitHub releases. Copies offered by other websites,
@@ -110,6 +111,11 @@ Wondering why you'd still want a download manager on a fast connection? Read
 
 XDM 9 is a ground-up rewrite. Highlights:
 
+- **Native Android support:** XDM is now a lightweight, native Android app, with the same download engine as the
+  desktop. It is about a 14 MB download from Google Play and works on older devices too, from Android 7.0 up.
+- **Powerful ad blocker on Android:** XDM's built-in browser blocks ads, trackers, pop-ups and unwanted redirects out
+  of the box, with the EasyList, uBlock Origin, AdGuard and HaGeZi filter lists included. You can add your own lists,
+  turn on strict blocking, or switch it off for a site.
 - **Writes straight to the final file:** HTTP downloads go directly into your download folder, with no temp copy
   and no slow "assembling" step at the end. Large files finish the moment the last byte arrives.
 - **Better HLS and DASH:** more reliable stream detection, a choice of quality and audio track, and muxing to MP4
@@ -152,8 +158,9 @@ XDM 9 is a ground-up rewrite. Highlights:
 | 📋 **Paste from clipboard** | Add one link or a whole list of links straight from the clipboard. |
 | 🌐 **Proxies & auth** | HTTP and SOCKS proxies, and server/proxy authentication. |
 | 🛡️ **Antivirus scan** | Optionally scan finished downloads with your antivirus. |
-| 🖥️ **Cross-platform** | Native-feeling desktop app on Windows, macOS and Linux, with light and dark themes, and an app for Android. |
-| 🤖 **XDM for Android** | Fast, resumable downloads, torrents, video saving and a built-in browser with private tabs and ad blocking, on phones and tablets with Android 7 or later. [Get it on Google Play](https://play.google.com/store/apps/details?id=com.xtremedownloadmanager.android&referrer=utm_source%3Dgithub%26utm_medium%3Dreadme%26utm_campaign%3Dandroid); F-Droid and APK downloads on GitHub are coming soon. |
+| 🖥️ **Cross-platform** | Native-feeling app on Windows, macOS, Linux and Android, with light and dark themes. |
+| 🤖 **Native Android support** | A lightweight, native app: about a 14 MB download from Google Play, and it runs on older devices too (Android 7.0 or later). |
+| 🚫 **Ad blocker on Android** | The built-in browser blocks ads, trackers, pop-ups and unwanted redirects, and hides the empty spaces ads leave behind. Popular filter lists are included, and you can add your own. |
 
 ## 🧩 Browser integration
 
@@ -167,7 +174,8 @@ The desktop app works with Chrome, Firefox, Edge, Opera, Vivaldi, Brave and othe
 The extension forwards downloads and detected media to the running app over a local-only connection
 (`127.0.0.1:8597`); nothing leaves your machine.
 
-On Android there is no extension to install: XDM has its own browser, which picks up downloads and videos by itself.
+On Android there is no extension to install: XDM has its own browser, with private tabs and ad blocking,
+which picks up downloads and videos by itself.
 
 ## 🛠️ Building from source
 
@@ -195,8 +203,6 @@ The Gradle project compiles the shared modules from source, so no Maven build is
 cd xdm-android
 ./gradlew :app:assembleDebug   # APK: app/build/outputs/apk/debug/app-debug.apk
 ```
-
-The native torrent library is not in the repository; a build without it has no torrent support.
 
 ### Modules
 
