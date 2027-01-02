@@ -4,6 +4,8 @@
 
 package xdm.core.downloaders.web.streaming.manifest.dash
 
+import java.util.Locale
+
 /**
  * Widest `$Number%0<width>d$` padding honoured. A Long has at most 19 digits; a manifest asking for
  * `%0999999999d` would otherwise build a gigabyte string for every segment.
@@ -54,8 +56,8 @@ private fun formatDigit(digit: Long, match: MatcherResult, number: Boolean): Str
     val width = if (digitWidth.isNullOrEmpty()) 0
     else digitWidth.toIntOrNull()?.coerceAtMost(MAX_DIGIT_WIDTH) ?: MAX_DIGIT_WIDTH
     return if (width > 0) {
-        val fmt = String.format("%s%s%s", "%0", width, dx)
-        String.format(fmt, digit)
+        // Part of a URL: ASCII digits whatever the format locale (Persian or Nepali have their own).
+        String.format(Locale.ROOT, "%0$width$dx", digit)
     } else {
         digit.toString()
     }

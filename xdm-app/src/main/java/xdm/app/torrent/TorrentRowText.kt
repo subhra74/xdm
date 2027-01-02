@@ -9,7 +9,6 @@ import xdm.core.util.FormatHelper.formatSize
 import xdm.core.util.FormatHelper.toLongEta
 import xdm.manager.DbRecord
 import xdm.manager.RecordStatus
-import java.util.Locale
 
 /**
  * The download row's texts for a torrent that is running or seeding; null where the row's usual text applies
@@ -38,7 +37,7 @@ object TorrentRowText {
             val parts = mutableListOf(formatDateShort(ent.date), formatSize(ent.size.toDouble()))
             if (t != null) {
                 parts += "↑" + speed(t.uploadSpeed)
-                parts += String.format(Locale.ROOT, text("TORRENT_RATIO"), t.ratio)
+                parts += String.format(I8N.formatLocale, text("TORRENT_RATIO"), t.ratio)
             }
             return parts.joinToString(DOT)
         }

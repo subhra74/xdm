@@ -24,9 +24,7 @@ import javax.swing.SpinnerNumberModel
  */
 class TorrentPanel : SettingsPanel() {
     private val tglFixedPort = SettingsToggle()
-    private val spnPort = spinner(SpinnerNumberModel(51413, 1024, 65535, 1)).apply {
-        editor = JSpinner.NumberEditor(this, "#")
-    }
+    private val spnPort = styleSpinner(portSpinner())
     private val tglPortMapping = SettingsToggle()
     private val tglDht = SettingsToggle()
     private val tglLsd = SettingsToggle()
@@ -53,9 +51,7 @@ class TorrentPanel : SettingsPanel() {
     private val tglUpLimit = SettingsToggle()
     private val spnUpLimit = spinner(SpinnerNumberModel(200, 1, 10_000_000, 10))
     private val tglSeed = SettingsToggle()
-    private val spnRatio = spinner(SpinnerNumberModel(1.0, 0.0, 100.0, 0.1)).apply {
-        editor = JSpinner.NumberEditor(this, "0.0")
-    }
+    private val spnRatio = styleSpinner(ratioSpinner())
     private val spnMinutes = spinner(SpinnerNumberModel(0, 0, 100_000, 10))
 
     init {
@@ -116,7 +112,9 @@ class TorrentPanel : SettingsPanel() {
         listOf(tglFixedPort, tglDownLimit, tglUpLimit, tglSeed, tglAddTrackers).forEach { it.addActionListener { updateEnabledState() } }
     }
 
-    private fun spinner(model: SpinnerNumberModel) = rounded(JSpinner(model)).apply {
+    private fun spinner(model: SpinnerNumberModel) = styleSpinner(JSpinner(model))
+
+    private fun styleSpinner(spinner: JSpinner) = rounded(spinner).apply {
         preferredSize = Dimension(110.px, preferredSize.height)
         maximumSize = preferredSize
     }
@@ -187,4 +185,15 @@ class TorrentPanel : SettingsPanel() {
         runCatching { xdm.app.update.UpdateChecker.loadConfig()?.currentVersion }.getOrNull()?.removePrefix("v") ?: "9.0.0"
 
     override fun getInsets(): Insets = scaledInsets(18, 24, 24, 24)
+
+    internal companion object {
+        internal fun portSpinner(): JSpinner = JSpinner(SpinnerNumberModel(51413, 1024, 65535, 1)).apply {
+            editor = JSpinner.NumberEditor(this, "#")
+        }
+
+        internal fun ratioSpinner(): JSpinner = JSpinner(SpinnerNumberModel(1.0, 0.0, 100.0, 0.1)).apply {
+            locale = I8N.formatLocale
+            editor = JSpinner.NumberEditor(this, "0.0")
+        }
+    }
 }

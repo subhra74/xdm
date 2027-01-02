@@ -4,6 +4,8 @@
 
 package xdm.core.media.subtitle
 
+import java.util.Locale
+
 /**
  * Turns WebVTT (one file, or the segments of an HLS subtitle playlist) into SubRip (`.srt`), the
  * sidecar format every desktop player loads next to a video.
@@ -168,7 +170,7 @@ object WebVtt {
         val h = ms / 3_600_000
         val m = ms / 60_000 % 60
         val s = ms / 1000 % 60
-        return "%02d:%02d:%02d,%03d".format(h, m, s, ms % 1000)
+        return "%02d:%02d:%02d,%03d".format(Locale.ROOT, h, m, s, ms % 1000)
     }
 
     /** A 33-bit PTS difference brought into the signed range, so a wrap between the two values is harmless. */

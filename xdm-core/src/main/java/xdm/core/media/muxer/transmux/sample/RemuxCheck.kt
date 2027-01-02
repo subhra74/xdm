@@ -6,6 +6,7 @@ package xdm.core.media.muxer.transmux.sample
 
 import xdm.core.util.Logger
 import java.io.IOException
+import java.util.Locale
 
 /**
  * Checks the timing a writer is about to store, after [Timeline.prepare] and before the sample tables
@@ -123,7 +124,7 @@ object RemuxCheck {
             ring[i % PTS_WINDOW] = pts
             prevDts = dts
         }
-        fun ticks(v: Long) = "%.3f s".format(v.toDouble() / maxOf(1, t.timescale))
+        fun ticks(v: Long) = "%.3f s".format(Locale.ROOT, v.toDouble() / maxOf(1, t.timescale))
         for (tally in listOf(back, repeat, early, range, ptsRepeat)) {
             if (tally.count == 0) continue
             val detail = when (tally.check) {
