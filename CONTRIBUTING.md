@@ -36,6 +36,7 @@ pull request, and add tests for new behaviour where practical.
 | `xdm-capture` | Media detection (video capture, filters), shared with the Android app. JDK 8, **no UI dependencies**. |
 | `xdm-manager` | Download lifecycle (queue, categories, download list), shared with the Android app. JDK 8, **no UI dependencies**. |
 | `xdm-app` | The desktop app: Swing UI and browser integration. |
+| `xdm-android` | The Android app (Gradle project); compiles the three shared modules from source. |
 | `browser-extension` | The Chrome and Firefox extensions. |
 
 ## Code guidelines

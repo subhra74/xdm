@@ -44,7 +44,7 @@
 <p align="center">
   <a href="https://play.google.com/store/apps/details?id=com.xtremedownloadmanager.android&amp;referrer=utm_source%3Dgithub%26utm_medium%3Dreadme%26utm_campaign%3Dandroid"><img src="https://play.google.com/intl/en_us/badges/static/images/badges/en_badge_web_generic.png" width="220" alt="Get it on Google Play"/></a>
   <br/>
-  <sub>Android source code coming soon</sub>
+  <sub>Android source code: <a href="xdm-android"><code>xdm-android</code></a></sub>
 </p>
 
 <p align="center">
@@ -152,12 +152,12 @@ XDM 9 is a ground-up rewrite. Highlights:
 | 📋 **Paste from clipboard** | Add one link or a whole list of links straight from the clipboard. |
 | 🌐 **Proxies & auth** | HTTP and SOCKS proxies, and server/proxy authentication. |
 | 🛡️ **Antivirus scan** | Optionally scan finished downloads with your antivirus. |
-| 🖥️ **Cross-platform** | Native-feeling app on Windows, macOS and Linux, with light and dark themes. |
-| 🤖 **XDM for Android** | Fast, resumable downloads, video saving and a private browser with ad blocking, on your phone. [Get it on Google Play](https://play.google.com/store/apps/details?id=com.xtremedownloadmanager.android&referrer=utm_source%3Dgithub%26utm_medium%3Dreadme%26utm_campaign%3Dandroid). |
+| 🖥️ **Cross-platform** | Native-feeling desktop app on Windows, macOS and Linux, with light and dark themes, and an app for Android. |
+| 🤖 **XDM for Android** | Fast, resumable downloads, torrents, video saving and a built-in browser with private tabs and ad blocking, on phones and tablets with Android 7 or later. [Get it on Google Play](https://play.google.com/store/apps/details?id=com.xtremedownloadmanager.android&referrer=utm_source%3Dgithub%26utm_medium%3Dreadme%26utm_campaign%3Dandroid); F-Droid and APK downloads on GitHub are coming soon. |
 
 ## 🧩 Browser integration
 
-XDM works with Chrome, Firefox, Edge, Opera, Vivaldi, Brave and other Chromium- and Firefox-based browsers.
+The desktop app works with Chrome, Firefox, Edge, Opera, Vivaldi, Brave and other Chromium- and Firefox-based browsers.
 
 | Browser | Extension |
 |---|---|
@@ -167,7 +167,11 @@ XDM works with Chrome, Firefox, Edge, Opera, Vivaldi, Brave and other Chromium- 
 The extension forwards downloads and detected media to the running app over a local-only connection
 (`127.0.0.1:8597`); nothing leaves your machine.
 
+On Android there is no extension to install: XDM has its own browser, which picks up downloads and videos by itself.
+
 ## 🛠️ Building from source
+
+### Desktop (Windows, macOS, Linux)
 
 **Requirements:** JDK 25 (configured as a [Maven toolchain](packaging/toolchains.sample.xml)) and Maven.
 
@@ -182,10 +186,27 @@ mvn -q -pl xdm-app -am package
 java -jar xdm-app/target/xdm-app.jar
 ```
 
+### Android
+
+**Requirements:** the Android SDK, with its path in `xdm-android/local.properties` (`sdk.dir=...`) or `ANDROID_HOME`.
+The Gradle project compiles the shared modules from source, so no Maven build is needed first.
+
+```bash
+cd xdm-android
+./gradlew :app:assembleDebug   # APK: app/build/outputs/apk/debug/app-debug.apk
+```
+
+The native torrent library is not in the repository; a build without it has no torrent support.
+
+### Modules
+
 | Module | What it is |
 |---|---|
-| `xdm-core` | Download engine (HTTP, HLS, DASH, batch), no UI dependencies, JDK 8 compatible |
+| `xdm-core` | Download engine (HTTP, HLS, DASH, batch), no UI dependencies, JDK 8 compatible; shared with Android |
+| `xdm-capture` | Video and media detection, shared with Android |
+| `xdm-manager` | Download lifecycle (queue, categories, torrents), shared with Android |
 | `xdm-app` | Swing desktop app (FlatLaf) and browser-integration server |
+| `xdm-android` | Android app, with its browser and ad blocker (Gradle project) |
 | `browser-extension` | Chrome and Firefox extensions |
 
 **Contributing?** Commits need a DCO sign-off (see [CONTRIBUTING.md](CONTRIBUTING.md)). Install the hook that adds
@@ -220,8 +241,9 @@ Want XDM in your language? Translations are welcome. Translate in the browser on
 - **macOS:** quit XDM, then drag `xdm-app` from Applications to the Trash.
 - **Linux:** `sudo apt remove xdm-app` (Debian/Ubuntu), `sudo dnf remove xdm-app` (Fedora) or
   `sudo pacman -R xdm-app` (Arch).
+- **Android:** touch and hold the XDM icon → App info → Uninstall. This also removes its settings and download list.
 
-Uninstalling keeps your settings and download list. To remove them too, delete the data folder:
+On the desktop, uninstalling keeps your settings and download list. To remove them too, delete the data folder:
 `%LOCALAPPDATA%\xdm-app` (Windows), `~/Library/Application Support/xdm-app` (macOS) or
 `~/.local/share/xdm-app` (Linux).
 
@@ -234,7 +256,7 @@ Who builds, reviews and approves signed releases: see the [code signing policy](
 
 ## 🔒 Privacy
 
-XDM has no accounts, analytics or tracking, and keeps your data on your computer. See the [privacy policy](PRIVACY.md).
+XDM has no accounts, analytics or tracking, and keeps your data on your device. See the [privacy policy](PRIVACY.md).
 
 ## 📄 License
 
@@ -246,8 +268,8 @@ The download engine ([`xdm-core`](xdm-core)), the modules shared with the Androi
 terms cover the XDM name and logo, and include an exception that lets only the official Android store builds (Google
 Play and similar stores) combine this code with proprietary components.
 
-**The F-Droid build and the APKs on GitHub releases are pure GPL v3:** they are built from this public source code
-alone and contain no proprietary components. The exception does not apply to them, nor to any build you make
+**The F-Droid build and the APKs on GitHub releases, both coming soon, will be pure GPL v3:** built from this public
+source code alone, with no proprietary components. The exception does not apply to them, nor to any build you make
 yourself from the source.
 
 `xdm-core` versions up to 9.0.9 were released under the Apache License 2.0 (see [its NOTICE](xdm-core/NOTICE)). The
